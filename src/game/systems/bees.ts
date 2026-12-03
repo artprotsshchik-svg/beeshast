@@ -22,6 +22,8 @@ import {
   TREAT_XP_VALUE,
 } from '../catalog';
 import type {
+  AutoJellyResult,
+  AutoJellyTarget,
   BeeColor,
   BeeMutation,
   BeeSpecies,
@@ -772,6 +774,114 @@ export function transformBeeWithJelly(
         };
         return nextBee;
       }),
+    },
+  };
+}
+
+function matchesAutoJellyTarget(
+  species: BeeSpecies,
+  becameGifted: boolean,
+  target: AutoJellyTarget,
+): boolean {
+  switch (target) {
+    case 'gifted':
+      return becameGifted;
+    case 'legendary_plus':
+      return species.rarity === 'legendary' || species.rarity === 'mythic';
+    case 'mythic':
+      return species.rarity === 'mythic';
+    case 'gifted_or_mythic':
+      return becameGifted || species.rarity === 'mythic';
+    default:
+      return species.id === target;
+  }
+}
+
+export function autoTransformBeeWithJelly(
+  state: GameSaveState,
+  beeUid: string,
+  jellyId: 'royal_jelly' | 'star_jelly',
+  target: AutoJellyTarget,
+  maxAttempts = 250,
+  rngFn: () => number = Math.random,
+): AutoJellyResult {
+  const initialBee = state.bees.find((b) => b.uid === beeUid);
+  if (!initialBee) {
+    return { ok: false, reason: 'no_bee', matched: false, attempts: 0, state };
+  }
+  if (BEE_SPECIES[initialBee.speciesId]?.rarity === 'event') {
+    return { ok: false, reason: 'is_event_bee', matched: false, attempts: 0, state };
+  }
+  if (
+    target !== 'gifted' &&
+    target !== 'legendary_plus' &&
+    target !== 'mythic' &&
+    target !== 'gifted_or_mythic' &&
+    (!(target in BEE_SPECIES) || BEE_SPECIES[target].rarity === 'event')
+  ) {
+    return { ok: false, reason: 'invalid_target', matched: false, attempts: 0, state };
+  }
+
+  const available = getItemCount(state, jellyId);
+  if (available <= 0) {
+    return { ok: false, reason: 'no_item', matched: false, attempts: 0, state };
+  }
+
+  const budget = Math.max(1, Math.min(available, Math.floor(maxAttempts)));
+  let curState = state;
+  let attempts = 0;
+  let matched = false;
+  let finalSpecies: BeeSpecies | undefined;
+  let becameGifted = false;
+
+  for (let i = 0; i < budget; i++) {
+    const step = transformBeeWithJelly(
+      curState,
+      beeUid,
+      jellyId,
+      rngFn(),
+      rngFn(),
+      rngFn(),
+    );
+    if (!step.ok || !step.newSpecies) break;
+    curState = step.state;
+    attempts += 1;
+    finalSpecies = step.newSpecies;
+    becameGifted = Boolean(step.becameGifted);
+    if (matchesAutoJellyTarget(step.newSpecies, becameGifted, target)) {
+      matched = true;
+      break;
+    }
+  }
+
+  return {
+    ok: attempts > 0,
+    matched,
+    attempts,
+    finalSpecies,
+    becameGifted,
+    state: curState,
+  };
+}
+
+export function swapHiveBees(
+  state: GameSaveState,
+  uidA: string,
+  uidB: string,
+): { ok: boolean; state: GameSaveState } {
+  if (uidA === uidB) return { ok: false, state };
+  const idxA = state.bees.findIndex((b) => b.uid === uidA);
+  const idxB = state.bees.findIndex((b) => b.uid === uidB);
+  if (idxA < 0 || idxB < 0) return { ok: false, state };
+  const nextBees = [...state.bees];
+  const temp = nextBees[idxA];
+  nextBees[idxA] = nextBees[idxB];
+  nextBees[idxB] = temp;
+  return {
+    ok: true,
+    state: {
+      ...state,
+      bees: nextBees,
     },
   };
 }

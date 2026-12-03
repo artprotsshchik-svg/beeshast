@@ -457,6 +457,36 @@ export interface DispenserDef {
   accentColor: string;
 }
 
+export type CannonId =
+  | 'yellow_cannon'
+  | 'blue_cannon'
+  | 'red_cannon'
+  | 'peak_cannon';
+
+export interface CannonDef {
+  id: CannonId;
+  name: string;
+  shortName: string;
+  description: string;
+  requiredBees: number;
+  x: number;
+  y: number;
+  targetFieldId: FieldId;
+  color: string;
+  accentColor: string;
+  interactRadius: number;
+}
+
+export interface MountainZoneTierDef {
+  tierBees: 0 | 5 | 10 | 15 | 25 | 35;
+  label: string;
+  subtitle: string;
+  elevationPct: number;
+  color: string;
+  accentColor: string;
+  fieldIds: FieldId[];
+}
+
 export interface MobDef {
   kind: MobKind;
   name: string;
@@ -1484,6 +1514,14 @@ export interface HudSnapshot {
     ready: boolean;
     remainingSec: number;
   } | null;
+  nearCannon?: {
+    id: CannonId;
+    name: string;
+    targetFieldId: FieldId;
+    targetFieldName: string;
+    unlocked: boolean;
+    requiredBees: number;
+  } | null;
   converting: boolean;
   banner: BannerMessage | null;
   bossBar: {
@@ -1669,4 +1707,22 @@ export interface OfflineSummary {
   readyPlantersCount: number;
   blenderCompleted: boolean;
 }
+
+export type AutoJellyTarget =
+  | 'gifted'
+  | 'legendary_plus'
+  | 'mythic'
+  | 'gifted_or_mythic'
+  | BeeSpeciesId;
+
+export interface AutoJellyResult {
+  ok: boolean;
+  reason?: 'no_item' | 'no_bee' | 'is_event_bee' | 'invalid_target';
+  matched: boolean;
+  attempts: number;
+  finalSpecies?: BeeSpecies;
+  becameGifted?: boolean;
+  state: GameSaveState;
+}
+
 

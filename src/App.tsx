@@ -23,6 +23,7 @@ import {
   applyOfflineProgress,
   applyWaxToBeequip,
   assignHotbarSlot,
+  autoTransformBeeWithJelly,
   buyAndHatchEgg,
   buyAntPass,
   buyBeequip,
@@ -100,6 +101,7 @@ import {
   stackSticker,
   startBlenderCraft,
   startMemoryMatchSession,
+  swapHiveBees,
   swapHotbarSlots,
   toggleBeesmasMode,
   transformBeeWithJelly,
@@ -108,6 +110,7 @@ import {
 } from './game/logic';
 import type {
   AmuletKind,
+  AutoJellyTarget,
   BackpackId,
   BadgeId,
   BearId,
@@ -115,10 +118,12 @@ import type {
   BeltId,
   BlenderRecipeId,
   BootsId,
+  CannonId,
   ConsumableItemId,
   DriveItemId,
   EggHatchResult,
   EggId,
+  FieldId,
   GamePhase,
   GameSaveState,
   GuardId,
@@ -246,6 +251,7 @@ export default function App() {
       activeQuests: getActiveQuestTrackers(s),
       nearBear: null,
       nearDispenser: null,
+      nearCannon: null,
       converting: false,
       banner: null,
       bossBar: null,
@@ -598,6 +604,37 @@ export default function App() {
     setTimeout(() => engineRef.current?.syncBees(res.state), 0);
   };
 
+  const handleAutoTransformBeeWithJelly = (
+    beeUid: string,
+    jellyId: 'royal_jelly' | 'star_jelly',
+    target: AutoJellyTarget,
+  ) => {
+    const res = autoTransformBeeWithJelly(saveRef.current, beeUid, jellyId, target);
+    if (!res.ok) return res;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    const speciesName = res.finalSpecies?.name ?? 'пчела';
+    const bannerText = res.matched
+      ? `Авто-желе (${res.attempts} поп.): ${res.becameGifted ? '★ ' : ''}${speciesName}!`
+      : `Авто-желе (${res.attempts} поп.): ${res.becameGifted ? '★ ' : ''}${speciesName}`;
+    engineRef.current?.announceBanner(
+      bannerText,
+      res.finalSpecies?.accentColor ?? '#C084FC',
+    );
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+    return res;
+  };
+
+  const handleSwapHiveBees = (uidA: string, uidB: string) => {
+    const res = swapHiveBees(saveRef.current, uidA, uidB);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playTokenPickup();
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
   const handleFeedNeonberry = (beeUid: string) => {
     const res = feedNeonberryToBee(saveRef.current, beeUid);
     if (!res.ok) return;
@@ -866,6 +903,30 @@ export default function App() {
       }
       return res.state;
     });
+  };
+
+  const handleTeleportToField = (fieldId: FieldId): boolean => {
+    const ok = engineRef.current?.teleportToField(fieldId) ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+    return ok;
+  };
+
+  const handleTeleportToHive = (): boolean => {
+    const ok = engineRef.current?.teleportToHive() ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+    return ok;
+  };
+
+  const handleLaunchCannon = (cannonId: CannonId): boolean => {
+    const ok = engineRef.current?.launchCannonById(cannonId) ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+    return ok;
   };
 
   const handlePlantMagicBean = () => {
@@ -1286,6 +1347,8 @@ export default function App() {
           onFeedBee={handleFeedBee}
           onGiveStarTreat={handleGiveStarTreat}
           onTransformBeeWithJelly={handleTransformBeeWithJelly}
+          onAutoTransformBeeWithJelly={handleAutoTransformBeeWithJelly}
+          onSwapHiveBees={handleSwapHiveBees}
           onFeedNeonberry={handleFeedNeonberry}
           onFeedBitterberry={handleFeedBitterberry}
           onBuyOrEquipTool={handleBuyOrEquipTool}
@@ -1307,6 +1370,9 @@ export default function App() {
           onUseBoostItem={handleUseBoostItem}
           onAssignHotbarSlot={handleAssignHotbarSlot}
           onSwapHotbarSlots={handleSwapHotbarSlots}
+          onTeleportToField={handleTeleportToField}
+          onTeleportToHive={handleTeleportToHive}
+          onLaunchCannon={handleLaunchCannon}
           onPlantMagicBean={handlePlantMagicBean}
           onStartHoneystorm={handleStartHoneystorm}
           onStartStickBug={handleStartStickBug}

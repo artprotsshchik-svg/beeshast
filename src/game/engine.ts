@@ -1,4 +1,5 @@
 import {
+  CANNON_BY_ID,
   BEAR_BY_ID,
   BEARS,
   BEE_SPECIES,
@@ -29,6 +30,8 @@ import {
   advancePlanters,
   applyBuffStack,
   boostPlantersOnField,
+  canTeleportToField,
+  canUseCannon,
   claimDispenser,
   consumeHotbarItem,
   convertPollenAmount,
@@ -61,6 +64,7 @@ import {
   getInstantConversionRatio,
   getItemCount,
   getMeteorShowerCooldownRemainingSec,
+  getNearestCannon,
   getNectarHudEntries,
   getScheduledEventsStatus,
   getStickBugCooldownRemainingSec,
@@ -139,6 +143,7 @@ import type {
   WorldChunk,
 } from './render/types';
 import {
+  drawCannons,
   drawDispensers,
   drawFieldGatesSignsAndLandmarks,
   drawPlanters,
@@ -157,6 +162,7 @@ import type {
   BannerMessage,
   BearId,
   BlenderRecipeId,
+  CannonId,
   ConsumableItemId,
   DispenserId,
   FieldDef,
@@ -265,7 +271,22 @@ export class SwarmCanvasEngine {
   private butterflies: Butterfly[] = [];
   private nearBearId: BearId | null = null;
   private nearDispenserId: DispenserId | null = null;
+  private nearCannonId: CannonId | null = null;
   private nearWindShrine = false;
+  private playerAltitude = 0;
+  private cannonFlight: {
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+    elapsed: number;
+    duration: number;
+    arcHeight: number;
+    targetFieldId: FieldId | null;
+    targetLabel: string;
+    accentColor: string;
+    trailAccum: number;
+  } | null = null;
 
   private buffs: ActiveBuffs = createInitialActiveBuffs();
 
@@ -1122,52 +1143,113 @@ export class SwarmCanvasEngine {
     let dyDir = 0;
 
     if (this.phase === 'playing') {
-      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dyDir -= 1;
-      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dyDir += 1;
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dxDir -= 1;
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dxDir += 1;
-
-      if (dxDir !== 0 || dyDir !== 0) {
+      if (this.cannonFlight) {
+        const fl = this.cannonFlight;
+        fl.elapsed += dt;
+        const t = Math.min(1, fl.elapsed / fl.duration);
+        const eased = 1 - Math.pow(1 - t, 2.2) * (1 - t * 0.45);
+        this.playerX = fl.startX + (fl.endX - fl.startX) * eased;
+        this.playerY = fl.startY + (fl.endY - fl.startY) * eased;
+        this.playerAltitude = Math.sin(t * Math.PI) * fl.arcHeight;
         this.pointerTargetActive = false;
-        const len = Math.hypot(dxDir, dyDir) || 1;
-        const nx = dxDir / len;
-        const ny = dyDir / len;
-        const speedPx = 370 * speedFactor;
-        this.playerX += nx * speedPx * dt;
-        this.playerY += ny * speedPx * dt;
-        this.lastMoveDirX = nx;
-        this.lastMoveDirY = ny;
-        this.lookAngle = Math.atan2(ny, nx);
-        if (dxDir !== 0) this.playerFacing = dxDir > 0 ? 1 : -1;
-        this.isWalking = true;
-        this.walkSpeedRatio = 1;
-      } else if (this.pointerTargetActive) {
-        const diffX = this.targetWorldX - this.playerX;
-        const diffY = this.targetWorldY - this.playerY;
-        const distPx = Math.hypot(diffX, diffY);
-        if (distPx <= 8) {
+        this.isWalking = false;
+        this.walkSpeedRatio = 0;
+
+        fl.trailAccum += dt;
+        if (fl.trailAccum >= 0.045) {
+          fl.trailAccum = 0;
+          this.spawnParticles(
+            this.playerX,
+            this.playerY - this.playerAltitude - 8,
+            fl.accentColor,
+            2,
+            75,
+          );
+        }
+
+        if (t >= 1) {
+          this.playerX = fl.endX;
+          this.playerY = fl.endY;
+          this.playerAltitude = 0;
+          this.cannonFlight = null;
+          this.swarmCtrl.resetPositionsNear(this.playerX, this.playerY);
+          this.spawnShockwave(this.playerX, this.playerY, 120, fl.accentColor);
+          this.spawnParticles(this.playerX, this.playerY - 10, fl.accentColor, 14, 165);
+          this.trauma = Math.min(1, this.trauma + 0.16);
+          soundEngine.playCannonLand();
+
+          if (fl.targetFieldId) {
+            const landedField = FIELD_BY_ID[fl.targetFieldId];
+            if (landedField) {
+              this.lastAnnouncedFieldId = landedField.id;
+              let isFirst = false;
+              this.callbacks.setSaveState((prev) => {
+                const res = discoverField(prev, landedField.id);
+                isFirst = res.firstTime;
+                return res.state;
+              });
+              if (isFirst) soundEngine.playSuccess();
+              this.showBanner(
+                landedField.name,
+                `${landedField.colorLabel} · ×${landedField.pollenMult.toFixed(1)} пыльцы`,
+                landedField.accentColor,
+                2.0,
+              );
+            }
+          } else {
+            this.lastAnnouncedFieldId = null;
+            this.showBanner(fl.targetLabel, 'Возвращение на базу к Улью', fl.accentColor, 1.8);
+          }
+          this.emitHudSnapshot();
+        }
+      } else {
+        if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dyDir -= 1;
+        if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dyDir += 1;
+        if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dxDir -= 1;
+        if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dxDir += 1;
+
+        if (dxDir !== 0 || dyDir !== 0) {
           this.pointerTargetActive = false;
-          this.isWalking = false;
-          this.walkSpeedRatio = 0;
-        } else {
-          const stepPx = Math.min(distPx, 355 * speedFactor * dt);
-          const nx = diffX / distPx;
-          const ny = diffY / distPx;
-          this.playerX += nx * stepPx;
-          this.playerY += ny * stepPx;
+          const len = Math.hypot(dxDir, dyDir) || 1;
+          const nx = dxDir / len;
+          const ny = dyDir / len;
+          const speedPx = 370 * speedFactor;
+          this.playerX += nx * speedPx * dt;
+          this.playerY += ny * speedPx * dt;
           this.lastMoveDirX = nx;
           this.lastMoveDirY = ny;
           this.lookAngle = Math.atan2(ny, nx);
-          if (Math.abs(nx) > 0.12) this.playerFacing = nx > 0 ? 1 : -1;
+          if (dxDir !== 0) this.playerFacing = dxDir > 0 ? 1 : -1;
           this.isWalking = true;
           this.walkSpeedRatio = 1;
+        } else if (this.pointerTargetActive) {
+          const diffX = this.targetWorldX - this.playerX;
+          const diffY = this.targetWorldY - this.playerY;
+          const distPx = Math.hypot(diffX, diffY);
+          if (distPx <= 8) {
+            this.pointerTargetActive = false;
+            this.isWalking = false;
+            this.walkSpeedRatio = 0;
+          } else {
+            const stepPx = Math.min(distPx, 355 * speedFactor * dt);
+            const nx = diffX / distPx;
+            const ny = diffY / distPx;
+            this.playerX += nx * stepPx;
+            this.playerY += ny * stepPx;
+            this.lastMoveDirX = nx;
+            this.lastMoveDirY = ny;
+            this.lookAngle = Math.atan2(ny, nx);
+            if (Math.abs(nx) > 0.12) this.playerFacing = nx > 0 ? 1 : -1;
+            this.isWalking = true;
+            this.walkSpeedRatio = 1;
+          }
+        } else {
+          this.isWalking = false;
+          this.walkSpeedRatio = Math.max(0, this.walkSpeedRatio - dt * 8);
         }
-      } else {
-        this.isWalking = false;
-        this.walkSpeedRatio = Math.max(0, this.walkSpeedRatio - dt * 8);
-      }
 
-      this.resolveCollisions(save);
+        this.resolveCollisions(save);
+      }
 
       if (this.converting && !this.isInHiveZone()) {
         this.converting = false;
@@ -1265,7 +1347,7 @@ export class SwarmCanvasEngine {
       }
     }
 
-    if (this.phase === 'playing' && !this.converting && this.swingCooldown <= 0) {
+    if (this.phase === 'playing' && !this.converting && !this.cannonFlight && this.swingCooldown <= 0) {
       const gatherRange = activeTool.range;
       const originX = this.playerX;
       const originY = this.playerY;
@@ -1367,6 +1449,7 @@ export class SwarmCanvasEngine {
         }
       }
       this.nearDispenserId = closestDisp;
+      this.nearCannonId = getNearestCannon(this.playerX, this.playerY)?.id ?? null;
       this.nearWindShrine =
         Math.hypot(this.playerX - WIND_SHRINE_POS.x, this.playerY - WIND_SHRINE_POS.y) <=
         WIND_SHRINE_POS.interactRadius;
@@ -1551,7 +1634,7 @@ export class SwarmCanvasEngine {
   }
 
   public triggerNetSwing() {
-    if (this.phase !== 'playing' || this.swingCooldown > 0) return;
+    if (this.phase !== 'playing' || this.cannonFlight || this.swingCooldown > 0) return;
     const state = this.callbacks.getSaveState();
     const tool = getCurrentTool(state);
     const activeField = getFieldAt(this.playerX, this.playerY) ?? getCurrentField(state);
@@ -1975,8 +2058,119 @@ export class SwarmCanvasEngine {
     this.emitHudSnapshot();
   }
 
+  private startCannonArcFlight(
+    endX: number,
+    endY: number,
+    targetFieldId: FieldId | null,
+    targetLabel: string,
+    accentColor: string,
+  ): boolean {
+    if (this.worldEventCtrl.antChallenge?.active) {
+      this.showBanner(
+        'Завершите испытание муравьёв!',
+        'Нельзя покидать арену до конца таймера',
+        '#EF4444',
+        2.0,
+      );
+      return false;
+    }
+    this.clearInputs();
+    this.converting = false;
+    this.convertRemainder = 0;
+    const dist = Math.hypot(endX - this.playerX, endY - this.playerY);
+    const duration = Math.max(0.55, Math.min(1.15, 0.45 + dist / 2600));
+    const arcHeight = Math.max(70, Math.min(185, 62 + dist * 0.065));
+    if (Math.abs(endX - this.playerX) > 10) {
+      this.playerFacing = endX >= this.playerX ? 1 : -1;
+    }
+    this.lookAngle = Math.atan2(endY - this.playerY, endX - this.playerX);
+    this.cannonFlight = {
+      startX: this.playerX,
+      startY: this.playerY,
+      endX,
+      endY,
+      elapsed: 0,
+      duration,
+      arcHeight,
+      targetFieldId,
+      targetLabel,
+      accentColor,
+      trailAccum: 0,
+    };
+    this.spawnShockwave(this.playerX, this.playerY, 95, accentColor);
+    this.spawnParticles(this.playerX, this.playerY - 8, accentColor, 14, 175);
+    this.trauma = Math.min(1, this.trauma + 0.2);
+    soundEngine.playCannonLaunch();
+    return true;
+  }
+
+  public launchCannonById(cannonId: CannonId): boolean {
+    const save = this.callbacks.getSaveState();
+    const check = canUseCannon(save, cannonId);
+    const cannon = CANNON_BY_ID[cannonId];
+    if (!check.ok || !cannon) {
+      if (cannon) {
+        this.showBanner(
+          `${cannon.name}: нужно ${check.requiredBees} пчёл!`,
+          'Расширьте рой в улье для запуска из этой пушки',
+          '#FB7185',
+          2.2,
+        );
+      }
+      return false;
+    }
+    const targetField = FIELD_BY_ID[cannon.targetFieldId];
+    if (!targetField) return false;
+    this.showBanner(
+      `Залп: ${cannon.name}!`,
+      `Летим на «${targetField.shortName}»`,
+      cannon.accentColor,
+      1.6,
+    );
+    return this.startCannonArcFlight(
+      targetField.cx,
+      targetField.cy,
+      targetField.id,
+      targetField.name,
+      cannon.accentColor,
+    );
+  }
+
+  public teleportToField(fieldId: FieldId): boolean {
+    const save = this.callbacks.getSaveState();
+    const check = canTeleportToField(save, fieldId);
+    if (!check.ok || !check.field) {
+      if (check.field) {
+        this.showBanner(
+          `Нужно ${check.requiredBees} пчёл!`,
+          `${check.field.name} пока закрыто`,
+          '#FB7185',
+          2.2,
+        );
+      }
+      return false;
+    }
+    return this.startCannonArcFlight(
+      check.field.cx,
+      check.field.cy,
+      check.field.id,
+      check.field.name,
+      check.field.accentColor,
+    );
+  }
+
+  public teleportToHive(): boolean {
+    return this.startCannonArcFlight(
+      HIVE_PLAZA.padX,
+      HIVE_PLAZA.padY + 24,
+      null,
+      'Улей (база)',
+      '#FACC15',
+    );
+  }
+
   public interactNearby() {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.cannonFlight) return;
     if (this.nearBearId) {
       this.callbacks.onOpenBearDialog?.(this.nearBearId);
       return;
@@ -1987,6 +2181,10 @@ export class SwarmCanvasEngine {
     }
     if (this.nearWindShrine) {
       this.callbacks.onOpenWindShrine?.();
+      return;
+    }
+    if (this.nearCannonId) {
+      this.launchCannonById(this.nearCannonId);
       return;
     }
     const save = this.callbacks.getSaveState();
@@ -2677,6 +2875,23 @@ export class SwarmCanvasEngine {
           }
         : null;
 
+    const nearCannonMeta = this.nearCannonId ? CANNON_BY_ID[this.nearCannonId] : null;
+    const nearCannonCheck = this.nearCannonId
+      ? canUseCannon(save, this.nearCannonId)
+      : null;
+    const nearCannon = nearCannonMeta
+      ? {
+          id: nearCannonMeta.id,
+          name: nearCannonMeta.name,
+          targetFieldId: nearCannonMeta.targetFieldId,
+          targetFieldName:
+            FIELD_BY_ID[nearCannonMeta.targetFieldId]?.shortName ??
+            nearCannonMeta.targetFieldId,
+          unlocked: Boolean(nearCannonCheck?.ok),
+          requiredBees: nearCannonCheck?.requiredBees ?? nearCannonMeta.requiredBees,
+        }
+      : null;
+
     const activeQuests = getActiveQuestTrackers(save);
     const questKey = activeQuests
       .map((q) => `${q.bearId}:${Math.round(q.ratio * 100)}:${q.canComplete}`)
@@ -2813,7 +3028,7 @@ export class SwarmCanvasEngine {
 
     const pColor = this.backpackPollenColors;
     const hotbarKey = hotbarSlots.map((id) => `${id}:${hotbarCounts[id]}`).join(',');
-    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${save.tickets}|${tool.id}|${save.guardId ?? 'noguard'}|${save.sprinklerId ?? 'none'}:${this.sprinklerCtrl.placedSprinklers.length}|${Math.round(this.mobBossCtrl.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|${buffKey}|${bannerKey}|${bossKey}|${rogueKey}|${hotbarKey}|${nearBear?.id ?? ''}:${nearDispenser?.id ?? ''}:${nearDispenser?.remainingSec ?? 0}|${questKey}|${nectarKey}|${plantersKey}|${eventsKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}`;
+    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${save.tickets}|${tool.id}|${save.guardId ?? 'noguard'}|${save.sprinklerId ?? 'none'}:${this.sprinklerCtrl.placedSprinklers.length}|${Math.round(this.mobBossCtrl.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|${buffKey}|${bannerKey}|${bossKey}|${rogueKey}|${hotbarKey}|${nearBear?.id ?? ''}:${nearDispenser?.id ?? ''}:${nearDispenser?.remainingSec ?? 0}:${nearCannon?.id ?? ''}:${nearCannon?.unlocked ? 1 : 0}|${questKey}|${nectarKey}|${plantersKey}|${eventsKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}`;
     if (key === this.lastHudKey) return;
     this.lastHudKey = key;
 
@@ -2855,6 +3070,7 @@ export class SwarmCanvasEngine {
       activeQuests,
       nearBear,
       nearDispenser,
+      nearCannon,
       converting: this.converting,
       banner: this.activeBanner,
       bossBar: nearestAliveBoss
@@ -2949,6 +3165,16 @@ export class SwarmCanvasEngine {
     }
 
     drawDispensers(ctx, save, this.nearDispenserId, viewMinX, viewMaxX, viewMinY, viewMaxY);
+    drawCannons(
+      ctx,
+      save,
+      this.nearCannonId,
+      this.elapsedSec,
+      viewMinX,
+      viewMaxX,
+      viewMinY,
+      viewMaxY,
+    );
 
     drawFieldGatesSignsAndLandmarks(ctx, save, viewMinX, viewMaxX, viewMinY, viewMaxY);
 
@@ -2983,8 +3209,17 @@ export class SwarmCanvasEngine {
       viewMaxY,
     );
 
-    if (this.phase === 'playing') {
+    if (this.phase === 'playing' && !this.cannonFlight) {
       drawToolZoneIndicator(ctx, save, this.playerX, this.playerY, this.lookAngle);
+      drawBossTelegraphs(
+        ctx,
+        this.mobBossCtrl.telegraphs,
+        viewMinX,
+        viewMaxX,
+        viewMinY,
+        viewMaxY,
+      );
+    } else if (this.phase === 'playing') {
       drawBossTelegraphs(
         ctx,
         this.mobBossCtrl.telegraphs,
@@ -3023,6 +3258,7 @@ export class SwarmCanvasEngine {
           this.swingAnimDuration,
           this.elapsedSec,
           this.backpackPollenColors,
+          this.playerAltitude,
         ),
     );
 

@@ -1,4 +1,12 @@
-import type { DispenserDef, DispenserId, FieldDef, FieldId } from '../types';
+import type {
+  CannonDef,
+  CannonId,
+  DispenserDef,
+  DispenserId,
+  FieldDef,
+  FieldId,
+  MountainZoneTierDef,
+} from '../types';
 
 export const FIELDS: FieldDef[] = [
   // ---- 0 ПЧЁЛ (Стартовая зона вокруг Улья) ----
@@ -596,3 +604,123 @@ export const DISPENSER_BY_ID: Record<DispenserId, DispenserDef> = DISPENSERS.red
   },
   {} as Record<DispenserId, DispenserDef>,
 );
+
+export const CANNONS: CannonDef[] = [
+  {
+    id: 'yellow_cannon',
+    name: 'Жёлтая пушка',
+    shortName: 'Жёлтая',
+    description: 'Запускает прямо на Паучье поле за воротами 5 пчёл.',
+    requiredBees: 5,
+    x: -380,
+    y: -215,
+    targetFieldId: 'spider',
+    color: '#F59E0B',
+    accentColor: '#FEF08A',
+    interactRadius: 82,
+  },
+  {
+    id: 'blue_cannon',
+    name: 'Синяя пушка',
+    shortName: 'Синяя',
+    description: 'Дальний залп на Поле у Пня за воротами 10 пчёл.',
+    requiredBees: 10,
+    x: 410,
+    y: -215,
+    targetFieldId: 'stump',
+    color: '#2563EB',
+    accentColor: '#93C5FD',
+    interactRadius: 82,
+  },
+  {
+    id: 'red_cannon',
+    name: 'Красная пушка',
+    shortName: 'Красная',
+    description: 'Мощный запуск на элитное Розовое поле (25+ пчёл).',
+    requiredBees: 25,
+    x: 215,
+    y: -270,
+    targetFieldId: 'rose',
+    color: '#DC2626',
+    accentColor: '#FCA5A5',
+    interactRadius: 82,
+  },
+  {
+    id: 'peak_cannon',
+    name: 'Пушка Вершины',
+    shortName: 'Вершина 35+',
+    description: 'Высокогорный залп прямо на Вершину горы (35+ пчёл).',
+    requiredBees: 35,
+    x: -215,
+    y: -270,
+    targetFieldId: 'mountain_top',
+    color: '#0EA5E9',
+    accentColor: '#E0F2FE',
+    interactRadius: 82,
+  },
+];
+
+export const CANNON_BY_ID: Record<CannonId, CannonDef> = CANNONS.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<CannonId, CannonDef>,
+);
+
+export const MOUNTAIN_ZONE_TIERS: MountainZoneTierDef[] = [
+  {
+    tierBees: 0,
+    label: 'Подножие улья',
+    subtitle: 'Стартовый луг · 0 пчёл',
+    elevationPct: 12,
+    color: '#22C55E',
+    accentColor: '#BBF7D0',
+    fieldIds: ['dandelion', 'sunflower', 'mushroom', 'blue_flower', 'clover'],
+  },
+  {
+    tierBees: 5,
+    label: 'Лесной уступ',
+    subtitle: 'Ворота 5 пчёл',
+    elevationPct: 28,
+    color: '#84CC16',
+    accentColor: '#ECFCCB',
+    fieldIds: ['spider', 'strawberry', 'bamboo'],
+  },
+  {
+    tierBees: 10,
+    label: 'Склон ягод и пня',
+    subtitle: 'Ворота 10 пчёл',
+    elevationPct: 46,
+    color: '#0EA5E9',
+    accentColor: '#BAE6FD',
+    fieldIds: ['pineapple', 'stump'],
+  },
+  {
+    tierBees: 15,
+    label: 'Плато испытаний',
+    subtitle: 'Ворота 15 пчёл',
+    elevationPct: 65,
+    color: '#F59E0B',
+    accentColor: '#FDE68A',
+    fieldIds: ['pumpkin', 'pine_tree', 'cactus'],
+  },
+  {
+    tierBees: 25,
+    label: 'Королевский хребет',
+    subtitle: 'Ворота 25 пчёл',
+    elevationPct: 84,
+    color: '#E11D48',
+    accentColor: '#FECDD3',
+    fieldIds: ['rose', 'coconut'],
+  },
+  {
+    tierBees: 35,
+    label: 'Пик горы BSS',
+    subtitle: 'Ворота 35 пчёл',
+    elevationPct: 100,
+    color: '#6366F1',
+    accentColor: '#E0E7FF',
+    fieldIds: ['mountain_top', 'pepper'],
+  },
+];

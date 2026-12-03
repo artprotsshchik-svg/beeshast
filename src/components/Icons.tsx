@@ -468,6 +468,42 @@ export const CircularBuffBadge: React.FC<{
   );
 };
 
+export const SquareBuffTile: React.FC<{
+  label: string;
+  stacks: number;
+  sec: number;
+  maxSec: number;
+  color: string;
+  icon: React.ReactNode;
+}> = ({ label, stacks, sec, maxSec, color, icon }) => {
+  const ratio = Math.max(0, Math.min(1, sec / Math.max(0.1, maxSec)));
+  const fillPct = Math.round(ratio * 100);
+
+  return (
+    <div
+      className="animate-buff-in relative w-10 h-10 rounded-lg overflow-hidden bg-[#24150B]/92 border-2 shadow-[0_2px_0_rgba(20,10,4,0.55)] flex items-center justify-center"
+      style={{ borderColor: color }}
+      title={`${label} ×${stacks} (${sec.toFixed(0)}с)`}
+    >
+      <div
+        className="absolute bottom-0 inset-x-0 transition-[height] duration-150 opacity-35"
+        style={{ height: `${fillPct}%`, backgroundColor: color }}
+      />
+      <div className="relative z-10 flex items-center justify-center drop-shadow">
+        {icon}
+      </div>
+      {stacks > 1 && (
+        <span className="absolute top-0.5 right-0.5 z-20 px-1 rounded bg-[#180E07]/90 text-[#FDE047] font-num font-extrabold text-[9px] leading-tight">
+          ×{stacks}
+        </span>
+      )}
+      <span className="absolute bottom-0.5 left-0.5 z-20 px-0.5 rounded bg-[#180E07]/85 text-white font-num font-bold text-[8px] leading-none">
+        {sec.toFixed(0)}с
+      </span>
+    </div>
+  );
+};
+
 export const TicketIcon: React.FC<{ className?: string }> = ({
   className = 'w-5 h-5',
 }) => (

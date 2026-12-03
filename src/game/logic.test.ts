@@ -17,6 +17,7 @@ import {
   applyStickBugRewards,
   applyWaxToBeequip,
   assignHotbarSlot,
+  autoTransformBeeWithJelly,
   boostPlantersOnField,
   buyAndHatchEgg,
   buyAntPass,
@@ -46,6 +47,8 @@ import {
   canStartHoneystorm,
   canStartMeteorShower,
   canStartStickBug,
+  canTeleportToField,
+  canUseCannon,
   claimBadgeReward,
   claimBearQuest,
   claimBeesmasGiftSave,
@@ -127,6 +130,8 @@ import {
   getItemCount,
   getMasteryRankSummary,
   getMetaMilestoneViews,
+  getMountainZoneSummary,
+  getNearestCannon,
   getNectarBonuses,
   getNectarHudEntries,
   getPlanterOwnedCount,
@@ -188,6 +193,7 @@ import {
   startMeteorShowerSave,
   startRoboChallengeRun,
   startStickBugSave,
+  swapHiveBees,
   swapHotbarSlots,
   syncUnlockedBadges,
   toggleBeesmasMode,
@@ -218,12 +224,14 @@ import {
   BOOTS,
   BOSS_BY_ID,
   BOSSES,
+  CANNONS,
   COG_AMULET_TIERS,
   DEFAULT_HOTBAR_SLOTS,
   DIGITAL_BEE_UNLOCK_REQUIREMENT,
   DISPENSERS,
   EGGS,
   EQUIPMENT_SETS,
+  FIELD_BY_ID,
   FIELD_GATES,
   FIELD_MOB_SPAWNS,
   FIELD_NECTAR_MAP,
@@ -246,6 +254,7 @@ import {
   METEOR_SHOWER_COOLDOWN_SEC,
   METEOR_SHOWER_REQUIRED_BEES,
   MOBS,
+  MOUNTAIN_ZONE_TIERS,
   NECTAR_CAP_SEC,
   NECTARS,
   PLANTER_BY_ID,
@@ -2667,4 +2676,149 @@ test('Phase 8 Mastery Ranks, 16 Meta Milestones, Collection Index, Economy scali
   assert.equal(imported.state?.bees.length, s.bees.length);
   assert.equal(imported.state?.honey, s.honey);
 });
+
+test('Step 1 Hive: swapHiveBees & autoTransformBeeWithJelly', () => {
+  const base = createInitialSaveState(100_000);
+  let s: GameSaveState = {
+    ...base,
+    hiveSlots: 5,
+    bees: [
+      {
+        uid: 'bee-a',
+        speciesId: 'basic',
+        level: 7,
+        xp: 42,
+        mutation: { kind: 'gather', valuePct: 12 },
+        radioactive: true,
+      },
+      { uid: 'bee-b', speciesId: 'cool', level: 4, xp: 5 },
+      { uid: 'bee-ev', speciesId: 'tabby', level: 8, xp: 10 },
+    ],
+  };
+  s = addInventoryItem(s, 'royal_jelly', 10);
+  s = addInventoryItem(s, 'star_jelly', 2);
+
+  // Swap valid slots & reject self / invalid UID
+  assert.equal(swapHiveBees(s, 'bee-a', 'bee-a').ok, false);
+  assert.equal(swapHiveBees(s, 'bee-a', 'missing').ok, false);
+  const swapped = swapHiveBees(s, 'bee-a', 'bee-b');
+  assert.equal(swapped.ok, true);
+  assert.deepEqual(
+    swapped.state.bees.map((b) => b.uid),
+    ['bee-b', 'bee-a', 'bee-ev'],
+  );
+  s = swapped.state;
+
+  // Event bees and invalid targets are rejected without spending jelly
+  assert.equal(
+    autoTransformBeeWithJelly(s, 'bee-ev', 'royal_jelly', 'mythic').reason,
+    'is_event_bee',
+  );
+  assert.equal(
+    autoTransformBeeWithJelly(s, 'bee-a', 'royal_jelly', 'tabby').reason,
+    'invalid_target',
+  );
+  assert.equal(getItemCount(s, 'royal_jelly'), 10);
+
+  // Deterministic RNG: attempt 1 -> rare (0.1), attempt 2 -> mythic (0.9995, gifted 0.9)
+  const seq = [0.1, 0.2, 0.9, 0.9995, 0.1, 0.9];
+  let idx = 0;
+  const detRng = () => seq[idx++ % seq.length];
+
+  const autoRes = autoTransformBeeWithJelly(
+    s,
+    'bee-a',
+    'royal_jelly',
+    'mythic',
+    20,
+    detRng,
+  );
+  assert.equal(autoRes.ok, true);
+  assert.equal(autoRes.matched, true);
+  assert.equal(autoRes.attempts, 2);
+  assert.equal(autoRes.finalSpecies?.rarity, 'mythic');
+  assert.equal(getItemCount(autoRes.state, 'royal_jelly'), 8);
+  const movedBee = autoRes.state.bees.find((b) => b.uid === 'bee-a')!;
+  assert.equal(movedBee.level, 7);
+  assert.equal(movedBee.xp, 42);
+  assert.deepEqual(movedBee.mutation, { kind: 'gather', valuePct: 12 });
+  assert.equal(movedBee.radioactive, true);
+
+  // Exhausting star_jelly looking for mythic when rng rolls rare -> ok: true, matched: false
+  const exhaustRes = autoTransformBeeWithJelly(
+    autoRes.state,
+    'bee-b',
+    'star_jelly',
+    'mythic',
+    10,
+    () => 0.1,
+  );
+  assert.equal(exhaustRes.ok, true);
+  assert.equal(exhaustRes.matched, false);
+  assert.equal(exhaustRes.attempts, 2);
+  assert.equal(getItemCount(exhaustRes.state, 'star_jelly'), 0);
+  assert.equal(exhaustRes.becameGifted, true);
+});
+
+test('Step 2 Mountain Map & Cannons: gates, nearest cannon, field teleport, and zone tiers', () => {
+  // Every field in FIELDS belongs to exactly one MOUNTAIN_ZONE_TIERS entry matching its requiredBees
+  const tierFieldIds = MOUNTAIN_ZONE_TIERS.flatMap((t) => t.fieldIds);
+  assert.equal(tierFieldIds.length, FIELDS.length);
+  assert.equal(new Set(tierFieldIds).size, FIELDS.length);
+  for (const tier of MOUNTAIN_ZONE_TIERS) {
+    for (const fid of tier.fieldIds) {
+      assert.equal(FIELD_BY_ID[fid].requiredBees, tier.tierBees);
+    }
+  }
+
+  // Every cannon respects target field's bee gate
+  for (const c of CANNONS) {
+    const target = FIELD_BY_ID[c.targetFieldId];
+    assert.ok(target);
+    assert.ok(c.requiredBees >= target.requiredBees);
+  }
+
+  const base = createInitialSaveState();
+  // Proximity lookup
+  assert.equal(getNearestCannon(0, 0), null);
+  assert.equal(getNearestCannon(-380, -215)?.id, 'yellow_cannon');
+  assert.equal(getNearestCannon(410, -215)?.id, 'blue_cannon');
+
+  // With 1 starting bee: 0-bee fields unlocked, cannons & higher gates locked
+  assert.equal(canTeleportToField(base, 'dandelion').ok, true);
+  assert.equal(canTeleportToField(base, 'mountain_top').ok, false);
+  assert.equal(canTeleportToField(base, 'mountain_top').requiredBees, 35);
+  assert.equal(canUseCannon(base, 'yellow_cannon').ok, false);
+  assert.equal(canUseCannon(base, 'yellow_cannon').reason, 'need_bees');
+
+  // Helper to grow swarm cleanly
+  const withBees = (count: number): GameSaveState => ({
+    ...base,
+    bees: Array.from({ length: count }, (_, i) => ({
+      uid: `b-${i}`,
+      speciesId: 'basic',
+      level: 1,
+      xp: 0,
+    })),
+  });
+
+  const fiveBees = withBees(5);
+  assert.equal(canUseCannon(fiveBees, 'yellow_cannon').ok, true);
+  assert.equal(canUseCannon(fiveBees, 'blue_cannon').ok, false);
+  assert.equal(canTeleportToField(fiveBees, 'spider').ok, true);
+  assert.equal(canTeleportToField(fiveBees, 'stump').ok, false);
+
+  const thirtyFiveBees = withBees(35);
+  assert.equal(canUseCannon(thirtyFiveBees, 'peak_cannon').ok, true);
+  assert.equal(canTeleportToField(thirtyFiveBees, 'mountain_top').ok, true);
+
+  const summary5 = getMountainZoneSummary(fiveBees);
+  assert.equal(summary5.length, 6);
+  assert.equal(summary5[0].unlocked, true);
+  assert.equal(summary5[1].unlocked, true);
+  assert.equal(summary5[2].unlocked, false);
+  assert.equal(summary5[5].tier.tierBees, 35);
+});
+
+
 

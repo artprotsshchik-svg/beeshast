@@ -1,11 +1,21 @@
-import { DISPENSER_BY_ID, FIELDS } from '../catalog';
+import {
+  CANNON_BY_ID,
+  CANNONS,
+  DISPENSER_BY_ID,
+  FIELD_BY_ID,
+  FIELDS,
+  MOUNTAIN_ZONE_TIERS,
+} from '../catalog';
 import type {
+  CannonDef,
+  CannonId,
   ConsumableItemId,
   DispenserId,
   FieldDef,
   FieldId,
   FlowerSpecialType,
   GameSaveState,
+  MountainZoneTierDef,
   PollenColor,
 } from '../types';
 import { formatNum } from './format';
@@ -379,4 +389,102 @@ export function claimDispenser(
     grantHaste: true,
     state: next,
   };
+}
+
+export function getNearestCannon(wx: number, wy: number): CannonDef | null {
+  let best: CannonDef | null = null;
+  let bestDist = Infinity;
+  for (const cannon of CANNONS) {
+    const dist = Math.hypot(wx - cannon.x, wy - cannon.y);
+    if (dist <= cannon.interactRadius && dist < bestDist) {
+      bestDist = dist;
+      best = cannon;
+    }
+  }
+  return best;
+}
+
+export function canUseCannon(
+  state: GameSaveState,
+  cannonId: CannonId,
+): {
+  ok: boolean;
+  reason?: 'unknown' | 'need_bees';
+  requiredBees: number;
+  cannon?: CannonDef;
+} {
+  const cannon = CANNON_BY_ID[cannonId];
+  if (!cannon) {
+    return { ok: false, reason: 'unknown', requiredBees: 0 };
+  }
+  const targetField = FIELD_BY_ID[cannon.targetFieldId];
+  const reqBees = Math.max(cannon.requiredBees, targetField?.requiredBees ?? 0);
+  if (!isFieldGateOpen(state, reqBees)) {
+    return {
+      ok: false,
+      reason: 'need_bees',
+      requiredBees: reqBees,
+      cannon,
+    };
+  }
+  return {
+    ok: true,
+    requiredBees: reqBees,
+    cannon,
+  };
+}
+
+export function canTeleportToField(
+  state: GameSaveState,
+  fieldId: FieldId,
+): {
+  ok: boolean;
+  reason?: 'unknown' | 'need_bees';
+  requiredBees: number;
+  field?: FieldDef;
+} {
+  const field = FIELD_BY_ID[fieldId];
+  if (!field) {
+    return { ok: false, reason: 'unknown', requiredBees: 0 };
+  }
+  if (!isFieldGateOpen(state, field.requiredBees)) {
+    return {
+      ok: false,
+      reason: 'need_bees',
+      requiredBees: field.requiredBees,
+      field,
+    };
+  }
+  return {
+    ok: true,
+    requiredBees: field.requiredBees,
+    field,
+  };
+}
+
+export function getMountainZoneSummary(state: GameSaveState): Array<{
+  tier: MountainZoneTierDef;
+  unlocked: boolean;
+  fields: Array<{
+    field: FieldDef;
+    unlocked: boolean;
+    discovered: boolean;
+  }>;
+}> {
+  return MOUNTAIN_ZONE_TIERS.map((tier) => {
+    const tierUnlocked = isFieldGateOpen(state, tier.tierBees);
+    const fields = tier.fieldIds
+      .map((fid) => FIELD_BY_ID[fid])
+      .filter((f): f is FieldDef => Boolean(f))
+      .map((field) => ({
+        field,
+        unlocked: isFieldGateOpen(state, field.requiredBees),
+        discovered: state.discoveredFields.includes(field.id),
+      }));
+    return {
+      tier,
+      unlocked: tierUnlocked,
+      fields,
+    };
+  });
 }

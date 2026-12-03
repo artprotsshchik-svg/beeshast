@@ -1,12 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   X,
-  Sparkles,
   Check,
   ShoppingBag,
   ScrollText,
-  Lock,
-  Plus,
   MessageCircle,
   Swords,
   Sprout,
@@ -39,7 +36,6 @@ import {
   DIGITAL_BEE_MAX_DRIVES_PER_COLOR,
   DIGITAL_BEE_UNLOCK_REQUIREMENT,
   EGG_BY_ID,
-  EGGS,
   FIELD_BY_ID,
   FIELD_NECTAR_MAP,
   GUARDS,
@@ -47,10 +43,8 @@ import {
   HOTBAR_ITEMS,
   MASKS,
   MAX_ACTIVE_PLANTERS,
-  MAX_BEE_LEVEL,
   MAX_BEEQUIP_LEVEL,
   MAX_BEEQUIP_STORAGE,
-  MAX_HIVE_SLOTS,
   MOON_AMULET_CHARM_COST,
   NECTAR_BY_ID,
   NECTAR_CAP_SEC,
@@ -67,7 +61,6 @@ import {
   SPRINKLERS,
   STAR_TREAT_COST_HONEY,
   STICKERS,
-  SWARM_SYNERGIES,
   TOOLS,
   TREAT_PACKS,
   UNIFIED_ITEM_DEFS,
@@ -82,27 +75,19 @@ import {
   formatBeequipBonusSummary,
   formatNum,
   getActiveEquipmentSets,
-  getActiveSynergies,
   getAmuletBonuses,
   getAntAmuletEligibleTier,
   getBackpackCapacity,
   getBadgeBonuses,
   getBadgeViews,
   getBearQuestView,
-  getBeeMutationSummary,
-  getBeePowerMultiplier,
   getBeequipScale,
-  getBeeXpForNextLevel,
   getBlenderSpeedMultiplier,
   getBlenderSpeedupTicketCost,
   getClaimableBadgesCount,
   getCogAmuletEligibleTier,
   getCollectionProgress,
-  getConvertRatePerSec,
   getDigitalDriveBonuses,
-  getEggPrice,
-  getEquippedBeequipForBee,
-  getHiveSlotCost,
   getHotbarSlots,
   getItemCount,
   getKingBeetleAmuletEligibleTier,
@@ -117,7 +102,6 @@ import {
   getStickBugAmuletEligibleTier,
   getStickerCount,
   getStickerStackBonuses,
-  getTreatsNeededForNextLevel,
   isBlenderReady,
   isPlanterPlanted,
   isPlanterReady,
@@ -127,6 +111,8 @@ import {
 } from '../game/logic';
 import type {
   AmuletKind,
+  AutoJellyResult,
+  AutoJellyTarget,
   BackpackId,
   BadgeId,
   BearId,
@@ -134,6 +120,7 @@ import type {
   BeltId,
   BlenderRecipeId,
   BootsId,
+  CannonId,
   ConsumableItemId,
   DriveItemId,
   EggId,
@@ -162,7 +149,6 @@ import {
   BeltSvgIcon,
   BootsSvgIcon,
   CogIcon,
-  EggSvgIcon,
   GuardSvgIcon,
   HotbarItemSvgIcon,
   MaskSvgIcon,
@@ -174,6 +160,7 @@ import {
   ToolSvgIcon,
   TreatSvgIcon,
 } from './Icons';
+import { HivePanel } from './HivePanel';
 import { TAB_META, type WorkshopTab } from './HudOverlay';
 import { WorldMapPanel } from './WorldMapPanel';
 
@@ -199,6 +186,12 @@ interface WorkshopDrawerProps {
     beeUid: string,
     jellyId: 'royal_jelly' | 'star_jelly',
   ) => void;
+  onAutoTransformBeeWithJelly: (
+    beeUid: string,
+    jellyId: 'royal_jelly' | 'star_jelly',
+    target: AutoJellyTarget,
+  ) => AutoJellyResult | void;
+  onSwapHiveBees: (uidA: string, uidB: string) => void;
   onFeedNeonberry: (beeUid: string) => void;
   onFeedBitterberry: (beeUid: string) => void;
   onBuyOrEquipTool: (toolId: ToolId) => void;
@@ -220,6 +213,9 @@ interface WorkshopDrawerProps {
   onUseBoostItem: (itemId: ItemId) => void;
   onAssignHotbarSlot: (slotIndex: number, itemId: HotbarAssignableId) => void;
   onSwapHotbarSlots: (indexA: number, indexB: number) => void;
+  onTeleportToField?: (fieldId: FieldId) => boolean | void;
+  onTeleportToHive?: () => boolean | void;
+  onLaunchCannon?: (cannonId: CannonId) => boolean | void;
   onPlantMagicBean: () => void;
   onStartHoneystorm: () => void;
   onStartStickBug: () => void;
@@ -319,6 +315,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   onFeedBee,
   onGiveStarTreat,
   onTransformBeeWithJelly,
+  onAutoTransformBeeWithJelly,
+  onSwapHiveBees,
   onFeedNeonberry,
   onFeedBitterberry,
   onBuyOrEquipTool,
@@ -340,6 +338,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   onUseBoostItem,
   onAssignHotbarSlot,
   onSwapHotbarSlots,
+  onTeleportToField,
+  onTeleportToHive,
+  onLaunchCannon,
   onPlantMagicBean,
   onStartHoneystorm,
   onStartStickBug,
@@ -414,43 +415,26 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
     quests: 'Медведи и Квесты',
   };
 
-  const activeSynergies = getActiveSynergies(save.bees);
-  const activeSynIds = new Set(activeSynergies.map((s) => s.id));
-  const convertRate = getConvertRatePerSec(save);
   const capacity = getBackpackCapacity(save);
-  const statSummary = getPlayerStatSummary(save);
   const gearUnlockedCount =
     save.unlockedMasks.length +
     save.unlockedBoots.length +
     save.unlockedBelts.length +
     (save.unlockedGuards?.length ?? 0);
   const gearTotalCount = MASKS.length + BOOTS.length + BELTS.length + GUARDS.length;
-  const nextSlotCost = getHiveSlotCost(save.hiveSlots);
   const hasEmptySlot = save.bees.length < save.hiveSlots;
-  const canExpandHive = save.hiveSlots < MAX_HIVE_SLOTS && save.honey >= nextSlotCost;
 
   const selectedBee =
     save.bees.find((b) => b.uid === selectedBeeUid) ?? save.bees[0] ?? null;
   const selectedSpecies = selectedBee ? BEE_SPECIES[selectedBee.speciesId] : null;
-  const selectedRarity = selectedSpecies ? RARITY_STYLES[selectedSpecies.rarity] : null;
-  const selectedXp = selectedBee?.xp ?? 0;
-  const selectedXpNeed = selectedBee ? getBeeXpForNextLevel(selectedBee.level) : 0;
-  const selectedTreatsToNext = selectedBee ? getTreatsNeededForNextLevel(selectedBee) : 0;
 
   const targetReplaceUid =
     !hasEmptySlot && replaceSelectedSlot ? selectedBee?.uid : undefined;
 
-  const inventoryEggs = EGGS.filter(
-    (e) => (save.eggInventory?.[e.id] ?? 0) > 0,
-  ).map((e) => ({
-    egg: e,
-    count: save.eggInventory?.[e.id] ?? 0,
-  }));
-
   return (
     <aside
       aria-label={titles[tab]}
-      className="fixed top-16 md:top-20 bottom-24 right-3 md:right-20 z-20 w-[calc(100%-24px)] max-w-[500px] bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] bg-honeycomb border-[3px] border-[#92400E] rounded-3xl shadow-[0_8px_0_rgba(146,64,14,0.42),0_22px_50px_rgba(45,27,14,0.38)] flex flex-col overflow-hidden pointer-events-auto text-[#3B2313]"
+      className="fixed top-16 md:top-20 bottom-24 right-3 md:right-20 z-20 w-[calc(100%-24px)] max-w-[540px] bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] bg-honeycomb border-[3px] border-[#92400E] rounded-3xl shadow-[0_8px_0_rgba(146,64,14,0.42),0_22px_50px_rgba(45,27,14,0.38)] flex flex-col overflow-hidden pointer-events-auto text-[#3B2313]"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b-[3px] border-[#D97706] bg-gradient-to-b from-[#FDE68A] to-[#FCD34D]">
@@ -517,659 +501,27 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
         {/* TAB 1: SWARM & 5x10 HIVE */}
         {tab === 'swarm' && (
-          <>
-            <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#D97706] grid grid-cols-3 gap-2 text-xs font-num shadow-2xs">
-              <div className="font-bold text-[#78350F]">
-                Слоты:{' '}
-                <span className="font-extrabold text-[#3B2313]">
-                  {save.bees.length}/{save.hiveSlots}
-                </span>
-              </div>
-              <div className="font-bold text-[#78350F]">
-                Угощения:{' '}
-                <span className="font-extrabold text-[#047857]">{formatNum(save.treats)}</span>
-              </div>
-              <div className="font-bold text-[#78350F]">
-                Конв.: <span className="font-extrabold text-[#0284C7]">{formatNum(convertRate)}/с</span>
-              </div>
-            </div>
-
-            {/* 5x10 Honeycomb Hive Grid */}
-            <section className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-display font-extrabold text-[#3B2313]">
-                  Улей (5×10 · {MAX_HIVE_SLOTS} сот)
-                </h3>
-                {save.hiveSlots < MAX_HIVE_SLOTS ? (
-                  <button
-                    type="button"
-                    disabled={!canExpandHive}
-                    onClick={() => {
-                      setRecentActionNotice(
-                        `Открыт слот улья #${save.hiveSlots + 1}!`,
-                      );
-                      onBuyHiveSlot();
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-display font-extrabold font-num inline-flex items-center gap-1 cursor-pointer border-2 ${
-                      canExpandHive
-                        ? 'bg-gradient-to-b from-[#4ADE80] to-[#16A34A] text-white text-stroke-sm border-[#14532D] shadow-[0_2px_0_#166534]'
-                        : 'bg-[#E7DEC8] text-[#786552] border-[#C4B59B] cursor-not-allowed'
-                    }`}
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Слот: {formatNum(nextSlotCost)}</span>
-                  </button>
-                ) : (
-                  <span className="text-xs font-extrabold text-[#047857]">Макс. 50/50</span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-5 gap-2 p-3 rounded-2xl bg-[#FDE68A]/55 border-[2.5px] border-[#D97706]">
-                {Array.from({ length: MAX_HIVE_SLOTS }, (_, idx) => {
-                  const unlocked = idx < save.hiveSlots;
-                  const bee = save.bees[idx];
-                  const sp = bee ? BEE_SPECIES[bee.speciesId] : null;
-                  const isSelected = bee && bee.uid === selectedBee?.uid;
-
-                  if (!unlocked) {
-                    return (
-                      <div
-                        key={`slot-${idx}`}
-                        className="h-12 rounded-xl bg-[#EADBC0]/75 border-2 border-[#C4B59B] flex items-center justify-center text-[#92400E]/45"
-                        title={`Слот #${idx + 1} (закрыт)`}
-                      >
-                        <Lock className="w-4 h-4" />
-                      </div>
-                    );
-                  }
-
-                  if (!bee || !sp) {
-                    return (
-                      <button
-                        key={`slot-${idx}`}
-                        type="button"
-                        onClick={() => setReplaceSelectedSlot(false)}
-                        className="h-12 rounded-xl bg-white border-2 border-dashed border-[#D97706] flex flex-col items-center justify-center text-sm font-extrabold text-[#B45309] hover:bg-[#FFFBEB] cursor-pointer"
-                        title={`Пустой слот #${idx + 1} — выведите яйцо ниже`}
-                      >
-                        +
-                      </button>
-                    );
-                  }
-
-                  return (
-                    <button
-                      key={bee.uid}
-                      type="button"
-                      onClick={() => setSelectedBeeUid(bee.uid)}
-                      className={`relative h-12 rounded-xl border-[2.5px] flex flex-col items-center justify-center transition-transform cursor-pointer bg-white shadow-2xs ${
-                        isSelected
-                          ? 'ring-2 ring-[#2D1B0E] scale-[1.05]'
-                          : 'hover:brightness-98'
-                      }`}
-                      style={{
-                        borderColor: bee.gifted ? '#CA8A04' : sp.accentColor,
-                        backgroundColor: bee.gifted ? '#FEF9C3' : '#FFFFFF',
-                      }}
-                      title={`#${idx + 1} ${sp.name} · Ур. ${bee.level}${bee.gifted ? ' ★ Одарённая' : ''}`}
-                    >
-                      <span
-                        className="w-5 h-3.5 rounded-sm border border-[#2D1B0E]"
-                        style={{ backgroundColor: sp.bodyColor }}
-                      />
-                      <span className="text-[11px] font-num font-extrabold text-[#3B2313] leading-none mt-0.5">
-                        Ур.{bee.level}
-                      </span>
-                      {bee.gifted && (
-                        <span className="absolute -top-1 -right-1 text-xs text-amber-500 drop-shadow">
-                          ★
-                        </span>
-                      )}
-                      {bee.mutation && (
-                        <span
-                          className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-[#2D1B0E]"
-                          style={{
-                            backgroundColor:
-                              getBeeMutationSummary(bee)?.color ?? '#A855F7',
-                          }}
-                          title={getBeeMutationSummary(bee)?.label}
-                        />
-                      )}
-                      {bee.radioactive && (
-                        <span
-                          className="absolute -top-0.5 -left-0.5 w-2.5 h-2.5 rounded-full bg-cyan-400 border border-[#0E7490]"
-                          title="Радиоактивна"
-                        />
-                      )}
-                      {(() => {
-                        const cellBq = getEquippedBeequipForBee(save, bee.uid);
-                        const cellBqDef = cellBq
-                          ? BEEQUIP_BY_ID[cellBq.beequipId as BeequipId]
-                          : null;
-                        if (!cellBqDef) return null;
-                        return (
-                          <span
-                            className="absolute -bottom-0.5 -left-0.5 w-2.5 h-2.5 rounded-full border border-[#2D1B0E]"
-                            style={{ backgroundColor: cellBqDef.color }}
-                            title={`${cellBqDef.name} (Ур. ${cellBq?.level ?? 1})`}
-                          />
-                        );
-                      })()}
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Selected Bee Inspector & Treats Leveling 1-25 */}
-            {selectedBee && selectedSpecies && selectedRarity && (
-              <section
-                className={`p-4 rounded-2xl border-[3px] space-y-3 shadow-sm ${selectedRarity.border} ${selectedRarity.bg}`}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <BeeAvatarIcon
-                      speciesId={selectedBee.speciesId}
-                      gifted={selectedBee.gifted}
-                      className="w-16 h-16 shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className={`text-xs font-extrabold ${selectedRarity.labelColor}`}>
-                        {selectedSpecies.rarityLabel} · {selectedSpecies.colorLabel}
-                        {selectedBee.gifted ? ' · ★ Gifted' : ''}
-                      </div>
-                      <div className="font-display font-extrabold text-lg text-[#3B2313] truncate">
-                        {selectedSpecies.name}
-                      </div>
-                      <div className="text-xs font-bold text-[#5C3A21] font-num">
-                        Ур. <span className="font-extrabold text-[#B45309]">{selectedBee.level}/{MAX_BEE_LEVEL}</span> ·
-                        Сбор {Math.round(selectedSpecies.gatherAmount * getBeePowerMultiplier(selectedBee))}
-                        {selectedSpecies.color !== 'neutral' && (
-                          <span className="text-[#047857]"> (+50% свой цвет)</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="text-xs font-semibold text-[#5C3A21] leading-snug">
-                  <span className="font-extrabold text-[#92400E]">Жетоны:</span>{' '}
-                  {selectedSpecies.abilityDesc}
-                </div>
-
-                {/* Level XP Progress 1..25 */}
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs font-num">
-                    <span className="font-bold text-[#78350F]">
-                      Опыт ({selectedBee.level} → {Math.min(MAX_BEE_LEVEL, selectedBee.level + 1)})
-                    </span>
-                    <span className="font-extrabold text-[#3B2313]">
-                      {selectedBee.level >= MAX_BEE_LEVEL
-                        ? 'Макс. уровень 25!'
-                        : `${selectedXp} / ${selectedXpNeed}`}
-                    </span>
-                  </div>
-                  <div className="w-full h-2.5 bg-[#E7DEC8] rounded-full overflow-hidden border border-[#92400E]/35">
-                    <div
-                      className="h-full bg-emerald-500 transition-[width] duration-150"
-                      style={{
-                        width:
-                          selectedBee.level >= MAX_BEE_LEVEL
-                            ? '100%'
-                            : `${Math.min(100, Math.round((selectedXp / Math.max(1, selectedXpNeed)) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-
-                {/* Treat Feeding Controls */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={selectedBee.level >= MAX_BEE_LEVEL || save.treats < 1}
-                    onClick={() => onFeedBee(selectedBee.uid, 1)}
-                    className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#FDE047] to-[#F59E0B] hover:brightness-105 disabled:opacity-40 text-[#3B2313] border-2 border-[#92400E] text-xs font-display font-extrabold cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    +1 угощ.
-                  </button>
-                  <button
-                    type="button"
-                    disabled={selectedBee.level >= MAX_BEE_LEVEL || save.treats < 1}
-                    onClick={() => onFeedBee(selectedBee.uid, 10)}
-                    className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#FDE047] to-[#F59E0B] hover:brightness-105 disabled:opacity-40 text-[#3B2313] border-2 border-[#92400E] text-xs font-display font-extrabold cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    +10
-                  </button>
-                  {selectedBee.level < MAX_BEE_LEVEL && (
-                    <button
-                      type="button"
-                      disabled={save.treats < selectedTreatsToNext}
-                      onClick={() => {
-                        setRecentActionNotice(
-                          `${selectedSpecies.name}: повышена до Ур. ${selectedBee.level + 1}!`,
-                        );
-                        onFeedBee(selectedBee.uid, selectedTreatsToNext);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#4ADE80] to-[#16A34A] hover:brightness-105 disabled:opacity-40 text-white text-stroke-sm border-2 border-[#14532D] text-xs font-display font-extrabold font-num cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      Ур.+1 ({selectedTreatsToNext})
-                    </button>
-                  )}
-                  {!selectedBee.gifted && (save.starTreats ?? 0) > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRecentActionNotice(
-                          `★ ${selectedSpecies.name} стала Одарённой (Gifted)!`,
-                        );
-                        onGiveStarTreat(selectedBee.uid);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-gradient-to-b from-[#FEF08A] to-[#FACC15] hover:brightness-105 text-[#3B2313] border-2 border-[#92400E] text-xs font-display font-extrabold cursor-pointer"
-                    >
-                      ★ Звёздное ({save.starTreats})
-                    </button>
-                  )}
-                </div>
-
-                {/* Mutation Status + Jellies & Berries */}
-                {(() => {
-                  const mut = getBeeMutationSummary(selectedBee);
-                  const royalCount = getItemCount(save, 'royal_jelly');
-                  const starJellyCount = getItemCount(save, 'star_jelly');
-                  const neonCount = getItemCount(save, 'neonberry');
-                  const bitterCount = getItemCount(save, 'bitterberry');
-                  return (
-                    <div className="pt-2 border-t-2 border-[#D97706]/25 space-y-2">
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
-                        {mut ? (
-                          <span
-                            className="px-2 py-0.5 rounded-full border border-[#2D1B0E]/40 text-[#1E293B]"
-                            style={{ backgroundColor: mut.color }}
-                          >
-                            Мутация: {mut.label}
-                          </span>
-                        ) : (
-                          <span className="text-[#78350F]">Мутации нет</span>
-                        )}
-                        {selectedBee.radioactive && (
-                          <span className="px-2 py-0.5 rounded-full bg-cyan-100 border border-cyan-500 text-cyan-900">
-                            ☢ Радиоактивна (×3 шанс мутации)
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          disabled={royalCount <= 0}
-                          onClick={() => {
-                            setRecentActionNotice('Применено Королевское желе!');
-                            onTransformBeeWithJelly(selectedBee.uid, 'royal_jelly');
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#E9D5FF] to-[#C084FC] hover:brightness-105 disabled:opacity-40 text-[#3B0764] border-2 border-[#6B21A8] text-xs font-display font-extrabold font-num cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          Корол. желе ({royalCount})
-                        </button>
-                        <button
-                          type="button"
-                          disabled={starJellyCount <= 0}
-                          onClick={() => {
-                            setRecentActionNotice('Применено Звёздное желе!');
-                            onTransformBeeWithJelly(selectedBee.uid, 'star_jelly');
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#F5D0FE] to-[#E879F9] hover:brightness-105 disabled:opacity-40 text-[#4A044E] border-2 border-[#86198F] text-xs font-display font-extrabold font-num cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          Звёзд. желе ({starJellyCount})
-                        </button>
-                        <button
-                          type="button"
-                          disabled={neonCount <= 0 || Boolean(selectedBee.radioactive)}
-                          onClick={() => {
-                            setRecentActionNotice(
-                              `${selectedSpecies.name} заряжена Неоновой ягодой!`,
-                            );
-                            onFeedNeonberry(selectedBee.uid);
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#CFFAFE] to-[#22D3EE] hover:brightness-105 disabled:opacity-40 text-[#083344] border-2 border-[#0E7490] text-xs font-display font-extrabold font-num cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          Неоновая ({neonCount})
-                        </button>
-                        <button
-                          type="button"
-                          disabled={bitterCount <= 0}
-                          onClick={() => {
-                            setRecentActionNotice(
-                              `${selectedSpecies.name}: скормлена Горькая ягода!`,
-                            );
-                            onFeedBitterberry(selectedBee.uid);
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#DDD6FE] to-[#8B5CF6] hover:brightness-105 disabled:opacity-40 text-white text-stroke-sm border-2 border-[#4C1D95] text-xs font-display font-extrabold font-num cursor-pointer disabled:cursor-not-allowed"
-                        >
-                          Горькая ({bitterCount})
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })()}
-
-                {/* Equipped Beequip & Quick Equip/Wax */}
-                {(() => {
-                  const equippedBq = getEquippedBeequipForBee(save, selectedBee.uid);
-                  const equippedDef = equippedBq
-                    ? BEEQUIP_BY_ID[equippedBq.beequipId as BeequipId]
-                    : null;
-                  const freeBeequips = (save.beequips ?? []).filter(
-                    (bq) => !bq.equippedBeeUid,
-                  );
-                  return (
-                    <div className="pt-2 border-t-2 border-[#D97706]/25 space-y-2">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-display font-extrabold text-[#3B2313] flex items-center gap-1.5">
-                          <Gem className="w-3.5 h-3.5 text-[#D97706]" />
-                          <span>Биквип пчелы</span>
-                        </span>
-                        {equippedBq && equippedDef && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRecentActionNotice(`Снят биквип: ${equippedDef.name}`);
-                              onUnequipBeequip(equippedBq.uid);
-                            }}
-                            className="px-2 py-0.5 rounded-lg bg-white border border-[#92400E]/50 text-[11px] font-extrabold text-[#92400E] hover:bg-amber-50 cursor-pointer"
-                          >
-                            Снять
-                          </button>
-                        )}
-                      </div>
-
-                      {equippedBq && equippedDef ? (
-                        <div className="p-2.5 rounded-xl bg-white border-2 space-y-1.5" style={{ borderColor: equippedDef.color }}>
-                          <div className="flex items-center justify-between gap-2 text-xs font-display font-extrabold text-[#3B2313]">
-                            <span>{equippedDef.name}</span>
-                            <span className="font-num text-[#B45309]">
-                              Воск Ур. {equippedBq.level}/{MAX_BEEQUIP_LEVEL}
-                            </span>
-                          </div>
-                          <div className="text-[11px] font-bold text-[#047857] font-num">
-                            {formatBeequipBonusSummary(equippedDef, equippedBq.level)}
-                          </div>
-                          <div className="flex flex-wrap gap-1 pt-0.5">
-                            {WAX_SHOP_OFFERS.map((offer) => {
-                              const wDef = UNIFIED_ITEM_DEFS[offer.itemId];
-                              const count = getItemCount(save, offer.itemId);
-                              const canUse =
-                                count > 0 &&
-                                (offer.itemId === 'turpentine'
-                                  ? equippedBq.level > 1
-                                  : offer.itemId === 'swirled_wax'
-                                    ? true
-                                    : equippedBq.level < MAX_BEEQUIP_LEVEL);
-                              return (
-                                <button
-                                  key={offer.itemId}
-                                  type="button"
-                                  disabled={!canUse}
-                                  onClick={() => onApplyWax(equippedBq.uid, offer.itemId)}
-                                  title={`${wDef.name}: ${offer.effectLabel}`}
-                                  className="px-2 py-1 rounded-lg bg-[#FFF8E1] hover:bg-amber-100 disabled:opacity-40 border border-[#D97706] text-[10px] font-display font-extrabold font-num text-[#3B2313] cursor-pointer disabled:cursor-not-allowed"
-                                >
-                                  {wDef.shortName} ({count})
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ) : freeBeequips.length === 0 ? (
-                        <div className="text-[11px] font-semibold text-[#78350F]">
-                          Нет свободных биквипов. Купите их во вкладке «Магазин → Биквипы».
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {freeBeequips.map((bq) => {
-                            const bqDef = BEEQUIP_BY_ID[bq.beequipId as BeequipId];
-                            if (!bqDef) return null;
-                            const compat = canEquipBeequipOnBee(bq.beequipId, selectedBee);
-                            return (
-                              <button
-                                key={bq.uid}
-                                type="button"
-                                disabled={!compat.ok}
-                                onClick={() => {
-                                  setRecentActionNotice(
-                                    `${bqDef.name} (Ур.${bq.level}) надет на ${selectedSpecies.name}!`,
-                                  );
-                                  onEquipBeequip(bq.uid, selectedBee.uid);
-                                }}
-                                title={
-                                  compat.ok
-                                    ? formatBeequipBonusSummary(bqDef, bq.level)
-                                    : compat.reason === 'need_level'
-                                      ? `Нужен Ур. пчелы ${bqDef.minBeeLevel}+`
-                                      : 'Нужен другой цвет пчелы'
-                                }
-                                className={`px-2.5 py-1 rounded-xl border-2 text-[11px] font-display font-extrabold font-num cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                                  compat.ok
-                                    ? 'bg-white hover:bg-[#ECFDF5] text-[#3B2313]'
-                                    : 'bg-[#F5F5F4] text-[#78716C]'
-                                }`}
-                                style={{ borderColor: bqDef.color }}
-                              >
-                                + {bqDef.name} Ур.{bq.level}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {!hasEmptySlot && (
-                  <label className="flex items-center gap-2 text-xs font-bold text-[#78350F] pt-1 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={replaceSelectedSlot}
-                      onChange={(e) => setReplaceSelectedSlot(e.target.checked)}
-                      className="accent-amber-600 w-4 h-4"
-                    />
-                    <span>Заменить эту пчелу при выведении нового яйца</span>
-                  </label>
-                )}
-              </section>
-            )}
-
-            {/* Free Egg Inventory (from quests) */}
-            {inventoryEggs.length > 0 && (
-              <section className="space-y-2.5">
-                <h3 className="text-sm font-display font-extrabold text-[#047857]">
-                  Яйца в инвентаре (бесплатно!)
-                </h3>
-                <div className="space-y-2.5">
-                  {inventoryEggs.map(({ egg, count }) => {
-                    const canHatchInv = hasEmptySlot || Boolean(targetReplaceUid);
-                    return (
-                      <div
-                        key={`inv-${egg.id}`}
-                        className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] border-[#10B981] bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5] shadow-2xs"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <EggSvgIcon eggId={egg.id} className="w-12 h-12 shrink-0" />
-                          <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5">
-                              <span>{egg.name}</span>
-                              <span className="text-[#047857] font-num">×{count}</span>
-                            </div>
-                            <div className="text-xs font-semibold text-[#065F46]">
-                              Бесплатное выведение в улье
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={!canHatchInv}
-                          onClick={() => onHatchInventoryEgg(egg.id, targetReplaceUid)}
-                          className={canHatchInv ? EQUIP_BTN : BUY_BTN_DISABLED}
-                        >
-                          {!canHatchInv
-                            ? 'Нет слота'
-                            : targetReplaceUid
-                              ? 'Заменить'
-                              : 'Вывести!'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
-            {/* 5 Egg Tiers with RNG Odds */}
-            <section className="space-y-2.5">
-              <h3 className="text-sm font-display font-extrabold text-[#3B2313]">
-                Яйца пасеки
-              </h3>
-              <div className="space-y-2.5">
-                {EGGS.map((egg) => {
-                  const cost = getEggPrice(save, egg.id);
-                  const canAfford = save.honey >= cost;
-                  const canHatchNow = canAfford && (hasEmptySlot || Boolean(targetReplaceUid));
-                  const w = egg.rarityWeights;
-                  const oddsText = [
-                    w.common > 0 ? `Обыч ${w.common}%` : null,
-                    w.rare > 0 ? `Ред ${w.rare}%` : null,
-                    w.epic > 0 ? `Эпич ${w.epic}%` : null,
-                    w.legendary > 0 ? `Лег ${w.legendary}%` : null,
-                    w.mythic > 0 ? `Миф ${w.mythic}%` : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-
-                  return (
-                    <div
-                      key={egg.id}
-                      className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] bg-white shadow-[0_3px_0_rgba(45,27,14,0.12)]"
-                      style={{ borderColor: egg.accentColor }}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <EggSvgIcon eggId={egg.id} className="w-13 h-13 shrink-0" />
-                        <div className="min-w-0">
-                          <div className="font-display font-extrabold text-sm text-[#3B2313] leading-snug">
-                            {egg.name}
-                          </div>
-                          <div className="text-xs font-bold text-[#B45309] leading-snug">
-                            {oddsText}
-                          </div>
-                          <div className="text-xs font-medium text-[#78350F] leading-snug">
-                            {egg.description}
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={!canHatchNow}
-                        onClick={() => onBuyAndHatchEgg(egg.id, targetReplaceUid)}
-                        className={canHatchNow ? BUY_BTN_READY : BUY_BTN_DISABLED}
-                        title={
-                          !hasEmptySlot && !targetReplaceUid
-                            ? 'Нет свободных слотов — купите слот улья или включите замену выбранной пчелы'
-                            : egg.name
-                        }
-                      >
-                        {!hasEmptySlot && !targetReplaceUid
-                          ? 'Нет слота'
-                          : targetReplaceUid
-                            ? `Замена · ${formatNum(cost)}`
-                            : `${formatNum(cost)} мёда`}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Synergies */}
-            <section className="space-y-2 pt-2 border-t-2 border-[#D97706]/30">
-              <h3 className="text-sm font-display font-extrabold text-[#3B2313] flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                <span>Синергии роя ({activeSynergies.length}/{SWARM_SYNERGIES.length})</span>
-              </h3>
-              <div className="space-y-2">
-                {SWARM_SYNERGIES.map((syn) => {
-                  const isActive = activeSynIds.has(syn.id);
-                  const pairText = `${BEE_SPECIES[syn.speciesPair[0]].name} + ${BEE_SPECIES[syn.speciesPair[1]].name}`;
-                  return (
-                    <div
-                      key={syn.id}
-                      className={`p-3 rounded-2xl border-2 text-xs ${
-                        isActive
-                          ? 'bg-[#ECFDF5] border-[#10B981] text-[#065F46]'
-                          : 'bg-white border-[#D6D3D1] text-[#57534E]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 font-extrabold">
-                        <span>{syn.name}</span>
-                        <span className="font-bold">
-                          {isActive ? 'Активно' : pairText}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 leading-snug font-medium">
-                        {syn.description}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Swarm & Gear Stat Summary */}
-            <section className="space-y-2 pt-2 border-t-2 border-[#D97706]/30">
-              <h3 className="text-sm font-display font-extrabold text-[#3B2313]">
-                Характеристики роя
-              </h3>
-              <div className="grid grid-cols-2 gap-2 text-xs font-num">
-                <div className="p-2.5 rounded-xl bg-white border-2 border-[#D97706]/60 flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#78350F]">Вместимость</span>
-                  <span className="font-extrabold text-[#3B2313]">{formatNum(statSummary.capacity)}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border-2 border-[#D97706]/60 flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#78350F]">Конвертация</span>
-                  <span className="font-extrabold text-[#0284C7]">{formatNum(statSummary.convertRatePerSec)}/с</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border-2 border-[#D97706]/60 flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#78350F]">Сбор</span>
-                  <span className="font-extrabold text-[#047857]">×{statSummary.gatherCoeff.toFixed(2)}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border-2 border-[#D97706]/60 flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#78350F]">Скорость</span>
-                  <span className="font-extrabold text-[#B45309]">×{statSummary.speedMult.toFixed(2)}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border-2 border-[#D97706]/60 flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#78350F]">Урон роя</span>
-                  <span className="font-extrabold text-[#BE123C]">×{statSummary.attackMult.toFixed(2)}</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border-2 border-[#D97706]/60 flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#78350F]">Защита</span>
-                  <span className="font-extrabold text-[#047857]">
-                    {Math.round(statSummary.defenseRatio * 100)}% · {statSummary.maxHp}
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border-2 border-[#D97706]/60 flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#78350F]">Цвета</span>
-                  <span className="font-extrabold">
-                    <span className="text-[#475569]">×{statSummary.whiteMult.toFixed(1)}</span>{' '}
-                    <span className="text-[#0284C7]">×{statSummary.blueMult.toFixed(1)}</span>{' '}
-                    <span className="text-[#E11D48]">×{statSummary.redMult.toFixed(1)}</span>
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-white border-2 border-[#D97706]/60 flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#78350F]">Крит</span>
-                  <span className="font-extrabold text-[#B45309]">
-                    {Math.round(statSummary.critChance * 100)}% · ×{statSummary.critMultiplier.toFixed(1)}
-                  </span>
-                </div>
-              </div>
-            </section>
-          </>
+          <HivePanel
+            save={save}
+            selectedBeeUid={selectedBeeUid}
+            onSelectBeeUid={setSelectedBeeUid}
+            replaceSelectedSlot={replaceSelectedSlot}
+            onSetReplaceSelectedSlot={setReplaceSelectedSlot}
+            onBuyAndHatchEgg={onBuyAndHatchEgg}
+            onHatchInventoryEgg={onHatchInventoryEgg}
+            onBuyHiveSlot={onBuyHiveSlot}
+            onFeedBee={onFeedBee}
+            onGiveStarTreat={onGiveStarTreat}
+            onTransformBeeWithJelly={onTransformBeeWithJelly}
+            onAutoTransformBeeWithJelly={onAutoTransformBeeWithJelly}
+            onSwapHiveBees={onSwapHiveBees}
+            onFeedNeonberry={onFeedNeonberry}
+            onFeedBitterberry={onFeedBitterberry}
+            onEquipBeequip={onEquipBeequip}
+            onUnequipBeequip={onUnequipBeequip}
+            onApplyWax={onApplyWax}
+            onNotice={setRecentActionNotice}
+          />
         )}
 
         {/* TAB 2: SHOP */}
@@ -3656,6 +3008,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
             playerWorldPos={playerWorldPos}
             rogueHint={rogueHint}
             hud={hud}
+            onTeleportToField={onTeleportToField}
+            onTeleportToHive={onTeleportToHive}
+            onLaunchCannon={onLaunchCannon}
             onPlantMagicBean={onPlantMagicBean}
             onStartHoneystorm={onStartHoneystorm}
             onStartStickBug={onStartStickBug}

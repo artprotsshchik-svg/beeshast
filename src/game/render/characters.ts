@@ -240,11 +240,16 @@ export function drawPlayer(
   swingAnimDuration: number,
   elapsedSec: number,
   backpackPollenColors: PollenByColor,
+  jumpAltitude = 0,
 ) {
-  const walkBob = isWalking
-    ? Math.abs(Math.sin(runCycle)) * -5 * walkSpeedRatio
-    : Math.sin(elapsedSec * 2.6) * -1.2;
-  const legSwing = isWalking ? Math.sin(runCycle) * 7.5 * walkSpeedRatio : 0;
+  const walkBob =
+    jumpAltitude > 1
+      ? 0
+      : isWalking
+        ? Math.abs(Math.sin(runCycle)) * -5 * walkSpeedRatio
+        : Math.sin(elapsedSec * 2.6) * -1.2;
+  const legSwing =
+    jumpAltitude > 1 ? 0 : isWalking ? Math.sin(runCycle) * 7.5 * walkSpeedRatio : 0;
   const backpack = getBackpack(save.backpackId);
   const tool = getCurrentTool(save);
   const cap = getBackpackCapacity(save);
@@ -255,16 +260,27 @@ export function drawPlayer(
     getActiveBuffStacks(buffs, 'inspire', elapsedSec) > 0;
   const honeyMarkActive = getActiveBuffStacks(buffs, 'honey_mark', elapsedSec) > 0;
 
+  const altShadowScale = Math.max(0.45, 1 - jumpAltitude / 220);
+  const altScaleBoost = 1 + Math.min(0.22, jumpAltitude / 480);
+
   ctx.save();
   ctx.translate(playerX, playerY);
 
-  // Soft ground shadow proportional to 1.5x Roblox hero scale
+  // Soft ground shadow proportional to 1.5x Roblox hero scale & flight altitude
   ctx.fillStyle = THEME.characters.playerShadow;
   ctx.beginPath();
-  ctx.ellipse(0, 22, THEME.scales.playerShadowRx, THEME.scales.playerShadowRy, 0, 0, Math.PI * 2);
+  ctx.ellipse(
+    0,
+    22,
+    THEME.scales.playerShadowRx * altShadowScale,
+    THEME.scales.playerShadowRy * altShadowScale,
+    0,
+    0,
+    Math.PI * 2,
+  );
   ctx.fill();
 
-  if (pollenMarkActive) {
+  if (pollenMarkActive && jumpAltitude < 20) {
     ctx.strokeStyle = THEME.effects.pollenMarkAura;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
@@ -272,7 +288,7 @@ export function drawPlayer(
     ctx.stroke();
   }
 
-  if (honeyMarkActive) {
+  if (honeyMarkActive && jumpAltitude < 20) {
     ctx.strokeStyle = THEME.effects.honeyMarkAura;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
@@ -280,8 +296,11 @@ export function drawPlayer(
     ctx.stroke();
   }
 
-  ctx.translate(0, walkBob);
-  ctx.scale(playerFacing * THEME.scales.player * scaleX, THEME.scales.player * scaleY);
+  ctx.translate(0, walkBob - jumpAltitude);
+  ctx.scale(
+    playerFacing * THEME.scales.player * scaleX * altScaleBoost,
+    THEME.scales.player * scaleY * altScaleBoost,
+  );
 
   // Blocky Backpack with visible segmented White / Blue / Red pollen fill
   const packScale = 1 + backpackPulse * 0.12;

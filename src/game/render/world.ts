@@ -1,4 +1,5 @@
 import {
+  CANNONS,
   DISPENSERS,
   FIELD_BY_ID,
   FIELD_NECTAR_MAP,
@@ -10,9 +11,15 @@ import {
   SPRINKLER_BY_ID,
   WORLD_HALF_SIZE,
 } from '../catalog';
-import { getDispenserStatus, getNearestField, isFieldGateOpen } from '../logic';
+import {
+  canUseCannon,
+  getDispenserStatus,
+  getNearestField,
+  isFieldGateOpen,
+} from '../logic';
 import { CHUNK_SIZE, THEME, TILE_GRID } from '../theme';
 import type {
+  CannonId,
   DispenserId,
   FieldDef,
   FieldId,
@@ -811,6 +818,139 @@ export function drawDispensers(
     ctx.strokeText(label, 0, -30);
     ctx.fillStyle = status.ready ? THEME.world.dispenserReadyLabel : THEME.world.dispenserIdleLabel;
     ctx.fillText(label, 0, -30);
+
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function drawCannons(
+  ctx: CanvasRenderingContext2D,
+  save: GameSaveState,
+  nearCannonId: CannonId | null,
+  elapsedSec: number,
+  viewMinX?: number,
+  viewMaxX?: number,
+  viewMinY?: number,
+  viewMaxY?: number,
+) {
+  ctx.save();
+  for (const cannon of CANNONS) {
+    if (
+      viewMinX !== undefined &&
+      viewMaxX !== undefined &&
+      viewMinY !== undefined &&
+      viewMaxY !== undefined &&
+      (cannon.x < viewMinX - 110 ||
+        cannon.x > viewMaxX + 110 ||
+        cannon.y < viewMinY - 110 ||
+        cannon.y > viewMaxY + 110)
+    ) {
+      continue;
+    }
+
+    const check = canUseCannon(save, cannon.id);
+    const unlocked = check.ok;
+    const near = nearCannonId === cannon.id;
+    const targetField = FIELD_BY_ID[cannon.targetFieldId];
+    const dirSign = targetField && targetField.cx < cannon.x ? -1 : 1;
+
+    ctx.save();
+    ctx.translate(cannon.x, cannon.y);
+
+    // Base shadow & launch pad ring
+    ctx.fillStyle = THEME.world.dispenserShadow;
+    ctx.beginPath();
+    ctx.ellipse(0, 18, 38, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const pulse = near && unlocked ? 1 + Math.sin(elapsedSec * 6) * 0.06 : 1;
+    ctx.fillStyle = unlocked ? `${cannon.color}2A` : 'rgba(100, 116, 139, 0.24)';
+    ctx.strokeStyle = near
+      ? '#FDE047'
+      : unlocked
+        ? cannon.color
+        : '#94A3B8';
+    ctx.lineWidth = near ? 3.4 : 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 34 * pulse, 15 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Wooden carriage base
+    ctx.fillStyle = '#92400E';
+    ctx.beginPath();
+    ctx.roundRect(-22, -2, 44, 14, 6);
+    ctx.fill();
+    ctx.fillStyle = '#B45309';
+    ctx.beginPath();
+    ctx.roundRect(-19, -1, 38, 5, 3);
+    ctx.fill();
+
+    // Tilted 2.5D Roblox-plastic barrel pointing toward target
+    ctx.save();
+    ctx.translate(0, -6);
+    ctx.scale(dirSign, 1);
+    ctx.rotate(-0.56);
+
+    // Main barrel body
+    ctx.fillStyle = unlocked ? cannon.color : '#64748B';
+    ctx.beginPath();
+    ctx.roundRect(-14, -14, 42, 26, 11);
+    ctx.fill();
+
+    // Top specular gloss
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.beginPath();
+    ctx.roundRect(-10, -11, 34, 8, 5);
+    ctx.fill();
+
+    // Accent trim band
+    ctx.fillStyle = unlocked ? cannon.accentColor : '#CBD5E1';
+    ctx.beginPath();
+    ctx.roundRect(-2, -14.5, 8, 27, 3);
+    ctx.fill();
+
+    // Muzzle rim + dark bore
+    ctx.fillStyle = unlocked ? '#FACC15' : '#94A3B8';
+    ctx.beginPath();
+    ctx.roundRect(24, -15.5, 9, 29, 4);
+    ctx.fill();
+
+    ctx.fillStyle = '#1E293B';
+    ctx.beginPath();
+    ctx.ellipse(30, -1, 3.4, 9.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // Front wheel
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.arc(-8, 12, 9, 0, Math.PI * 2);
+    ctx.arc(10, 12, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#CBD5E1';
+    ctx.beginPath();
+    ctx.arc(-8, 12, 3.6, 0, Math.PI * 2);
+    ctx.arc(10, 12, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Label plaque above cannon
+    const badgeText = unlocked
+      ? near
+        ? `${cannon.shortName} → ${targetField?.shortName ?? ''} [F]`
+        : `${cannon.shortName} → ${targetField?.shortName ?? ''}`
+      : `${cannon.shortName} · ${cannon.requiredBees} пч.`;
+
+    ctx.font = '800 10.5px "Rubik", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = THEME.world.hivePadTextStroke;
+    ctx.lineWidth = 3.2;
+    ctx.strokeText(badgeText, 0, -40);
+    ctx.fillStyle = unlocked ? (near ? '#FDE047' : '#FFFBEB') : '#FECDD3';
+    ctx.fillText(badgeText, 0, -40);
 
     ctx.restore();
   }
