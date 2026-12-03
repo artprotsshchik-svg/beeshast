@@ -83,8 +83,9 @@ import { createInitialRoboChallengeState } from './roboChallenge';
 import { createInitialStickerState } from './stickers';
 import { createInitialWindShrineState } from './windShrine';
 
-export const SAVE_VERSION = 8;
-export const SAVE_STORAGE_KEY = 'roy_i_med_save_v8';
+export const SAVE_VERSION = 9;
+export const SAVE_STORAGE_KEY = 'roy_i_med_save_v9';
+export const LEGACY_SAVE_STORAGE_KEY_V8 = 'roy_i_med_save_v8';
 export const LEGACY_SAVE_STORAGE_KEY_V7 = 'roy_i_med_save_v7';
 export const LEGACY_SAVE_STORAGE_KEY_V6 = 'roy_i_med_save_v6';
 export const LEGACY_SAVE_STORAGE_KEY_V5 = 'roy_i_med_save_v5';
@@ -328,23 +329,58 @@ function sanitizeEvents(raw: unknown): WorldEventsSaveState {
   if (!raw || typeof raw !== 'object') return {};
   const src = raw as Partial<WorldEventsSaveState>;
   const out: WorldEventsSaveState = {};
-  if (typeof src.lastSproutAtMs === 'number' && src.lastSproutAtMs >= 0) {
-    out.lastSproutAtMs = Math.floor(src.lastSproutAtMs);
+  const numKeys: Array<
+    keyof Pick<
+      WorldEventsSaveState,
+      | 'lastSproutAtMs'
+      | 'lastHoneystormAtMs'
+      | 'lastStickBugAtMs'
+      | 'lastViciousAtMs'
+      | 'lastWindyAtMs'
+      | 'bestStickBugDamage'
+      | 'lastMeteorShowerAtMs'
+      | 'lastGumdropRainAtMs'
+      | 'lastMondoAtMs'
+      | 'lastAntChallengeAtMs'
+      | 'lastFreeAntPassAtMs'
+      | 'bestAntScore'
+      | 'lastBeesmasGiftAtMs'
+    >
+  > = [
+    'lastSproutAtMs',
+    'lastHoneystormAtMs',
+    'lastStickBugAtMs',
+    'lastViciousAtMs',
+    'lastWindyAtMs',
+    'bestStickBugDamage',
+    'lastMeteorShowerAtMs',
+    'lastGumdropRainAtMs',
+    'lastMondoAtMs',
+    'lastAntChallengeAtMs',
+    'lastFreeAntPassAtMs',
+    'bestAntScore',
+    'lastBeesmasGiftAtMs',
+  ];
+  for (const key of numKeys) {
+    const val = src[key];
+    if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+      out[key] = Math.floor(val);
+    }
   }
-  if (typeof src.lastHoneystormAtMs === 'number' && src.lastHoneystormAtMs >= 0) {
-    out.lastHoneystormAtMs = Math.floor(src.lastHoneystormAtMs);
+  if (typeof src.beesmasEnabled === 'boolean') {
+    out.beesmasEnabled = src.beesmasEnabled;
   }
-  if (typeof src.lastStickBugAtMs === 'number' && src.lastStickBugAtMs >= 0) {
-    out.lastStickBugAtMs = Math.floor(src.lastStickBugAtMs);
-  }
-  if (typeof src.lastViciousAtMs === 'number' && src.lastViciousAtMs >= 0) {
-    out.lastViciousAtMs = Math.floor(src.lastViciousAtMs);
-  }
-  if (typeof src.lastWindyAtMs === 'number' && src.lastWindyAtMs >= 0) {
-    out.lastWindyAtMs = Math.floor(src.lastWindyAtMs);
-  }
-  if (typeof src.bestStickBugDamage === 'number' && src.bestStickBugDamage >= 0) {
-    out.bestStickBugDamage = Math.floor(src.bestStickBugDamage);
+  if (src.lastMemoryMatchAtMs && typeof src.lastMemoryMatchAtMs === 'object') {
+    const mm: NonNullable<WorldEventsSaveState['lastMemoryMatchAtMs']> = {};
+    for (const tierId of ['normal', 'night', 'extreme'] as const) {
+      const val = src.lastMemoryMatchAtMs[tierId];
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        mm[tierId] = Math.floor(val);
+      }
+    }
+    if (Object.keys(mm).length > 0) {
+      out.lastMemoryMatchAtMs = mm;
+    }
   }
   return out;
 }
@@ -1055,3 +1091,35 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
     return base;
   }
 }
+
+export function importSaveStateFromText(
+  raw: string,
+): { ok: boolean; state?: GameSaveState; error?: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'Вставьте строку сохранения в формате JSON.' };
+  }
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ok: false, error: 'Некорректный формат: ожидается JSON-объект сохранения.' };
+    }
+    const obj = parsed as Record<string, unknown>;
+    const looksLikeSave =
+      'saveVersion' in obj ||
+      'honey' in obj ||
+      'bees' in obj ||
+      'backpackId' in obj ||
+      'stats' in obj;
+    if (!looksLikeSave) {
+      return { ok: false, error: 'В JSON не найдены данные пасеки «Рой и Мёд».' };
+    }
+    return {
+      ok: true,
+      state: deserializeSaveState(trimmed),
+    };
+  } catch {
+    return { ok: false, error: 'Ошибка чтения JSON. Проверьте целостность строки.' };
+  }
+}
+

@@ -1,7 +1,11 @@
 import type {
+  AntMobVariantDef,
+  AntMobVariantKind,
   BeeMutationKind,
   EggRarityTier,
   ItemId,
+  MemoryMatchTierDef,
+  MemoryMatchTierId,
   SpecialShopItemDef,
   SproutTierDef,
   SproutTierId,
@@ -248,3 +252,167 @@ export const STICK_BUG_COOLDOWN_SEC = 180; // BSS-approx
 export const STICK_BUG_DURATION_SEC = 60; // BSS-approx
 export const STICK_BUG_BASE_HP = 1800; // BSS-approx
 export const STICK_BUG_RELOCATE_INTERVAL_SEC = 16; // BSS-approx
+
+// BSS-approx: Мировые события (планировщик по реальному времени)
+export const METEOR_SHOWER_REQUIRED_BEES = 10; // также открывается при наличии Мифической пчелы
+export const METEOR_SHOWER_COOLDOWN_SEC = 210;
+export const METEOR_SHOWER_DURATION_SEC = 35;
+export const METEOR_DROP_INTERVAL_SEC = 1.65;
+
+export const GUMDROP_RAIN_REQUIRED_BEES = 5;
+export const GUMDROP_RAIN_COOLDOWN_SEC = 150;
+export const GUMDROP_RAIN_DURATION_SEC = 28;
+export const GUMDROP_DROP_INTERVAL_SEC = 0.85;
+
+export const WINDY_WILD_SCHEDULER_SEC = 240;
+export const MONDO_CHICK_SCHEDULER_SEC = 300;
+
+export const BEESMAS_GIFT_COOLDOWN_SEC = 300; // BSS-approx: праздничный подарок раз в 5 мин в сезон Beesmas
+
+// BSS-approx: 3 уровня мини-игры Memory Match (Обычный / Ночной / Экстремальный)
+export const MEMORY_MATCH_TIERS: MemoryMatchTierDef[] = [
+  {
+    id: 'normal',
+    name: 'Memory Match (Обычный)',
+    subtitle: 'Поле 4×3 · 6 пар · 6 попыток',
+    requiredBees: 5,
+    honeyCost: 1200,
+    cooldownSec: 120,
+    pairsCount: 6,
+    maxTries: 6,
+    accentColor: '#38BDF8',
+    rewards: [
+      { itemId: 'treat', amount: 25, label: '25 угощений', weight: 22, color: '#FACC15' },
+      { itemId: 'royal_jelly', amount: 1, label: 'Королевское желе', weight: 18, color: '#A855F7' },
+      { itemId: 'gumdrops', amount: 3, label: '3 гамдропа', weight: 16, color: '#F472B6' },
+      { itemId: 'magic_bean', amount: 1, label: 'Волшебный боб', weight: 14, color: '#4ADE80' },
+      { itemId: 'tickets', amount: 5, label: '5 билетов', weight: 15, color: '#FBBF24' },
+      { itemId: 'field_dice', amount: 1, label: 'Полевой кубик', weight: 12, color: '#C084FC' },
+      { itemId: 'silver_egg', amount: 1, label: 'Серебряное яйцо', weight: 6, color: '#94A3B8' },
+      { itemId: 'soft_wax', amount: 1, label: 'Мягкий воск', weight: 10, color: '#FDE68A' },
+    ],
+  },
+  {
+    id: 'night',
+    name: 'Ночной Memory Match',
+    subtitle: 'Поле 4×4 · 8 пар · 7 попыток',
+    requiredBees: 15,
+    honeyCost: 9500,
+    cooldownSec: 210,
+    pairsCount: 8,
+    maxTries: 7,
+    accentColor: '#8B5CF6',
+    rewards: [
+      { itemId: 'moon_charm', amount: 4, label: '4 лун. амулета', weight: 20, color: '#A78BFA' },
+      { itemId: 'star_jelly', amount: 1, label: 'Звёздное желе', weight: 10, color: '#E879F9' },
+      { itemId: 'tickets', amount: 10, label: '10 билетов', weight: 16, color: '#FBBF24' },
+      { itemId: 'glitter', amount: 1, label: 'Блёстки', weight: 14, color: '#A78BFA' },
+      { itemId: 'oil', amount: 2, label: '2 масла', weight: 14, color: '#FDE047' },
+      { itemId: 'enzymes', amount: 2, label: '2 энзима', weight: 14, color: '#F59E0B' },
+      { itemId: 'gold_egg', amount: 1, label: 'Золотое яйцо', weight: 6, color: '#FACC15' },
+      { itemId: 'hard_wax', amount: 1, label: 'Твёрдый воск', weight: 10, color: '#D97706' },
+      { itemId: 'stinger', amount: 3, label: '3 жала', weight: 12, color: '#F43F5E' },
+    ],
+  },
+  {
+    id: 'extreme',
+    name: 'Экстрим Memory Match',
+    subtitle: 'Поле 5×4 · 10 пар · 8 попыток',
+    requiredBees: 25,
+    honeyCost: 42000,
+    cooldownSec: 300,
+    pairsCount: 10,
+    maxTries: 8,
+    accentColor: '#F43F5E',
+    rewards: [
+      { itemId: 'star_jelly', amount: 1, label: 'Звёздное желе', weight: 16, color: '#E879F9' },
+      { itemId: 'super_smoothie', amount: 1, label: 'Супер-смузи', weight: 8, color: '#EC4899' },
+      { itemId: 'loaded_dice', amount: 1, label: 'Заряж. кубик', weight: 12, color: '#F59E0B' },
+      { itemId: 'swirled_wax', amount: 1, label: 'Витой воск', weight: 10, color: '#E879F9' },
+      { itemId: 'tickets', amount: 18, label: '18 билетов', weight: 16, color: '#FBBF24' },
+      { itemId: 'diamond_egg', amount: 1, label: 'Алмазное яйцо', weight: 5, color: '#38BDF8' },
+      { itemId: 'magic_bean', amount: 2, label: '2 волш. боба', weight: 14, color: '#4ADE80' },
+      { itemId: 'micro_converter', amount: 2, label: '2 микро-конв.', weight: 14, color: '#38BDF8' },
+      { itemId: 'cloud_vial', amount: 2, label: '2 фл. облака', weight: 14, color: '#7DD3FC' },
+      { itemId: 'tropical_drink', amount: 2, label: '2 троп. напитка', weight: 14, color: '#FB923C' },
+    ],
+  },
+];
+
+export const MEMORY_MATCH_BY_ID: Record<MemoryMatchTierId, MemoryMatchTierDef> =
+  Object.fromEntries(MEMORY_MATCH_TIERS.map((t) => [t.id, t])) as Record<
+    MemoryMatchTierId,
+    MemoryMatchTierDef
+  >;
+
+// BSS-approx: Испытание муравьёв (Ant Challenge)
+export const ANT_CHALLENGE_REQUIRED_BEES = 10;
+export const ANT_CHALLENGE_DURATION_SEC = 65;
+export const ANT_PASS_FREE_COOLDOWN_SEC = 360; // 6 мин
+export const ANT_PASS_TICKET_COST = 8;
+export const ANT_PASS_HONEY_COST = 12000;
+
+export const ANT_MOB_VARIANTS: AntMobVariantDef[] = [
+  {
+    kind: 'worker_ant',
+    name: 'Муравей-рабочий',
+    baseHp: 90,
+    damage: 7,
+    speed: 96,
+    scoreValue: 8,
+    minWave: 1,
+    bodyColor: '#78350F',
+    accentColor: '#D97706',
+  },
+  {
+    kind: 'army_ant',
+    name: 'Муравей-солдат',
+    baseHp: 170,
+    damage: 12,
+    speed: 112,
+    scoreValue: 15,
+    minWave: 1,
+    bodyColor: '#B91C1C',
+    accentColor: '#FCA5A5',
+  },
+  {
+    kind: 'fire_ant',
+    name: 'Огненный муравей',
+    baseHp: 220,
+    damage: 16,
+    speed: 124,
+    scoreValue: 22,
+    minWave: 2,
+    bodyColor: '#EA580C',
+    accentColor: '#FDE047',
+  },
+  {
+    kind: 'flying_ant',
+    name: 'Крылатый муравей',
+    baseHp: 150,
+    damage: 14,
+    speed: 152,
+    scoreValue: 20,
+    minWave: 2,
+    bodyColor: '#6D28D9',
+    accentColor: '#E0F2FE',
+  },
+  {
+    kind: 'giant_ant',
+    name: 'Гигантский муравей',
+    baseHp: 460,
+    damage: 24,
+    speed: 82,
+    scoreValue: 45,
+    minWave: 3,
+    bodyColor: '#450A0A',
+    accentColor: '#EF4444',
+  },
+];
+
+export const ANT_MOB_BY_KIND: Record<AntMobVariantKind, AntMobVariantDef> =
+  Object.fromEntries(ANT_MOB_VARIANTS.map((v) => [v.kind, v])) as Record<
+    AntMobVariantKind,
+    AntMobVariantDef
+  >;
+

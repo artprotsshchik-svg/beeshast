@@ -895,6 +895,14 @@ export const UNIFIED_ITEM_DEFS: Record<ItemId, ItemDef> = {
     color: '#38BDF8',
     description: 'Пропуск на арену Робо-Челленджа (1 заход). Можно получать бесплатно каждые 10 мин.',
   },
+  ant_pass: {
+    id: 'ant_pass',
+    name: 'Муравьиный пропуск (Ant Pass)',
+    shortName: 'Мурав. пасс',
+    category: 'material',
+    color: '#EF4444',
+    description: 'Пропуск на арену Испытания муравьёв. Бесплатно каждые 6 минут.',
+  },
   red_drive: {
     id: 'red_drive',
     name: 'Красный драйв',

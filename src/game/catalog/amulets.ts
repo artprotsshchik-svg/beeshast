@@ -1,5 +1,6 @@
 import type {
   AmuletKind,
+  AntAmuletTierDef,
   CogAmuletTierDef,
   KingBeetleAmuletTierDef,
   StarAmuletTierDef,
@@ -61,6 +62,15 @@ export const AMULET_META: Record<AmuletKind, AmuletCatalogMeta> = {
     color: '#0EA5E9',
     accentColor: '#38BDF8',
   },
+  ant: {
+    kind: 'ant',
+    name: 'Муравьиный амулет (Ant)',
+    shortName: 'Муравьиный',
+    description:
+      'Куётся по лучшему счёту в Испытании муравьёв (50 → 150 → 350 → 700 → 1200). Даёт крит-силу, скорость и пыльцу.',
+    color: '#DC2626',
+    accentColor: '#FCA5A5',
+  },
 };
 
 export const AMULET_KINDS: AmuletKind[] = [
@@ -69,6 +79,7 @@ export const AMULET_KINDS: AmuletKind[] = [
   'king_beetle',
   'stick_bug',
   'cog',
+  'ant',
 ];
 
 // BSS-approx: 5 рангов Звёздного амулета (Бронзовый → Высший) адаптированы под 26 видов пчёл
@@ -365,6 +376,89 @@ export const COG_AMULET_TIERS: CogAmuletTierDef[] = [
       whitePollenBonus: 0.38,
       bluePollenBonus: 0.34,
       redPollenBonus: 0.34,
+    },
+  },
+];
+
+// BSS-approx: 5 рангов Муравьиного амулета (Бронза → Высший) по лучшему счёту Ant Challenge
+export const ANT_AMULET_TIERS: AntAmuletTierDef[] = [
+  {
+    tier: 1,
+    name: 'Бронзовый муравьиный амулет',
+    requiredBestScore: 50,
+    honeyCost: 1200,
+    color: '#D97706',
+    baseBonuses: {
+      critPowerBonus: 0.15,
+      speedBonus: 0.06,
+      attackBonus: 0.08,
+      pollenBonus: 0.06,
+    },
+  },
+  {
+    tier: 2,
+    name: 'Серебряный муравьиный амулет',
+    requiredBestScore: 150,
+    honeyCost: 4500,
+    color: '#94A3B8',
+    baseBonuses: {
+      critPowerBonus: 0.28,
+      critChanceBonus: 0.02,
+      speedBonus: 0.1,
+      attackBonus: 0.14,
+      pollenBonus: 0.1,
+      whitePollenBonus: 0.1,
+    },
+  },
+  {
+    tier: 3,
+    name: 'Золотой муравьиный амулет',
+    requiredBestScore: 350,
+    honeyCost: 16000,
+    color: '#FACC15',
+    baseBonuses: {
+      critPowerBonus: 0.42,
+      critChanceBonus: 0.04,
+      speedBonus: 0.14,
+      attackBonus: 0.22,
+      pollenBonus: 0.16,
+      whitePollenBonus: 0.18,
+      redPollenBonus: 0.16,
+    },
+  },
+  {
+    tier: 4,
+    name: 'Алмазный муравьиный амулет',
+    requiredBestScore: 700,
+    honeyCost: 50000,
+    color: '#38BDF8',
+    baseBonuses: {
+      critPowerBonus: 0.6,
+      critChanceBonus: 0.06,
+      speedBonus: 0.18,
+      attackBonus: 0.32,
+      pollenBonus: 0.24,
+      whitePollenBonus: 0.26,
+      redPollenBonus: 0.24,
+      bluePollenBonus: 0.18,
+    },
+  },
+  {
+    tier: 5,
+    name: 'Высший муравьиный амулет',
+    requiredBestScore: 1200,
+    honeyCost: 140000,
+    color: '#EF4444',
+    baseBonuses: {
+      critPowerBonus: 0.85,
+      critChanceBonus: 0.09,
+      speedBonus: 0.24,
+      attackBonus: 0.45,
+      pollenBonus: 0.34,
+      whitePollenBonus: 0.36,
+      redPollenBonus: 0.34,
+      bluePollenBonus: 0.26,
+      convertBonus: 0.25,
     },
   },
 ];

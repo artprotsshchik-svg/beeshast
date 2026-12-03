@@ -8,8 +8,10 @@ import {
   addSticker,
   advanceBlenderQueue,
   advancePlanters,
+  applyAntChallengeRewards,
   applyBuffStack,
   applyBossDefeatRewards,
+  applyMemoryMatchCompletion,
   applyOfflineProgress,
   applySproutRewards,
   applyStickBugRewards,
@@ -17,6 +19,7 @@ import {
   assignHotbarSlot,
   boostPlantersOnField,
   buyAndHatchEgg,
+  buyAntPass,
   buyBeequip,
   buyConsumableWithTickets,
   buyHiveSlot,
@@ -37,27 +40,38 @@ import {
   buyWaxItem,
   canCraftRecipe,
   canEquipBeequipOnBee,
+  canPlayMemoryMatch,
+  canStartAntChallenge,
+  canStartGumdropRain,
   canStartHoneystorm,
+  canStartMeteorShower,
   canStartStickBug,
   claimBadgeReward,
   claimBearQuest,
+  claimBeesmasGiftSave,
   claimDispenser,
+  claimFreeAntPass,
   claimFreeRoboPass,
   clampNowMs,
   collectBlenderCraft,
   completeCurrentRoboRound,
   computeBossRewards,
   computeBossStrikeDamage,
+  computeGumdropDropReward,
+  computeMeteorDropReward,
   computeOfflineElapsedSeconds,
+  computeOfflineSummary,
   computeSproutPollenTarget,
   computeSproutRewards,
   computeStickBugMaxHp,
+  claimMetaMilestone,
   consumeHotbarItem,
   consumeInventoryItem,
   convertPollenAmount,
   craftBlenderRecipe,
   createInitialActiveBuffs,
   createInitialSaveState,
+  createMemoryMatchBoard,
   decayNectars,
   deserializeSaveState,
   discoverField,
@@ -67,12 +81,16 @@ import {
   feedBitterberryToBee,
   feedNeonberryToBee,
   finishRoboChallengeRun,
+  forgeOrRerollAntAmulet,
   forgeOrRerollCogAmulet,
   getActiveBuffStacks,
   getActiveEquipmentSets,
   getActiveQuestTrackers,
   getActiveSynergies,
   getAmuletBonuses,
+  getAntAmuletEligibleTier,
+  getAntPassFreeCooldownRemainingSec,
+  getAntRankLabel,
   getBackpackCapacity,
   getBadgeBonuses,
   getBadgeViews,
@@ -82,6 +100,7 @@ import {
   getBeeMutationSummary,
   getBeePowerMultiplier,
   getBeequipHiveBonuses,
+  getBeesmasGiftCooldownRemainingSec,
   getBlenderSpeedMultiplier,
   getBlenderSpeedupTicketCost,
   getBossPhase,
@@ -106,6 +125,8 @@ import {
   getHoneystormCooldownRemainingSec,
   getHotbarSlots,
   getItemCount,
+  getMasteryRankSummary,
+  getMetaMilestoneViews,
   getNectarBonuses,
   getNectarHudEntries,
   getPlanterOwnedCount,
@@ -114,6 +135,7 @@ import {
   getRoboActiveRunBonuses,
   getRoboPassFreeCooldownRemainingSec,
   getScaledBossMaxHp,
+  getScheduledEventsStatus,
   getStickBugCooldownRemainingSec,
   getStickerCount,
   getStickerStackBonuses,
@@ -122,8 +144,14 @@ import {
   getTotalDefenseAndHpBonuses,
   giveBeeStarTreat,
   harvestPlanter,
+  hasMythicOrGreaterEventAccess,
   hatchInventoryEgg,
+  importSaveStateFromText,
   isBackpackFull,
+  getCollectionProgress,
+  getClaimableMetaMilestonesCount,
+  isBeesmasActive,
+  isBeesmasSeason,
   isBlenderReady,
   isCooldownReady,
   isFieldGateOpen,
@@ -145,18 +173,24 @@ import {
   rollBeeFromEgg,
   rollSproutTier,
   rollStickerDrop,
+  SAVE_VERSION,
   sampleFlowerSpecialType,
   serializeSaveState,
   skipRoboRunUpgradeAndContinue,
   sortBeequips,
   speedUpBlenderWithTickets,
   stackSticker,
+  startAntChallengeSave,
   startBlenderCraft,
+  startGumdropRainSave,
   startHoneystormSave,
+  startMemoryMatchSession,
+  startMeteorShowerSave,
   startRoboChallengeRun,
   startStickBugSave,
   swapHotbarSlots,
   syncUnlockedBadges,
+  toggleBeesmasMode,
   transformBeeWithJelly,
   unequipBeequip,
   unlockOrPlaceDigitalBee,
@@ -165,6 +199,12 @@ import {
 } from './logic';
 import {
   AMULET_KINDS,
+  ANT_AMULET_TIERS,
+  ANT_CHALLENGE_REQUIRED_BEES,
+  ANT_MOB_VARIANTS,
+  ANT_PASS_FREE_COOLDOWN_SEC,
+  ANT_PASS_HONEY_COST,
+  ANT_PASS_TICKET_COST,
   BACKPACKS,
   BADGE_TIER_NAMES,
   BADGES,
@@ -172,6 +212,7 @@ import {
   BEE_SPECIES,
   BEE_SPECIES_LIST,
   BEEQUIPS,
+  BEESMAS_GIFT_COOLDOWN_SEC,
   BELTS,
   BLENDER_RECIPES,
   BOOTS,
@@ -188,15 +229,22 @@ import {
   FIELD_NECTAR_MAP,
   FIELDS,
   GUARDS,
+  GUMDROP_RAIN_COOLDOWN_SEC,
+  GUMDROP_RAIN_REQUIRED_BEES,
   HONEYSTORM_COOLDOWN_SEC,
   HONEYSTORM_REQUIRED_BEES,
   INITIAL_HIVE_SLOTS,
   MASKS,
+  MASTERY_RANKS,
   MAX_ACTIVE_PLANTERS,
   MAX_BEE_LEVEL,
   MAX_BEEQUIP_LEVEL,
   MAX_BEEQUIP_STORAGE,
   MAX_HIVE_SLOTS,
+  MEMORY_MATCH_TIERS,
+  META_MILESTONES,
+  METEOR_SHOWER_COOLDOWN_SEC,
+  METEOR_SHOWER_REQUIRED_BEES,
   MOBS,
   NECTAR_CAP_SEC,
   NECTARS,
@@ -752,7 +800,7 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
   });
   const raw = serializeSaveState(s, 1_700_000_000_000);
   const restored = deserializeSaveState(raw);
-  assert.equal(restored.saveVersion, 7);
+  assert.equal(restored.saveVersion, SAVE_VERSION);
   assert.equal(restored.lastSavedAtMs, 1_700_000_000_000);
   assert.equal(restored.honey, 900);
   assert.equal(restored.pollen, 120);
@@ -788,7 +836,7 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
   });
 
   const migrated = deserializeSaveState(legacyV3);
-  assert.equal(migrated.saveVersion, 7);
+  assert.equal(migrated.saveVersion, SAVE_VERSION);
   assert.equal(migrated.honey, 1200);
   assert.equal(migrated.pollen, 200);
   assert.equal(migrated.tickets, 5);
@@ -883,7 +931,7 @@ test('Phase 5 masks, boots, and belts apply bonuses, clamp defense, update stat 
 
   // Roundtrip save preserves equipped and unlocked gear
   const restored = deserializeSaveState(serializeSaveState(s));
-  assert.equal(restored.saveVersion, 7);
+  assert.equal(restored.saveVersion, SAVE_VERSION);
   assert.equal(restored.maskId, 'gummy_mask');
   assert.equal(restored.bootsId, 'coconut_clogs');
   assert.equal(restored.beltId, 'petal_belt');
@@ -1036,7 +1084,7 @@ test('Phase 0 v4->v5 migration and malformed save sanitization preserve data saf
   });
 
   const migratedV4 = deserializeSaveState(legacyV4);
-  assert.equal(migratedV4.saveVersion, 7);
+  assert.equal(migratedV4.saveVersion, SAVE_VERSION);
   assert.equal(migratedV4.honey, 42_500);
   assert.equal(migratedV4.pollen, 190);
   assert.equal(migratedV4.tickets, 28);
@@ -1059,7 +1107,7 @@ test('Phase 0 v4->v5 migration and malformed save sanitization preserve data saf
 
   // Malformed/partial JSON sanitization
   const corrupt = deserializeSaveState('{not valid json');
-  assert.equal(corrupt.saveVersion, 7);
+  assert.equal(corrupt.saveVersion, SAVE_VERSION);
   assert.equal(corrupt.backpackId, 'pouch');
 
   const dirtyV5 = deserializeSaveState(
@@ -1898,7 +1946,7 @@ test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed 
 
   const rawV6 = serializeSaveState(swapped.state, 6_000_000_000);
   const restoredV6 = deserializeSaveState(rawV6);
-  assert.equal(restoredV6.saveVersion, 7);
+  assert.equal(restoredV6.saveVersion, SAVE_VERSION);
   assert.equal(restoredV6.hotbarSlots?.[0], 'super_smoothie');
   assert.equal(restoredV6.fieldBoosterFieldId, mtnBoost.boostedFieldId);
 });
@@ -2050,7 +2098,7 @@ test('Phase 6 catalogs, Drive boosts, and v6->v7 save migration & sanitization',
       },
     }),
   );
-  assert.equal(migrated.saveVersion, 7);
+  assert.equal(migrated.saveVersion, SAVE_VERSION);
   assert.equal(migrated.cogs, 0);
   assert.equal(migrated.roboChallenge?.bestRound, 8);
   assert.equal(migrated.roboChallenge?.digitalEnhancements?.redDrives, 25);
@@ -2251,3 +2299,372 @@ test('Phase 6 Stickers & Sticker Stack grant rewards, +1% global pollen per stic
   assert.ok(getGatherCoefficient(s) > baseGather);
   assert.ok(getPlayerStatSummary(s).capacity > getBackpackCapacity(createInitialSaveState(1_000)));
 });
+
+test('Phase 7 world event scheduler, Meteor Shower, Gumdrop Rain, and Beesmas seasonal mode', () => {
+  const baseNow = Date.UTC(2026, 11, 15, 12, 0, 0); // December 2026 -> Beesmas season
+  const julyNow = Date.UTC(2026, 6, 15, 12, 0, 0); // July 2026 -> off-season
+
+  let s = createInitialSaveState(baseNow);
+  assert.equal(isBeesmasSeason(baseNow), true);
+  assert.equal(isBeesmasSeason(julyNow), false);
+  assert.equal(isBeesmasActive(s, baseNow), true);
+  assert.equal(isBeesmasActive(s, julyNow), false);
+
+  // Manual toggle overrides calendar in July
+  s = toggleBeesmasMode(s, true, julyNow);
+  assert.equal(isBeesmasActive(s, julyNow), true);
+
+  // Starter player (<5 bees) cannot start Gumdrop Rain or Meteor Shower
+  assert.equal(canStartGumdropRain(s, baseNow).reason, 'need_bees');
+  assert.equal(canStartMeteorShower(s, baseNow).reason, 'need_bees');
+  assert.equal(hasMythicOrGreaterEventAccess(s), false);
+
+  // Add a mythic bee -> Meteor Shower unlocks even below 10 bees!
+  const withMythic: GameSaveState = {
+    ...s,
+    bees: [
+      ...s.bees,
+      { uid: 'm-1', speciesId: 'fuzzy', level: 1, xp: 0 },
+    ],
+  };
+  assert.equal(hasMythicOrGreaterEventAccess(withMythic), true);
+  assert.equal(canStartMeteorShower(withMythic, baseNow).ok, true);
+
+  // Build 10-bee hive with an empty slot for Beesmas Festive bee
+  s = {
+    ...s,
+    hiveSlots: 12,
+    bees: Array.from({ length: METEOR_SHOWER_REQUIRED_BEES }, (_, i) => ({
+      uid: `ev-${i}`,
+      speciesId: 'basic' as const,
+      level: 3,
+      xp: 0,
+    })),
+  };
+  assert.equal(GUMDROP_RAIN_REQUIRED_BEES, 5);
+  assert.equal(canStartGumdropRain(s, baseNow).ok, true);
+  assert.equal(canStartMeteorShower(s, baseNow).ok, true);
+
+  // Start Meteor Shower & verify cooldown + drop calculation
+  const msStart = startMeteorShowerSave(s, baseNow);
+  assert.equal(msStart.ok, true);
+  s = msStart.state;
+  const msBlocked = canStartMeteorShower(s, baseNow + 30_000);
+  assert.equal(msBlocked.ok, false);
+  assert.equal(msBlocked.reason, 'cooldown');
+  assert.equal(msBlocked.remainingSec, METEOR_SHOWER_COOLDOWN_SEC - 30);
+
+  const meteorDrop = computeMeteorDropReward(s.bees.length, 0.97);
+  assert.ok(meteorDrop.honey > 0);
+  assert.equal(meteorDrop.itemId, 'star_jelly');
+
+  // Start Gumdrop Rain & verify cooldown + drop calculation
+  const grStart = startGumdropRainSave(s, baseNow);
+  assert.equal(grStart.ok, true);
+  s = grStart.state;
+  assert.equal(canStartGumdropRain(s, baseNow + 10_000).remainingSec, GUMDROP_RAIN_COOLDOWN_SEC - 10);
+  const gDrop = computeGumdropDropReward(s.bees.length, 0.95);
+  assert.ok(gDrop.gumdrops >= 1);
+  assert.equal(gDrop.glue, 1);
+
+  // Beesmas gift: grants Festive Bee when slot available + diamond_egg on high rng, then respects cooldown
+  const gift1 = claimBeesmasGiftSave(s, baseNow, 0.8);
+  assert.equal(gift1.ok, true);
+  assert.equal(gift1.summary?.giftedFestiveBee, true);
+  assert.equal(gift1.state.bees.some((b) => b.speciesId === 'festive'), true);
+  assert.equal(getItemCount(gift1.state, 'diamond_egg'), 1);
+  assert.equal(getBeesmasGiftCooldownRemainingSec(gift1.state, baseNow), BEESMAS_GIFT_COOLDOWN_SEC);
+  assert.equal(claimBeesmasGiftSave(gift1.state, baseNow + 10_000, 0.5).reason, 'cooldown');
+  s = gift1.state;
+
+  // Beesmas Cheer buff applies +20% pollen & +30% convert
+  let buffs = createInitialActiveBuffs();
+  buffs = applyBuffStack(buffs, 'beesmas_cheer', 5);
+  assert.ok(getColorPollenBuffMultiplier(buffs, 'white', 5, s) > getColorPollenBuffMultiplier(undefined, 'white', 5, s));
+  assert.ok(getConvertRatePerSec(s, buffs, 5) > getConvertRatePerSec(s));
+
+  // Scheduler aggregates all 7 world events accurately
+  const schedule = getScheduledEventsStatus(
+    s,
+    {
+      sproutActive: false,
+      honeystormRemainingSec: 0,
+      meteorShowerRemainingSec: 25,
+      gumdropRainRemainingSec: 0,
+      stickBugRemainingSec: 0,
+      windyBeeActive: false,
+      mondoChickActive: false,
+    },
+    baseNow + 30_000,
+  );
+  assert.equal(schedule.length, 7);
+  const meteorStatus = schedule.find((e) => e.id === 'meteor_shower')!;
+  assert.equal(meteorStatus.active, true);
+  assert.equal(meteorStatus.activeRemainingSec, 25);
+  const mondoStatus = schedule.find((e) => e.id === 'mondo_chick')!;
+  assert.equal(mondoStatus.unlocked, false);
+});
+
+test('Phase 7 Memory Match minigame (3 tiers), Ant Challenge, Ant Amulet, and v8->v9 save sanitization', () => {
+  assert.equal(MEMORY_MATCH_TIERS.length, 3);
+  assert.equal(ANT_MOB_VARIANTS.length, 5);
+  assert.equal(ANT_AMULET_TIERS.length, 5);
+  assert.equal(AMULET_KINDS.includes('ant'), true);
+
+  let s: GameSaveState = {
+    ...createInitialSaveState(10_000),
+    honey: 200_000,
+    tickets: 50,
+    hiveSlots: 25,
+    bees: Array.from({ length: 25 }, (_, i) => ({
+      uid: `mm-${i}`,
+      speciesId: 'basic' as const,
+      level: 4,
+      xp: 0,
+    })),
+  };
+
+  // Deterministic board integrity for all 3 tiers
+  for (const tier of MEMORY_MATCH_TIERS) {
+    let seed = 0.13;
+    const rng = () => {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    };
+    const board = createMemoryMatchBoard(tier.id, rng);
+    assert.equal(board.length, tier.pairsCount * 2);
+    const pairCounts: Record<string, number> = {};
+    for (const card of board) {
+      pairCounts[card.pairId] = (pairCounts[card.pairId] ?? 0) + 1;
+    }
+    for (const cnt of Object.values(pairCounts)) {
+      assert.equal(cnt, 2);
+    }
+  }
+
+  // Start Extreme Memory Match -> deducts honey, starts cooldown, collects matched prizes
+  const honeyBefore = s.honey;
+  const mmStart = startMemoryMatchSession(s, 'extreme', 50_000, () => 0.25);
+  assert.equal(mmStart.ok, true);
+  assert.equal(mmStart.cards.length, 20);
+  s = mmStart.state;
+  assert.equal(s.honey, honeyBefore - MEMORY_MATCH_TIERS[2].honeyCost);
+  assert.equal(canPlayMemoryMatch(s, 'extreme', 60_000).reason, 'cooldown');
+
+  const ticketsBefore = s.tickets;
+  s = applyMemoryMatchCompletion(s, [
+    { itemId: 'tickets', amount: 18, label: '18 билетов', weight: 1, color: '#FBBF24' },
+    { itemId: 'diamond_egg', amount: 1, label: 'Алмазное яйцо', weight: 1, color: '#38BDF8' },
+  ]);
+  assert.equal(s.tickets, ticketsBefore + 18);
+  assert.equal(getItemCount(s, 'diamond_egg'), 1);
+
+  // Ant Challenge: starter save starts with 1 ant_pass; free pass cooldown & purchases work
+  assert.equal(getItemCount(s, 'ant_pass'), 1);
+  const freeAnt = claimFreeAntPass(s, 100_000);
+  assert.equal(freeAnt.ok, true);
+  assert.equal(getItemCount(freeAnt.state, 'ant_pass'), 2);
+  assert.equal(getAntPassFreeCooldownRemainingSec(freeAnt.state, 100_000), ANT_PASS_FREE_COOLDOWN_SEC);
+  assert.equal(claimFreeAntPass(freeAnt.state, 120_000).ok, false);
+
+  const boughtHoney = buyAntPass(freeAnt.state, 'honey');
+  assert.equal(boughtHoney.ok, true);
+  assert.equal(boughtHoney.state.honey, freeAnt.state.honey - ANT_PASS_HONEY_COST);
+  const boughtTickets = buyAntPass(boughtHoney.state, 'tickets');
+  assert.equal(boughtTickets.ok, true);
+  assert.equal(boughtTickets.state.tickets, boughtHoney.state.tickets - ANT_PASS_TICKET_COST);
+  s = boughtTickets.state;
+
+  assert.equal(canStartAntChallenge(s).ok, true);
+  const startedAnt = startAntChallengeSave(s, 200_000);
+  assert.equal(startedAnt.ok, true);
+  assert.equal(getItemCount(startedAnt.state, 'ant_pass'), getItemCount(s, 'ant_pass') - 1);
+  s = startedAnt.state;
+
+  // Complete Ant Challenge with score 420 -> Golden rank & eligible for Tier 3 Ant Amulet
+  const antFinish = applyAntChallengeRewards(s, 420, 265_000, 0.4);
+  assert.equal(antFinish.summary.rankLabel, getAntRankLabel(420));
+  assert.equal(antFinish.summary.isNewRecord, true);
+  s = antFinish.state;
+  assert.equal(s.events?.bestAntScore, 420);
+
+  const antTier = getAntAmuletEligibleTier(s);
+  assert.equal(antTier?.tier, 3);
+  const baseCritStats = getCritStats(undefined, s.bees, 0, s);
+  const forgedAnt = forgeOrRerollAntAmulet(s, 0.5, 0.5);
+  assert.equal(forgedAnt.ok, true);
+  s = forgedAnt.state;
+  assert.equal(s.amulets?.ant?.tier, 3);
+  assert.ok(getAmuletBonuses(s).critPowerBonus > 0);
+  assert.ok(getCritStats(undefined, s.bees, 0, s).critMultiplier > baseCritStats.critMultiplier);
+
+  // Sanitization & v8 -> v9 migration preserves/clamps Phase 7 event fields cleanly
+  const migratedV8 = deserializeSaveState(
+    JSON.stringify({
+      saveVersion: 8,
+      honey: 9000,
+      events: {
+        lastMeteorShowerAtMs: 123_000,
+        lastGumdropRainAtMs: 234_000,
+        lastBeesmasGiftAtMs: 345_000,
+        beesmasEnabled: false,
+        lastMemoryMatchAtMs: { normal: 400_000, bad_tier: 999 },
+        lastFreeAntPassAtMs: 450_000,
+        lastAntChallengeAtMs: 500_000,
+        bestAntScore: 360.8,
+      },
+    }),
+  );
+  assert.equal(migratedV8.saveVersion, SAVE_VERSION);
+  assert.equal(migratedV8.events?.lastMeteorShowerAtMs, 123_000);
+  assert.equal(migratedV8.events?.lastGumdropRainAtMs, 234_000);
+  assert.equal(migratedV8.events?.beesmasEnabled, false);
+  assert.deepEqual(migratedV8.events?.lastMemoryMatchAtMs, { normal: 400_000 });
+  assert.equal(migratedV8.events?.bestAntScore, 360);
+  assert.equal(ANT_CHALLENGE_REQUIRED_BEES, 10);
+});
+
+test('Phase 8 Mastery Ranks, 16 Meta Milestones, Collection Index, Economy scaling, Offline Summary, and Save Import', () => {
+  assert.equal(MASTERY_RANKS.length, 10);
+  assert.equal(META_MILESTONES.length, 16);
+
+  // Fresh starter state starts at Rank 1 with zero passive bonuses
+  const starter = createInitialSaveState(100_000);
+  const starterMastery = getMasteryRankSummary(starter);
+  assert.equal(starterMastery.rank.rank, 1);
+  assert.deepEqual(starterMastery.bonuses, {
+    pollenBonus: 0,
+    capacityBonus: 0,
+    convertBonus: 0,
+    attackBonus: 0,
+  });
+  assert.equal(claimMetaMilestone(starter, 'first_honey').reason, 'not_reached');
+
+  // Build progressed state that hits multiple milestones & advances Mastery Rank
+  let s: GameSaveState = {
+    ...starter,
+    honey: 500_000,
+    hiveSlots: 25,
+    discoveredFields: [
+      'dandelion',
+      'sunflower',
+      'mushroom',
+      'blue_flower',
+      'clover',
+      'strawberry',
+      'spider',
+      'bamboo',
+      'pineapple',
+      'stump',
+    ],
+    bees: [
+      { uid: 'p8-1', speciesId: 'basic', level: 5, xp: 0, gifted: true },
+      { uid: 'p8-2', speciesId: 'bomber', level: 5, xp: 0, gifted: true },
+      { uid: 'p8-3', speciesId: 'brave', level: 5, xp: 0, gifted: true },
+      { uid: 'p8-4', speciesId: 'bumble', level: 5, xp: 0, gifted: true },
+      { uid: 'p8-5', speciesId: 'cool', level: 5, xp: 0, gifted: true },
+      { uid: 'p8-6', speciesId: 'hasty', level: 5, xp: 0, gifted: true },
+      { uid: 'p8-7', speciesId: 'looker', level: 5, xp: 0, gifted: true },
+      { uid: 'p8-8', speciesId: 'rad', level: 5, xp: 0, gifted: true },
+      { uid: 'p8-9', speciesId: 'rascal', level: 5, xp: 0 },
+      { uid: 'p8-10', speciesId: 'stubborn', level: 5, xp: 0 },
+      ...Array.from({ length: 15 }, (_, i) => ({
+        uid: `p8-extra-${i}`,
+        speciesId: 'basic' as const,
+        level: 4,
+        xp: 0,
+      })),
+    ],
+    stats: {
+      ...starter.stats,
+      totalHoney: 2_000_000,
+      questsCompleted: 12,
+      bossesDefeated: 6,
+    },
+  };
+
+  const baselineGather = getGatherCoefficient(s);
+  const baselineCap = getBackpackCapacity(s);
+  const baselineConvert = getConvertRatePerSec(s);
+  const baselineAttack = getSwarmAttackMultiplier(undefined, s.bees, 0, s);
+
+  const claimableBefore = getClaimableMetaMilestonesCount(s);
+  assert.ok(claimableBefore >= 6);
+  assert.ok(getTabBadgeCounts(s).quests >= claimableBefore);
+
+  // Claim all currently reached milestones (excluding grand_beekeeper)
+  const viewsBefore = getMetaMilestoneViews(s);
+  for (const v of viewsBefore) {
+    if (v.reached && !v.claimed) {
+      const res = claimMetaMilestone(s, v.def.id);
+      assert.equal(res.ok, true);
+      s = res.state;
+      assert.equal(claimMetaMilestone(s, v.def.id).reason, 'already_claimed');
+    }
+  }
+
+  const afterMastery = getMasteryRankSummary(s);
+  assert.ok(afterMastery.rank.rank >= 4);
+  assert.ok(afterMastery.bonuses.pollenBonus > 0);
+  assert.ok(afterMastery.bonuses.capacityBonus > 0);
+  assert.ok(afterMastery.bonuses.convertBonus > 0);
+  assert.ok(afterMastery.bonuses.attackBonus > 0);
+
+  // Economy & badge integration
+  assert.ok(getGatherCoefficient(s) > baselineGather);
+  assert.ok(getBackpackCapacity(s) > baselineCap);
+  assert.ok(getConvertRatePerSec(s) > baselineConvert);
+  assert.ok(getSwarmAttackMultiplier(undefined, s.bees, 0, s) > baselineAttack);
+  assert.equal(getClaimableMetaMilestonesCount(s), 0);
+
+  // Collection Index reflects unlocked counts
+  const collection = getCollectionProgress(s);
+  assert.equal(collection.uniqueBeesOwned, 10);
+  assert.equal(collection.uniqueGiftedOwned, 8);
+  assert.equal(collection.unlockedFieldsCount, 10);
+  assert.ok(collection.overallPercent > 10 && collection.overallPercent <= 100);
+
+  // Offline Summary returns null < 60s and captures ready planter/blender after >= 60s
+  const withWork: GameSaveState = {
+    ...s,
+    lastSavedAtMs: 1_000_000,
+    planters: [
+      {
+        slot: 0,
+        planterId: 'paper',
+        fieldId: 'clover',
+        plantedAtMs: 1_000_000,
+        durationSec: 120,
+        progressSec: 10,
+      },
+    ],
+    blenderQueue: {
+      recipeId: BLENDER_RECIPES[0].id,
+      count: 1,
+      durationSec: 60,
+      progressSec: 5,
+      startedAtMs: 1_000_000,
+    },
+  };
+  const shortOffline = applyOfflineProgress(withWork, 1_030_000);
+  assert.equal(computeOfflineSummary(withWork, shortOffline, 1_030_000), null);
+
+  const longNow = 1_000_000 + 180_000;
+  const longOffline = applyOfflineProgress(withWork, longNow);
+  const summary = computeOfflineSummary(withWork, longOffline, longNow);
+  assert.ok(summary);
+  assert.equal(summary.elapsedSec, 180);
+  assert.equal(summary.readyPlantersCount, 1);
+  assert.equal(summary.blenderCompleted, true);
+
+  // Save JSON Import validation & round-trip
+  assert.equal(importSaveStateFromText('').ok, false);
+  assert.equal(importSaveStateFromText('not json').ok, false);
+  assert.equal(importSaveStateFromText('{"foo": 1}').ok, false);
+  const exported = serializeSaveState(s);
+  const imported = importSaveStateFromText(exported);
+  assert.equal(imported.ok, true);
+  assert.equal(imported.state?.bees.length, s.bees.length);
+  assert.equal(imported.state?.honey, s.honey);
+});
+

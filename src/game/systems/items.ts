@@ -35,6 +35,7 @@ export function createInitialInventory(): Record<string, number> {
     treat: 5,
     star_treat: 0,
     robo_pass: 1,
+    ant_pass: 1,
   };
 }
 

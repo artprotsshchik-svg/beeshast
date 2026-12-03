@@ -1,6 +1,7 @@
 import {
   AMULET_KINDS,
   AMULET_META,
+  ANT_AMULET_TIERS,
   COG_AMULET_TIERS,
   getMoonAmuletHoneyCost,
   KING_BEETLE_AMULET_TIERS,
@@ -12,6 +13,7 @@ import {
 import type {
   AmuletBonuses,
   AmuletKind,
+  AntAmuletTierDef,
   CogAmuletTierDef,
   EquippedAmuletEntry,
   GameSaveState,
@@ -374,6 +376,77 @@ export function forgeOrRerollCogAmulet(
       amulets: {
         ...(state.amulets ?? {}),
         cog: entry,
+      },
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
+export function getAntAmuletEligibleTier(
+  state: GameSaveState,
+): AntAmuletTierDef | null {
+  const bestScore = state.events?.bestAntScore ?? 0;
+  let best: AntAmuletTierDef | null = null;
+  for (const tier of ANT_AMULET_TIERS) {
+    if (bestScore >= tier.requiredBestScore) {
+      best = tier;
+    }
+  }
+  return best;
+}
+
+export function forgeOrRerollAntAmulet(
+  state: GameSaveState,
+  rngColor = Math.random(),
+  rngPerk = Math.random(),
+): {
+  ok: boolean;
+  reason?: 'not_eligible' | 'no_honey';
+  amulet?: EquippedAmuletEntry;
+  state: GameSaveState;
+} {
+  const tier = getAntAmuletEligibleTier(state);
+  if (!tier) return { ok: false, reason: 'not_eligible', state };
+  if (state.honey < tier.honeyCost) return { ok: false, reason: 'no_honey', state };
+
+  const prev = state.amulets?.ant;
+  const rCol = clampUnitRng(rngColor);
+  const rPerk = clampUnitRng(rngPerk);
+  const bonuses: Partial<AmuletBonuses> = { ...tier.baseBonuses };
+
+  const colorKey =
+    rCol < 0.34 ? 'whitePollenBonus' : rCol < 0.67 ? 'redPollenBonus' : 'bluePollenBonus';
+  const extraColorVal = Math.round((0.03 + tier.tier * 0.02) * 100) / 100;
+  bonuses[colorKey] = Math.round(((bonuses[colorKey] ?? 0) + extraColorVal) * 100) / 100;
+
+  if (rPerk < 0.5) {
+    bonuses.critPowerBonus =
+      Math.round(((bonuses.critPowerBonus ?? 0) + 0.05 + tier.tier * 0.03) * 100) / 100;
+  } else {
+    bonuses.instantConvertRatio =
+      Math.round(((bonuses.instantConvertRatio ?? 0) + 0.02 + tier.tier * 0.01) * 100) / 100;
+  }
+
+  const entry: EquippedAmuletEntry = {
+    kind: 'ant',
+    tier: tier.tier,
+    tierName: tier.name,
+    rolls: (prev?.rolls ?? 0) + 1,
+    bonuses,
+  };
+
+  return {
+    ok: true,
+    amulet: entry,
+    state: {
+      ...state,
+      honey: state.honey - tier.honeyCost,
+      amulets: {
+        ...(state.amulets ?? {}),
+        ant: entry,
       },
       stats: {
         ...state.stats,

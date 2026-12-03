@@ -1,17 +1,27 @@
 import {
+  BEESMAS_GIFT_COOLDOWN_SEC,
+  BEE_SPECIES,
   FIELDS,
+  GUMDROP_RAIN_COOLDOWN_SEC,
+  GUMDROP_RAIN_REQUIRED_BEES,
   HONEYSTORM_COOLDOWN_SEC,
   HONEYSTORM_REQUIRED_BEES,
+  METEOR_SHOWER_COOLDOWN_SEC,
+  METEOR_SHOWER_REQUIRED_BEES,
+  MONDO_CHICK_SCHEDULER_SEC,
+  SPROUT_SPAWN_INTERVAL_SEC,
   SPROUT_TIER_BY_ID,
   SPROUT_TIERS,
   STICK_BUG_BASE_HP,
   STICK_BUG_COOLDOWN_SEC,
   STICK_BUG_REQUIRED_BEES,
+  WINDY_WILD_SCHEDULER_SEC,
 } from '../catalog';
 import type {
   FieldDef,
   GameSaveState,
   ItemId,
+  ScheduledEventStatus,
   SproutTierDef,
   SproutTierId,
 } from '../types';
@@ -358,4 +368,436 @@ export function applyStickBugRewards(
   };
 
   return { state: next, summary };
+}
+
+export function hasMythicOrGreaterEventAccess(state: GameSaveState): boolean {
+  return (
+    state.bees.length >= METEOR_SHOWER_REQUIRED_BEES ||
+    state.bees.some((b) => BEE_SPECIES[b.speciesId]?.rarity === 'mythic')
+  );
+}
+
+export function getMeteorShowerCooldownRemainingSec(
+  state: GameSaveState,
+  nowMs = Date.now(),
+): number {
+  return getRemainingSeconds(
+    state.events?.lastMeteorShowerAtMs,
+    METEOR_SHOWER_COOLDOWN_SEC,
+    nowMs,
+  );
+}
+
+export function canStartMeteorShower(
+  state: GameSaveState,
+  nowMs = Date.now(),
+): { ok: boolean; reason?: 'need_bees' | 'cooldown'; remainingSec: number } {
+  const remainingSec = getMeteorShowerCooldownRemainingSec(state, nowMs);
+  if (!hasMythicOrGreaterEventAccess(state)) {
+    return { ok: false, reason: 'need_bees', remainingSec };
+  }
+  if (!isCooldownReady(state.events?.lastMeteorShowerAtMs, METEOR_SHOWER_COOLDOWN_SEC, nowMs)) {
+    return { ok: false, reason: 'cooldown', remainingSec };
+  }
+  return { ok: true, remainingSec: 0 };
+}
+
+export function startMeteorShowerSave(
+  state: GameSaveState,
+  nowMs = Date.now(),
+): { ok: boolean; reason?: 'need_bees' | 'cooldown'; state: GameSaveState } {
+  const check = canStartMeteorShower(state, nowMs);
+  if (!check.ok) {
+    return { ok: false, reason: check.reason, state };
+  }
+  const stamp = clampNowMs(nowMs, state.lastSavedAtMs ?? 0);
+  return {
+    ok: true,
+    state: {
+      ...state,
+      events: {
+        ...(state.events ?? {}),
+        lastMeteorShowerAtMs: stamp,
+      },
+    },
+  };
+}
+
+export interface MeteorDropReward {
+  honey: number;
+  treats: number;
+  tickets: number;
+  itemId?: ItemId;
+  itemCount?: number;
+}
+
+export function computeMeteorDropReward(
+  beeCount: number,
+  rng = Math.random(),
+): MeteorDropReward {
+  const safeRng = Math.max(0, Math.min(0.999999, rng));
+  const scale = 1 + Math.max(0, beeCount - 5) * 0.14;
+  const honey = Math.round((85 + safeRng * 95) * scale);
+  const treats = safeRng > 0.4 ? 2 : 1;
+  const tickets = safeRng > 0.84 ? 1 : 0;
+
+  let itemId: ItemId | undefined;
+  let itemCount: number | undefined;
+  if (safeRng > 0.96) {
+    itemId = 'star_jelly';
+    itemCount = 1;
+  } else if (safeRng > 0.88) {
+    itemId = 'gold_egg';
+    itemCount = 1;
+  } else if (safeRng > 0.7) {
+    itemId = 'moon_charm';
+    itemCount = 2;
+  } else if (safeRng > 0.5) {
+    itemId = 'bitterberry';
+    itemCount = 1;
+  } else if (safeRng > 0.34) {
+    itemId = 'neonberry';
+    itemCount = 1;
+  }
+
+  return { honey, treats, tickets, itemId, itemCount };
+}
+
+export function getGumdropRainCooldownRemainingSec(
+  state: GameSaveState,
+  nowMs = Date.now(),
+): number {
+  return getRemainingSeconds(
+    state.events?.lastGumdropRainAtMs,
+    GUMDROP_RAIN_COOLDOWN_SEC,
+    nowMs,
+  );
+}
+
+export function canStartGumdropRain(
+  state: GameSaveState,
+  nowMs = Date.now(),
+): { ok: boolean; reason?: 'need_bees' | 'cooldown'; remainingSec: number } {
+  const remainingSec = getGumdropRainCooldownRemainingSec(state, nowMs);
+  if (state.bees.length < GUMDROP_RAIN_REQUIRED_BEES) {
+    return { ok: false, reason: 'need_bees', remainingSec };
+  }
+  if (!isCooldownReady(state.events?.lastGumdropRainAtMs, GUMDROP_RAIN_COOLDOWN_SEC, nowMs)) {
+    return { ok: false, reason: 'cooldown', remainingSec };
+  }
+  return { ok: true, remainingSec: 0 };
+}
+
+export function startGumdropRainSave(
+  state: GameSaveState,
+  nowMs = Date.now(),
+): { ok: boolean; reason?: 'need_bees' | 'cooldown'; state: GameSaveState } {
+  const check = canStartGumdropRain(state, nowMs);
+  if (!check.ok) {
+    return { ok: false, reason: check.reason, state };
+  }
+  const stamp = clampNowMs(nowMs, state.lastSavedAtMs ?? 0);
+  return {
+    ok: true,
+    state: {
+      ...state,
+      events: {
+        ...(state.events ?? {}),
+        lastGumdropRainAtMs: stamp,
+      },
+    },
+  };
+}
+
+export function computeGumdropDropReward(
+  beeCount: number,
+  rng = Math.random(),
+): { honey: number; gumdrops: number; glue: number } {
+  const safeRng = Math.max(0, Math.min(0.999999, rng));
+  const scale = 1 + Math.max(0, beeCount - 5) * 0.08;
+  return {
+    honey: Math.round((25 + safeRng * 40) * scale),
+    gumdrops: safeRng > 0.72 ? 2 : 1,
+    glue: safeRng > 0.93 ? 1 : 0,
+  };
+}
+
+export function isBeesmasSeason(nowMs = Date.now()): boolean {
+  const d = new Date(nowMs);
+  const month = d.getUTCMonth(); // 0 = Jan, 11 = Dec
+  return month === 11 || month === 0;
+}
+
+export function isBeesmasActive(state: GameSaveState, nowMs = Date.now()): boolean {
+  if (typeof state.events?.beesmasEnabled === 'boolean') {
+    return state.events.beesmasEnabled;
+  }
+  return isBeesmasSeason(nowMs);
+}
+
+export function toggleBeesmasMode(
+  state: GameSaveState,
+  enabled?: boolean,
+  nowMs = Date.now(),
+): GameSaveState {
+  const current = isBeesmasActive(state, nowMs);
+  const nextEnabled = typeof enabled === 'boolean' ? enabled : !current;
+  return {
+    ...state,
+    events: {
+      ...(state.events ?? {}),
+      beesmasEnabled: nextEnabled,
+    },
+  };
+}
+
+export function getBeesmasGiftCooldownRemainingSec(
+  state: GameSaveState,
+  nowMs = Date.now(),
+): number {
+  return getRemainingSeconds(
+    state.events?.lastBeesmasGiftAtMs,
+    BEESMAS_GIFT_COOLDOWN_SEC,
+    nowMs,
+  );
+}
+
+export function canClaimBeesmasGift(
+  state: GameSaveState,
+  nowMs = Date.now(),
+): { ok: boolean; reason?: 'inactive' | 'cooldown'; remainingSec: number } {
+  const remainingSec = getBeesmasGiftCooldownRemainingSec(state, nowMs);
+  if (!isBeesmasActive(state, nowMs)) {
+    return { ok: false, reason: 'inactive', remainingSec };
+  }
+  if (!isCooldownReady(state.events?.lastBeesmasGiftAtMs, BEESMAS_GIFT_COOLDOWN_SEC, nowMs)) {
+    return { ok: false, reason: 'cooldown', remainingSec };
+  }
+  return { ok: true, remainingSec: 0 };
+}
+
+export interface BeesmasGiftSummary {
+  honey: number;
+  treats: number;
+  tickets: number;
+  giftedFestiveBee: boolean;
+  items: Array<{ itemId: ItemId; count: number }>;
+}
+
+export function claimBeesmasGiftSave(
+  state: GameSaveState,
+  nowMs = Date.now(),
+  rng = Math.random(),
+): {
+  ok: boolean;
+  reason?: 'inactive' | 'cooldown';
+  state: GameSaveState;
+  summary?: BeesmasGiftSummary;
+} {
+  const check = canClaimBeesmasGift(state, nowMs);
+  if (!check.ok) {
+    return { ok: false, reason: check.reason, state };
+  }
+  const safeRng = Math.max(0, Math.min(0.999999, rng));
+  const scale = 1 + Math.max(0, state.bees.length - 1) * 0.12;
+  const honey = Math.round(450 * scale);
+  const treats = Math.max(6, Math.round(8 + state.bees.length * 0.5));
+  const tickets = 5;
+
+  const hasFestive =
+    state.bees.some((b) => b.speciesId === 'festive') ||
+    (state.purchasedEventBees ?? []).includes('festive');
+  const canPlaceFestive = !hasFestive && state.bees.length < state.hiveSlots;
+
+  const items: Array<{ itemId: ItemId; count: number }> = [
+    { itemId: 'magic_bean', count: 1 },
+    { itemId: safeRng > 0.72 ? 'diamond_egg' : 'gold_egg', count: 1 },
+  ];
+  if (!canPlaceFestive) {
+    items.push({ itemId: hasFestive ? 'star_jelly' : 'royal_jelly', count: 1 });
+  }
+
+  let next = addDirectHoney(state, honey);
+  next = addInventoryItem(next, 'treat', treats);
+  for (const drop of items) {
+    next = addInventoryItem(next, drop.itemId, drop.count);
+  }
+
+  const nextBees = canPlaceFestive
+    ? [
+        ...next.bees,
+        {
+          uid: `bee-festive-${Math.floor(clampNowMs(nowMs, 0) / 1000)}`,
+          speciesId: 'festive' as const,
+          level: 1,
+          xp: 0,
+        },
+      ]
+    : next.bees;
+
+  const nextPurchasedEvent =
+    canPlaceFestive && !(next.purchasedEventBees ?? []).includes('festive')
+      ? [...(next.purchasedEventBees ?? []), 'festive' as const]
+      : next.purchasedEventBees;
+
+  const stamp = clampNowMs(nowMs, next.lastSavedAtMs ?? 0);
+  next = {
+    ...next,
+    tickets: next.tickets + tickets,
+    bees: nextBees,
+    purchasedEventBees: nextPurchasedEvent,
+    events: {
+      ...(next.events ?? {}),
+      lastBeesmasGiftAtMs: stamp,
+    },
+  };
+
+  return {
+    ok: true,
+    state: next,
+    summary: {
+      honey,
+      treats,
+      tickets,
+      giftedFestiveBee: canPlaceFestive,
+      items,
+    },
+  };
+}
+
+export interface ActiveWorldEventFlags {
+  sproutActive?: boolean;
+  sproutRemainingSec?: number;
+  honeystormRemainingSec?: number;
+  meteorShowerRemainingSec?: number;
+  gumdropRainRemainingSec?: number;
+  stickBugRemainingSec?: number;
+  windyBeeActive?: boolean;
+  mondoChickActive?: boolean;
+}
+
+export function getScheduledEventsStatus(
+  state: GameSaveState,
+  activeFlags: ActiveWorldEventFlags = {},
+  nowMs = Date.now(),
+): ScheduledEventStatus[] {
+  const beesCount = state.bees.length;
+  const sproutRem = getRemainingSeconds(
+    state.events?.lastSproutAtMs,
+    SPROUT_SPAWN_INTERVAL_SEC,
+    nowMs,
+  );
+  const honeyRem = getHoneystormCooldownRemainingSec(state, nowMs);
+  const meteorRem = getMeteorShowerCooldownRemainingSec(state, nowMs);
+  const gumdropRem = getGumdropRainCooldownRemainingSec(state, nowMs);
+  const stickRem = getStickBugCooldownRemainingSec(state, nowMs);
+  const windyRem = getRemainingSeconds(
+    state.events?.lastWindyAtMs,
+    WINDY_WILD_SCHEDULER_SEC,
+    nowMs,
+  );
+  const mondoRem = getRemainingSeconds(
+    state.events?.lastMondoAtMs,
+    MONDO_CHICK_SCHEDULER_SEC,
+    nowMs,
+  );
+
+  return [
+    {
+      id: 'sprout',
+      name: 'Дикий росток (Sprout)',
+      unlocked: true,
+      unlockHint: 'Доступен сразу',
+      active: Boolean(activeFlags.sproutActive),
+      ready: !activeFlags.sproutActive && sproutRem <= 0,
+      remainingCooldownSec: sproutRem,
+      activeRemainingSec: activeFlags.sproutRemainingSec ?? 0,
+      intervalSec: SPROUT_SPAWN_INTERVAL_SEC,
+      color: '#4ADE80',
+    },
+    {
+      id: 'gumdrop_rain',
+      name: 'Ливень гамдропов',
+      unlocked: beesCount >= GUMDROP_RAIN_REQUIRED_BEES,
+      unlockHint: `От ${GUMDROP_RAIN_REQUIRED_BEES} пчёл`,
+      active: (activeFlags.gumdropRainRemainingSec ?? 0) > 0,
+      ready:
+        beesCount >= GUMDROP_RAIN_REQUIRED_BEES &&
+        (activeFlags.gumdropRainRemainingSec ?? 0) <= 0 &&
+        gumdropRem <= 0,
+      remainingCooldownSec: gumdropRem,
+      activeRemainingSec: activeFlags.gumdropRainRemainingSec ?? 0,
+      intervalSec: GUMDROP_RAIN_COOLDOWN_SEC,
+      color: '#F472B6',
+    },
+    {
+      id: 'honeystorm',
+      name: 'Медовый шторм (Honeystorm)',
+      unlocked: beesCount >= HONEYSTORM_REQUIRED_BEES,
+      unlockHint: `От ${HONEYSTORM_REQUIRED_BEES} пчёл`,
+      active: (activeFlags.honeystormRemainingSec ?? 0) > 0,
+      ready:
+        beesCount >= HONEYSTORM_REQUIRED_BEES &&
+        (activeFlags.honeystormRemainingSec ?? 0) <= 0 &&
+        honeyRem <= 0,
+      remainingCooldownSec: honeyRem,
+      activeRemainingSec: activeFlags.honeystormRemainingSec ?? 0,
+      intervalSec: HONEYSTORM_COOLDOWN_SEC,
+      color: '#FACC15',
+    },
+    {
+      id: 'meteor_shower',
+      name: 'Метеоритный дождь',
+      unlocked: hasMythicOrGreaterEventAccess(state),
+      unlockHint: `От ${METEOR_SHOWER_REQUIRED_BEES} пчёл или Мифик`,
+      active: (activeFlags.meteorShowerRemainingSec ?? 0) > 0,
+      ready:
+        hasMythicOrGreaterEventAccess(state) &&
+        (activeFlags.meteorShowerRemainingSec ?? 0) <= 0 &&
+        meteorRem <= 0,
+      remainingCooldownSec: meteorRem,
+      activeRemainingSec: activeFlags.meteorShowerRemainingSec ?? 0,
+      intervalSec: METEOR_SHOWER_COOLDOWN_SEC,
+      color: '#C084FC',
+    },
+    {
+      id: 'stick_bug',
+      name: 'Жук-палочник',
+      unlocked: beesCount >= STICK_BUG_REQUIRED_BEES,
+      unlockHint: `От ${STICK_BUG_REQUIRED_BEES} пчёл`,
+      active: (activeFlags.stickBugRemainingSec ?? 0) > 0,
+      ready:
+        beesCount >= STICK_BUG_REQUIRED_BEES &&
+        (activeFlags.stickBugRemainingSec ?? 0) <= 0 &&
+        stickRem <= 0,
+      remainingCooldownSec: stickRem,
+      activeRemainingSec: activeFlags.stickBugRemainingSec ?? 0,
+      intervalSec: STICK_BUG_COOLDOWN_SEC,
+      color: '#84CC16',
+    },
+    {
+      id: 'windy_bee',
+      name: 'Дикая Ветреная пчела',
+      unlocked: beesCount >= 15,
+      unlockHint: 'От 15 пчёл',
+      active: Boolean(activeFlags.windyBeeActive),
+      ready: beesCount >= 15 && !activeFlags.windyBeeActive && windyRem <= 0,
+      remainingCooldownSec: windyRem,
+      activeRemainingSec: 0,
+      intervalSec: WINDY_WILD_SCHEDULER_SEC,
+      color: '#7DD3FC',
+    },
+    {
+      id: 'mondo_chick',
+      name: 'Мондо-цыплёнок (Mondo)',
+      unlocked: beesCount >= 25,
+      unlockHint: 'Вершина горы (25 пчёл)',
+      active: Boolean(activeFlags.mondoChickActive),
+      ready: beesCount >= 25 && !activeFlags.mondoChickActive && mondoRem <= 0,
+      remainingCooldownSec: mondoRem,
+      activeRemainingSec: 0,
+      intervalSec: MONDO_CHICK_SCHEDULER_SEC,
+      color: '#F59E0B',
+    },
+  ];
 }

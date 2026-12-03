@@ -1,4 +1,5 @@
 import {
+  ANT_MOB_BY_KIND,
   BEARS,
   BEE_MUTATION_META,
   BEE_SPECIES,
@@ -30,7 +31,14 @@ import type {
   PollenByColor,
   ToolDef,
 } from '../types';
-import type { BeeActor, BossEntity, FlowerEntity, MobEntity, RoboMobEntity } from './types';
+import type {
+  AntChallengeMobEntity,
+  BeeActor,
+  BossEntity,
+  FlowerEntity,
+  MobEntity,
+  RoboMobEntity,
+} from './types';
 
 function drawEquippedToolSprite(
   ctx: CanvasRenderingContext2D,
@@ -1584,4 +1592,121 @@ export function drawRoboMobs(
   }
   ctx.restore();
 }
+
+export function drawAntChallengeMobs(
+  ctx: CanvasRenderingContext2D,
+  antMobs: AntChallengeMobEntity[],
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+  elapsedSec: number,
+) {
+  if (antMobs.length === 0) return;
+  ctx.save();
+  for (const mob of antMobs) {
+    if (mob.hp <= 0) continue;
+    if (
+      mob.x < viewMinX - 60 ||
+      mob.x > viewMaxX + 60 ||
+      mob.y < viewMinY - 60 ||
+      mob.y > viewMaxY + 60
+    ) {
+      continue;
+    }
+    const def = ANT_MOB_BY_KIND[mob.kind];
+    const isGiant = mob.kind === 'giant_ant';
+    const isFlying = mob.kind === 'flying_ant';
+    const scale = isGiant ? 1.38 : mob.kind === 'army_ant' ? 1.12 : 0.96;
+    const bob = isFlying ? Math.sin(mob.bobPhase * 1.4) * 5 : Math.sin(mob.bobPhase) * 1.8;
+
+    ctx.save();
+    ctx.translate(mob.x, mob.y);
+
+    ctx.fillStyle = THEME.characters.shadow;
+    ctx.beginPath();
+    ctx.ellipse(0, 14 * scale, 16 * scale, 6 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(0, bob);
+    ctx.scale(scale, scale);
+
+    const fill = mob.hitFlash > 0 ? THEME.characters.mobHitFlash : def.bodyColor;
+    const accent = mob.hitFlash > 0 ? THEME.characters.mobHitFlash : def.accentColor;
+
+    // 6 scuttling ant legs
+    const legSwing = Math.sin(elapsedSec * 16 + mob.id) * 3;
+    ctx.strokeStyle = fill;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    for (let l = -1; l <= 1; l++) {
+      ctx.beginPath();
+      ctx.moveTo(-5, l * 4);
+      ctx.lineTo(-14, l * 6 + legSwing * (l === 0 ? -1 : 1));
+      ctx.moveTo(5, l * 4);
+      ctx.lineTo(14, l * 6 - legSwing * (l === 0 ? -1 : 1));
+      ctx.stroke();
+    }
+
+    if (isFlying) {
+      const wingTilt = Math.sin(elapsedSec * 28 + mob.id) * 0.2;
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(-10, -4, 9, 4, -0.4 + wingTilt, 0, Math.PI * 2);
+      ctx.ellipse(10, -4, 9, 4, 0.4 - wingTilt, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Abdomen + thorax + head
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 8.5, 9.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -1, 6, 6.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -10, 7, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Accent abdomen stripe
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.roundRect(-6, 5, 12, 4, 2);
+    ctx.fill();
+
+    // Mandibles
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(-4, -15);
+    ctx.lineTo(-8, -21);
+    ctx.lineTo(-1, -17);
+    ctx.moveTo(4, -15);
+    ctx.lineTo(8, -21);
+    ctx.lineTo(1, -17);
+    ctx.fill();
+
+    // Eyes
+    ctx.fillStyle = THEME.effects.tokenBg;
+    ctx.beginPath();
+    ctx.arc(-2.6, -11, 1.8, 0, Math.PI * 2);
+    ctx.arc(2.6, -11, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+
+    // HP bar
+    const bw = isGiant ? 46 : 34;
+    const pct = Math.max(0, Math.min(1, mob.hp / Math.max(1, mob.maxHp)));
+    ctx.fillStyle = THEME.characters.mobHpBg;
+    ctx.beginPath();
+    ctx.roundRect(-bw * 0.5, -28 * scale, bw, 5.5, 2.5);
+    ctx.fill();
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.roundRect(-bw * 0.5, -28 * scale, bw * pct, 5.5, 2.5);
+    ctx.fill();
+
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 

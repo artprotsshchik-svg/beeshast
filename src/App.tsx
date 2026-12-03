@@ -12,16 +12,19 @@ import {
   HOTBAR_ASSIGNABLE_ITEMS,
   HOTBAR_ITEMS,
   MASK_BY_ID,
+  META_MILESTONE_BY_ID,
   PLANTER_BY_ID,
   SPECIAL_SHOP_BY_ID,
   UNIFIED_ITEM_DEFS,
 } from './game/catalog';
 import { SwarmCanvasEngine } from './game/engine';
 import {
+  applyMemoryMatchCompletion,
   applyOfflineProgress,
   applyWaxToBeequip,
   assignHotbarSlot,
   buyAndHatchEgg,
+  buyAntPass,
   buyBeequip,
   buyConsumableWithTickets,
   buyHiveSlot,
@@ -41,8 +44,12 @@ import {
   buyWaxItem,
   claimBadgeReward,
   claimBearQuest,
+  claimBeesmasGiftSave,
+  claimFreeAntPass,
   claimFreeRoboPass,
+  claimMetaMilestone,
   collectBlenderCraft,
+  computeOfflineSummary,
   createInitialSaveState,
   deserializeSaveState,
   enhanceDigitalBeeWithDrive,
@@ -50,6 +57,7 @@ import {
   feedBeeTreats,
   feedBitterberryToBee,
   feedNeonberryToBee,
+  forgeOrRerollAntAmulet,
   forgeOrRerollCogAmulet,
   forgeOrRerollKingBeetleAmulet,
   forgeOrRerollMoonAmulet,
@@ -63,9 +71,11 @@ import {
   getCurrentSprinkler,
   getCurrentTool,
   getGatherCoefficient,
+  getGumdropRainCooldownRemainingSec,
   getHoneystormCooldownRemainingSec,
   getHotbarSlots,
   getItemCount,
+  getMeteorShowerCooldownRemainingSec,
   getNectarHudEntries,
   getStickBugCooldownRemainingSec,
   getStickerStackBonuses,
@@ -73,19 +83,25 @@ import {
   getTotalDefenseAndHpBonuses,
   giveBeeStarTreat,
   hatchInventoryEgg,
+  importSaveStateFromText,
   isBackpackFull,
+  isBeesmasActive,
   isPlanterReady,
   LEGACY_SAVE_STORAGE_KEY_V3,
   LEGACY_SAVE_STORAGE_KEY_V4,
   LEGACY_SAVE_STORAGE_KEY_V5,
   LEGACY_SAVE_STORAGE_KEY_V6,
+  LEGACY_SAVE_STORAGE_KEY_V7,
+  LEGACY_SAVE_STORAGE_KEY_V8,
   markAllUnlockedFieldsSeen,
   SAVE_STORAGE_KEY,
   serializeSaveState,
   speedUpBlenderWithTickets,
   stackSticker,
   startBlenderCraft,
+  startMemoryMatchSession,
   swapHotbarSlots,
+  toggleBeesmasMode,
   transformBeeWithJelly,
   unequipBeequip,
   unlockOrPlaceDigitalBee,
@@ -110,6 +126,11 @@ import type {
   HudSnapshot,
   ItemId,
   MaskId,
+  MemoryMatchCard,
+  MemoryMatchRewardDef,
+  MemoryMatchTierId,
+  MetaMilestoneId,
+  OfflineSummary,
   PlanterId,
   RoboUpgradeId,
   SprinklerId,
@@ -120,34 +141,46 @@ import type {
 import { BearDialogModal } from './components/BearDialogModal';
 import { EggHatchModal } from './components/EggHatchModal';
 import { HudOverlay, type WorkshopTab } from './components/HudOverlay';
+import { MemoryMatchModal } from './components/MemoryMatchModal';
 import { PauseModal } from './components/PauseModal';
 import { TitleScreen } from './components/TitleScreen';
 import { WorkshopDrawer } from './components/WorkshopDrawer';
 
-function loadInitialState(): { save: GameSaveState; hasSaved: boolean } {
+function loadInitialState(): {
+  save: GameSaveState;
+  hasSaved: boolean;
+  offlineSummary: OfflineSummary | null;
+} {
   if (typeof window === 'undefined') {
-    return { save: createInitialSaveState(), hasSaved: false };
+    return { save: createInitialSaveState(), hasSaved: false, offlineSummary: null };
   }
-  const rawV7 = window.localStorage.getItem(SAVE_STORAGE_KEY);
+  const rawCurrent = window.localStorage.getItem(SAVE_STORAGE_KEY);
+  const rawV8 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V8);
+  const rawV7 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V7);
   const rawV6 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V6);
   const rawV5 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V5);
   const rawV4 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V4);
   const raw =
+    rawCurrent ??
+    rawV8 ??
     rawV7 ??
     rawV6 ??
     rawV5 ??
     rawV4 ??
     window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V3);
   const parsed = deserializeSaveState(raw);
-  const save = raw ? applyOfflineProgress(parsed, Date.now()) : parsed;
+  const nowMs = Date.now();
+  const save = raw ? applyOfflineProgress(parsed, nowMs) : parsed;
+  const offlineSummary = raw ? computeOfflineSummary(parsed, save, nowMs) : null;
   const hasSaved = Boolean(
     raw && (save.stats.totalPollen > 0 || save.honey > 0),
   );
-  return { save, hasSaved };
+  return { save, hasSaved, offlineSummary };
 }
 
 export default function App() {
   const initialRef = useRef(loadInitialState());
+  const offlineBannerShownRef = useRef(false);
   const [save, setSave] = useState<GameSaveState>(initialRef.current.save);
   const saveRef = useRef<GameSaveState>(initialRef.current.save);
 
@@ -160,6 +193,10 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<WorkshopTab | null>(null);
   const [openRoboSectionTrigger, setOpenRoboSectionTrigger] = useState(0);
   const [hatchResult, setHatchResult] = useState<EggHatchResult | null>(null);
+  const [memoryMatchSession, setMemoryMatchSession] = useState<{
+    tierId: MemoryMatchTierId;
+    cards: MemoryMatchCard[];
+  } | null>(null);
   const [dialogBearId, setDialogBearId] = useState<BearId | null>(null);
   const dialogBearIdRef = useRef<BearId | null>(null);
 
@@ -228,6 +265,14 @@ export default function App() {
       stackedStickersCount: stickerBonuses.stackedCount,
       totalOwnedStickersCount: stickerBonuses.totalOwnedCount,
       roboChallenge: null,
+      meteorShowerRemainingSec: 0,
+      meteorShowerCooldownSec: getMeteorShowerCooldownRemainingSec(s),
+      gumdropRainRemainingSec: 0,
+      gumdropRainCooldownSec: getGumdropRainCooldownRemainingSec(s),
+      beesmasActive: isBeesmasActive(s),
+      antChallenge: null,
+      antPassCount: getItemCount(s, 'ant_pass'),
+      readyEventsCount: 0,
     };
   });
 
@@ -250,6 +295,26 @@ export default function App() {
     phaseRef.current = phase;
     document.body.dataset.state = phase;
     engineRef.current?.setPhase(phase);
+    if (
+      phase === 'playing' &&
+      !offlineBannerShownRef.current &&
+      initialRef.current.offlineSummary
+    ) {
+      offlineBannerShownRef.current = true;
+      const sum = initialRef.current.offlineSummary;
+      const mins = Math.max(1, Math.round(sum.elapsedSec / 60));
+      const parts: string[] = [`оффлайн ${mins} мин`];
+      if (sum.readyPlantersCount > 0) {
+        parts.push(`готовых плантеров: ${sum.readyPlantersCount}`);
+      }
+      if (sum.blenderCompleted) {
+        parts.push('блендер готов');
+      }
+      engineRef.current?.announceBanner(
+        `С возвращением! (${parts.join(' · ')})`,
+        '#FDE047',
+      );
+    }
   }, [phase]);
 
   useEffect(() => {
@@ -683,12 +748,14 @@ export default function App() {
               ? forgeOrRerollKingBeetleAmulet(prev)
               : kind === 'stick_bug'
                 ? forgeOrRerollStickBugAmulet(prev)
-                : forgeOrRerollCogAmulet(prev);
+                : kind === 'ant'
+                  ? forgeOrRerollAntAmulet(prev)
+                  : forgeOrRerollCogAmulet(prev);
       if (res.ok && res.amulet) {
         soundEngine.playSuccess();
         engineRef.current?.announceBanner(
           `Амулет: ${res.amulet.tierName}!`,
-          kind === 'cog' ? '#06B6D4' : '#C084FC',
+          kind === 'cog' ? '#06B6D4' : kind === 'ant' ? '#EF4444' : '#C084FC',
         );
       }
       return res.state;
@@ -817,6 +884,100 @@ export default function App() {
 
   const handleStartStickBug = () => {
     const ok = engineRef.current?.startStickBugChallenge() ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+  };
+
+  const handleStartMeteorShower = () => {
+    const ok = engineRef.current?.startMeteorShowerEvent() ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+  };
+
+  const handleStartGumdropRain = () => {
+    const ok = engineRef.current?.startGumdropRainEvent() ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+  };
+
+  const handleToggleBeesmas = () => {
+    const now = Date.now();
+    const next = toggleBeesmasMode(saveRef.current, undefined, now);
+    saveRef.current = next;
+    setSave(next);
+    const active = isBeesmasActive(next, now);
+    soundEngine.playBeesmasChime();
+    engineRef.current?.announceBanner(
+      active ? 'Сезон Пчелождества (Beesmas) включён!' : 'Сезон Пчелождества выключен',
+      '#38BDF8',
+    );
+  };
+
+  const handleClaimBeesmasGift = () => {
+    const res = claimBeesmasGiftSave(saveRef.current, Date.now());
+    if (!res.ok || !res.summary) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playBeesmasChime();
+    engineRef.current?.triggerBeesmasGiftEffect();
+    if (res.summary.giftedFestiveBee) {
+      setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+    }
+    engineRef.current?.announceBanner(
+      res.summary.giftedFestiveBee
+        ? 'Подарок Beesmas: Праздничная пчела и дары!'
+        : `Подарок Beesmas: +${res.summary.honey} мёда и +${res.summary.tickets}🎫!`,
+      '#FB7185',
+    );
+  };
+
+  const handleOpenMemoryMatch = (tierId: MemoryMatchTierId) => {
+    const res = startMemoryMatchSession(saveRef.current, tierId, Date.now());
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playMemoryFlip(true);
+    engineRef.current?.clearInputs();
+    setMemoryMatchSession({ tierId, cards: res.cards });
+  };
+
+  const handleCompleteMemoryMatch = (matched: MemoryMatchRewardDef[]) => {
+    if (matched.length > 0) {
+      const next = applyMemoryMatchCompletion(saveRef.current, matched);
+      saveRef.current = next;
+      setSave(next);
+      soundEngine.playSuccess();
+      engineRef.current?.announceBanner(
+        `Memory Match: получено наград (${matched.length})!`,
+        '#A855F7',
+      );
+    }
+    setMemoryMatchSession(null);
+  };
+
+  const handleClaimFreeAntPass = () => {
+    const res = claimFreeAntPass(saveRef.current, Date.now());
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    engineRef.current?.announceBanner('Получен Муравьиный пропуск!', '#EF4444');
+  };
+
+  const handleBuyAntPass = (payment: 'honey' | 'tickets') => {
+    const res = buyAntPass(saveRef.current, payment);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    engineRef.current?.announceBanner('Куплен Муравьиный пропуск!', '#EF4444');
+  };
+
+  const handleStartAntChallenge = () => {
+    const ok = engineRef.current?.startAntChallengeEvent() ?? false;
     if (ok) {
       setActiveTab(null);
     }
@@ -991,6 +1152,52 @@ export default function App() {
     );
   };
 
+  const handleClaimMetaMilestone = (id: MetaMilestoneId) => {
+    const res = claimMetaMilestone(saveRef.current, id);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playQuestComplete();
+    const def = res.milestone ?? META_MILESTONE_BY_ID[id];
+    engineRef.current?.announceBanner(
+      `Веха «${def.title}» (+${def.masteryPoints} MP)!`,
+      '#FDE047',
+    );
+  };
+
+  const handleManualSave = (): string => {
+    const json = serializeSaveState(saveRef.current);
+    try {
+      window.localStorage.setItem(SAVE_STORAGE_KEY, json);
+    } catch {
+      // Ignore storage quota errors
+    }
+    return json;
+  };
+
+  const handleImportSave = (
+    raw: string,
+  ): { ok: boolean; error?: string } => {
+    const res = importSaveStateFromText(raw);
+    if (!res.ok || !res.state) {
+      return { ok: false, error: res.error };
+    }
+    saveRef.current = res.state;
+    setSave(res.state);
+    setActiveTab(null);
+    setDialogBearId(null);
+    try {
+      window.localStorage.setItem(SAVE_STORAGE_KEY, serializeSaveState(res.state));
+    } catch {
+      // Ignore storage quota errors
+    }
+    engineRef.current?.syncBees(res.state);
+    engineRef.current?.notifyLocationChanged();
+    soundEngine.playSuccess();
+    engineRef.current?.announceBanner('Сохранение загружено!', '#34D399');
+    return { ok: true };
+  };
+
   const handleResetProgress = () => {
     const fresh = createInitialSaveState();
     saveRef.current = fresh;
@@ -1103,6 +1310,14 @@ export default function App() {
           onPlantMagicBean={handlePlantMagicBean}
           onStartHoneystorm={handleStartHoneystorm}
           onStartStickBug={handleStartStickBug}
+          onStartMeteorShower={handleStartMeteorShower}
+          onStartGumdropRain={handleStartGumdropRain}
+          onToggleBeesmas={handleToggleBeesmas}
+          onClaimBeesmasGift={handleClaimBeesmasGift}
+          onOpenMemoryMatch={handleOpenMemoryMatch}
+          onClaimFreeAntPass={handleClaimFreeAntPass}
+          onBuyAntPass={handleBuyAntPass}
+          onStartAntChallenge={handleStartAntChallenge}
           onOpenBearDialog={(bearId) => {
             engineRef.current?.clearInputs();
             setDialogBearId(bearId);
@@ -1125,6 +1340,7 @@ export default function App() {
           onUnlockDigitalBee={handleUnlockDigitalBee}
           onEnhanceDigitalBee={handleEnhanceDigitalBee}
           onStackSticker={handleStackSticker}
+          onClaimMetaMilestone={handleClaimMetaMilestone}
         />
       )}
 
@@ -1141,6 +1357,15 @@ export default function App() {
         <EggHatchModal
           result={hatchResult}
           onClose={() => setHatchResult(null)}
+        />
+      )}
+
+      {phase === 'playing' && memoryMatchSession && (
+        <MemoryMatchModal
+          tierId={memoryMatchSession.tierId}
+          cards={memoryMatchSession.cards}
+          onComplete={handleCompleteMemoryMatch}
+          onClose={() => setMemoryMatchSession(null)}
         />
       )}
 
@@ -1163,6 +1388,8 @@ export default function App() {
               screenShake: prev.screenShake === false,
             }))
           }
+          onManualSave={handleManualSave}
+          onImportSave={handleImportSave}
         />
       )}
     </main>

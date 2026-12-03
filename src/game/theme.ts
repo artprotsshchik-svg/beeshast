@@ -307,5 +307,12 @@ export const THEME = {
     stickBugEye: '#FEF08A',
     stickTotemWood: '#A16207',
     stickTotemGlow: '#84CC16',
+    meteorShadow: 'rgba(139, 92, 246, 0.22)',
+    meteorCore: '#C084FC',
+    meteorGlow: '#F5D0FE',
+    meteorRing: 'rgba(192, 132, 252, 0.85)',
+    gumdropPalette: ['#F472B6', '#4ADE80', '#38BDF8', '#FACC15', '#C084FC'] as const,
+    beesmasSnow: 'rgba(255, 255, 255, 0.78)',
+    beesmasTint: 'rgba(186, 230, 253, 0.08)',
   },
 } as const;

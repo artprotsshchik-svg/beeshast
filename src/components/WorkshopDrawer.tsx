@@ -19,6 +19,7 @@ import {
   FastForward,
   Cpu,
   RefreshCw,
+  Trophy,
 } from 'lucide-react';
 import {
   AMULET_KINDS,
@@ -83,6 +84,7 @@ import {
   getActiveEquipmentSets,
   getActiveSynergies,
   getAmuletBonuses,
+  getAntAmuletEligibleTier,
   getBackpackCapacity,
   getBadgeBonuses,
   getBadgeViews,
@@ -95,6 +97,7 @@ import {
   getBlenderSpeedupTicketCost,
   getClaimableBadgesCount,
   getCogAmuletEligibleTier,
+  getCollectionProgress,
   getConvertRatePerSec,
   getDigitalDriveBonuses,
   getEggPrice,
@@ -103,6 +106,8 @@ import {
   getHotbarSlots,
   getItemCount,
   getKingBeetleAmuletEligibleTier,
+  getMasteryRankSummary,
+  getMetaMilestoneViews,
   getPlanterOwnedCount,
   getPlayerStatSummary,
   getRoboActiveRunBonuses,
@@ -139,6 +144,8 @@ import type {
   HudSnapshot,
   ItemId,
   MaskId,
+  MemoryMatchTierId,
+  MetaMilestoneId,
   PlanterId,
   RarityTier,
   RoboUpgradeId,
@@ -216,6 +223,14 @@ interface WorkshopDrawerProps {
   onPlantMagicBean: () => void;
   onStartHoneystorm: () => void;
   onStartStickBug: () => void;
+  onStartMeteorShower: () => void;
+  onStartGumdropRain: () => void;
+  onToggleBeesmas: () => void;
+  onClaimBeesmasGift: () => void;
+  onOpenMemoryMatch: (tierId: MemoryMatchTierId) => void;
+  onClaimFreeAntPass: () => void;
+  onBuyAntPass: (payment: 'honey' | 'tickets') => void;
+  onStartAntChallenge: () => void;
   onOpenBearDialog: (bearId: BearId) => void;
   onClaimBearQuest: (bearId: BearId) => void;
   onBuyBeequip: (beequipId: BeequipId) => void;
@@ -235,6 +250,7 @@ interface WorkshopDrawerProps {
   onUnlockDigitalBee: (replaceUid?: string) => void;
   onEnhanceDigitalBee: (driveId: DriveItemId) => void;
   onStackSticker: (stickerId: StickerId) => void;
+  onClaimMetaMilestone: (id: MetaMilestoneId) => void;
 }
 
 const RARITY_STYLES: Record<
@@ -327,6 +343,14 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   onPlantMagicBean,
   onStartHoneystorm,
   onStartStickBug,
+  onStartMeteorShower,
+  onStartGumdropRain,
+  onToggleBeesmas,
+  onClaimBeesmasGift,
+  onOpenMemoryMatch,
+  onClaimFreeAntPass,
+  onBuyAntPass,
+  onStartAntChallenge,
   onOpenBearDialog,
   onClaimBearQuest,
   onBuyBeequip,
@@ -346,6 +370,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   onUnlockDigitalBee,
   onEnhanceDigitalBee,
   onStackSticker,
+  onClaimMetaMilestone,
 }) => {
   const [recentActionNotice, setRecentActionNotice] = useState<string | null>(null);
   const [shopSection, setShopSection] = useState<
@@ -359,7 +384,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
     | 'beequips'
     | 'robo'
   >('tools');
-  const [questsSection, setQuestsSection] = useState<'bears' | 'badges'>('bears');
+  const [questsSection, setQuestsSection] = useState<'bears' | 'badges' | 'mastery'>('bears');
   const [inventoryCategory, setInventoryCategory] = useState<InventoryFilter>('all');
   const [targetHotbarSlot, setTargetHotbarSlot] = useState<number>(0);
   const [dragHotbarIdx, setDragHotbarIdx] = useState<number | null>(null);
@@ -1819,6 +1844,13 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       canForge = Boolean(tier && save.honey >= tier.honeyCost);
                       costLabel = tier ? `${formatNum(tier.honeyCost)} мёда` : 'Сыграйте Палочника';
                       eligibleText = tier ? `Доступен: ${tier.name}` : 'Наберите очки урона по Палочнику';
+                    } else if (kind === 'ant') {
+                      const tier = getAntAmuletEligibleTier(save);
+                      canForge = Boolean(tier && save.honey >= tier.honeyCost);
+                      costLabel = tier ? `${formatNum(tier.honeyCost)} мёда` : 'Сыграйте Муравьёв';
+                      eligibleText = tier
+                        ? `Доступен: ${tier.name}`
+                        : 'Наберите 50+ очков в Испытании муравьёв';
                     } else {
                       const tier = getCogAmuletEligibleTier(save);
                       const cogsHave = save.cogs ?? 0;
@@ -3627,43 +3659,72 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
             onPlantMagicBean={onPlantMagicBean}
             onStartHoneystorm={onStartHoneystorm}
             onStartStickBug={onStartStickBug}
+            onStartMeteorShower={onStartMeteorShower}
+            onStartGumdropRain={onStartGumdropRain}
+            onToggleBeesmas={onToggleBeesmas}
+            onClaimBeesmasGift={onClaimBeesmasGift}
+            onOpenMemoryMatch={onOpenMemoryMatch}
+            onClaimFreeAntPass={onClaimFreeAntPass}
+            onBuyAntPass={onBuyAntPass}
+            onStartAntChallenge={onStartAntChallenge}
           />
         )}
 
-        {/* TAB 4: NPC BEARS, QUESTS & BADGES */}
+        {/* TAB 4: NPC BEARS, QUESTS, BADGES & MASTERY */}
         {tab === 'quests' && (() => {
           const claimableBadges = getClaimableBadgesCount(save);
           const badgeViews = getBadgeViews(save);
           const badgeBonuses = getBadgeBonuses(save);
+          const masterySummary = getMasteryRankSummary(save);
+          const milestoneViews = getMetaMilestoneViews(save);
+          const collection = getCollectionProgress(save);
+          const playerStats = getPlayerStatSummary(save);
 
           return (
             <div className="space-y-3.5">
-              <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-[#FFF8E1] border-2 border-[#D97706]">
+              <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#FFF8E1] border-2 border-[#D97706]">
                 <button
                   type="button"
                   onClick={() => setQuestsSection('bears')}
-                  className={`py-2 px-2 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors ${
+                  className={`py-2 px-1.5 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors ${
                     questsSection === 'bears'
                       ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
                       : 'text-[#78350F] hover:bg-white'
                   }`}
                 >
-                  Медведи и квесты
+                  Квесты
                 </button>
                 <button
                   type="button"
                   onClick={() => setQuestsSection('badges')}
-                  className={`relative py-2 px-2 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
+                  className={`relative py-2 px-1.5 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors inline-flex items-center justify-center gap-1 ${
                     questsSection === 'badges'
                       ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
                       : 'text-[#78350F] hover:bg-white'
                   }`}
                 >
-                  <Award className="w-3.5 h-3.5" />
+                  <Award className="w-3.5 h-3.5 shrink-0" />
                   <span>Значки ({badgeBonuses.claimedTiersCount}/40)</span>
                   {claimableBadges > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-num leading-none">
                       +{claimableBadges}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setQuestsSection('mastery')}
+                  className={`relative py-2 px-1.5 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors inline-flex items-center justify-center gap-1 ${
+                    questsSection === 'mastery'
+                      ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
+                      : 'text-[#78350F] hover:bg-white'
+                  }`}
+                >
+                  <Trophy className="w-3.5 h-3.5 shrink-0" />
+                  <span>Мастерство</span>
+                  {masterySummary.claimableMilestones > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-num leading-none">
+                      +{masterySummary.claimableMilestones}
                     </span>
                   )}
                 </button>
@@ -3800,7 +3861,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     );
                   })}
                 </>
-              ) : (
+              ) : questsSection === 'badges' ? (
                 <div className="space-y-3">
                   <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] text-xs space-y-1">
                     <div className="flex items-center justify-between font-display font-extrabold text-[#3B2313]">
@@ -3919,6 +3980,253 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {/* Mastery Rank Card */}
+                  <div className="p-4 rounded-2xl bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7] border-[2.5px] border-[#D97706] space-y-2.5 shadow-2xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-display font-extrabold text-[#92400E] uppercase tracking-wide">
+                          Ранг Пчеловода ({masterySummary.rank.rank}/10)
+                        </div>
+                        <div className="font-display font-extrabold text-lg text-[#3B2313]">
+                          {masterySummary.rank.title}
+                        </div>
+                      </div>
+                      <div className="px-2.5 py-1 rounded-xl bg-white border-2 border-[#D97706] text-xs font-num font-extrabold text-[#B45309] shrink-0">
+                        {masterySummary.points} MP
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-xs font-num">
+                        <span className="font-bold text-[#78350F]">
+                          {masterySummary.nextRank
+                            ? `До ранга ${masterySummary.nextRank.rank} («${masterySummary.nextRank.title}»)`
+                            : 'Максимальный ранг мастерства достигнут!'}
+                        </span>
+                        <span className="font-extrabold text-[#3B2313]">
+                          {masterySummary.nextRank
+                            ? `${masterySummary.points} / ${masterySummary.nextRank.requiredPoints} MP`
+                            : 'MAX'}
+                        </span>
+                      </div>
+                      <div className="w-full h-2.5 bg-[#E7DEC8] rounded-full overflow-hidden border border-[#92400E]/30">
+                        <div
+                          className="h-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-[width] duration-200"
+                          style={{ width: `${Math.round(masterySummary.progressRatio * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-num">
+                      <div className="px-2 py-1.5 rounded-xl bg-white border border-[#D97706]/50 font-bold text-[#047857]">
+                        +{Math.round(masterySummary.bonuses.pollenBonus * 100)}% пыльца
+                      </div>
+                      <div className="px-2 py-1.5 rounded-xl bg-white border border-[#D97706]/50 font-bold text-[#0284C7]">
+                        +{Math.round(masterySummary.bonuses.capacityBonus * 100)}% рюкзак
+                      </div>
+                      <div className="px-2 py-1.5 rounded-xl bg-white border border-[#D97706]/50 font-bold text-[#B45309]">
+                        +{Math.round(masterySummary.bonuses.convertBonus * 100)}% конверт.
+                      </div>
+                      <div className="px-2 py-1.5 rounded-xl bg-white border border-[#D97706]/50 font-bold text-[#BE123C]">
+                        +{Math.round(masterySummary.bonuses.attackBonus * 100)}% атака
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Collection Index Card */}
+                  <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-2.5 shadow-2xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-display font-extrabold text-sm text-[#3B2313]">
+                        Индекс коллекции
+                      </span>
+                      <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-500 text-xs font-num font-extrabold text-emerald-800">
+                        {collection.overallPercent}%
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs font-num">
+                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
+                        <span className="font-bold text-[#78350F]">Виды пчёл</span>
+                        <span className="font-extrabold text-[#3B2313]">
+                          {collection.uniqueBeesOwned}/{collection.totalBeesSpecies} (★{collection.uniqueGiftedOwned})
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
+                        <span className="font-bold text-[#78350F]">Поля</span>
+                        <span className="font-extrabold text-[#3B2313]">
+                          {collection.unlockedFieldsCount}/{collection.totalFieldsCount}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
+                        <span className="font-bold text-[#78350F]">Снаряжение</span>
+                        <span className="font-extrabold text-[#3B2313]">
+                          {collection.unlockedGearCount}/{collection.totalGearCount}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
+                        <span className="font-bold text-[#78350F]">Амулеты</span>
+                        <span className="font-extrabold text-[#3B2313]">
+                          {collection.amuletsOwned}/{collection.totalAmulets}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
+                        <span className="font-bold text-[#78350F]">Значки</span>
+                        <span className="font-extrabold text-[#3B2313]">
+                          {collection.claimedBadgeTiers}/{collection.totalBadgeTiers}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
+                        <span className="font-bold text-[#78350F]">Стикеры</span>
+                        <span className="font-extrabold text-[#3B2313]">
+                          {collection.stackedStickers}/{collection.totalStickers}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Swarm Stat Summary */}
+                  <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-2 shadow-2xs">
+                    <div className="font-display font-extrabold text-sm text-[#3B2313]">
+                      Итоговые характеристики роя
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-xs font-num">
+                      <div className="flex items-center justify-between text-[#78350F]">
+                        <span>Рюкзак</span>
+                        <b className="text-[#3B2313]">{formatNum(playerStats.capacity)}</b>
+                      </div>
+                      <div className="flex items-center justify-between text-[#78350F]">
+                        <span>Конверт./с</span>
+                        <b className="text-[#3B2313]">{formatNum(playerStats.convertRatePerSec)}</b>
+                      </div>
+                      <div className="flex items-center justify-between text-[#78350F]">
+                        <span>Коэф. сбора</span>
+                        <b className="text-[#3B2313]">×{playerStats.gatherCoeff.toFixed(2)}</b>
+                      </div>
+                      <div className="flex items-center justify-between text-[#78350F]">
+                        <span>Атака роя</span>
+                        <b className="text-[#BE123C]">×{playerStats.attackMult.toFixed(2)}</b>
+                      </div>
+                      <div className="flex items-center justify-between text-[#78350F]">
+                        <span>HP / Защита</span>
+                        <b className="text-[#047857]">
+                          {playerStats.maxHp} · {Math.round(playerStats.defenseRatio * 100)}%
+                        </b>
+                      </div>
+                      <div className="flex items-center justify-between text-[#78350F]">
+                        <span>Крит</span>
+                        <b className="text-[#B45309]">
+                          {Math.round(playerStats.critChance * 100)}% (×{playerStats.critMultiplier.toFixed(1)})
+                        </b>
+                      </div>
+                      <div className="col-span-2 flex items-center justify-between pt-1 border-t border-amber-100 text-[11px] font-bold">
+                        <span className="text-[#57534E]">Белая ×{playerStats.whiteMult.toFixed(2)}</span>
+                        <span className="text-[#0284C7]">Синяя ×{playerStats.blueMult.toFixed(2)}</span>
+                        <span className="text-[#E11D48]">Красная ×{playerStats.redMult.toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 16 Meta Milestones */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between px-1">
+                      <span className="font-display font-extrabold text-sm text-[#3B2313]">
+                        Вехи мастерства ({masterySummary.claimedMilestones}/{masterySummary.totalMilestones})
+                      </span>
+                      <span className="text-[11px] font-num font-bold text-[#78350F]">
+                        +{milestoneViews.filter((v) => v.claimed).reduce((s, v) => s + v.def.masteryPoints, 0)} MP
+                      </span>
+                    </div>
+
+                    {milestoneViews.map((v) => {
+                      const pct = Math.round(v.ratio * 100);
+                      const rewardItemDef = v.def.rewardItem
+                        ? UNIFIED_ITEM_DEFS[v.def.rewardItem.itemId]
+                        : null;
+                      return (
+                        <div
+                          key={v.def.id}
+                          className="p-3.5 rounded-2xl border-[2.5px] bg-white space-y-2 shadow-2xs"
+                          style={{
+                            borderColor: v.claimed
+                              ? '#A8A29E'
+                              : v.reached
+                                ? '#10B981'
+                                : '#D97706',
+                          }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="font-display font-extrabold text-sm text-[#3B2313]">
+                                {v.def.title}
+                              </div>
+                              <div className="text-xs font-medium text-[#78350F]">
+                                {v.def.description}
+                              </div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-lg bg-[#FFFBEB] border border-[#D97706]/50 text-[11px] font-num font-extrabold text-[#B45309] shrink-0">
+                              +{v.def.masteryPoints} MP
+                            </span>
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between text-xs font-num">
+                              <span className="font-bold text-[#78350F]">Прогресс</span>
+                              <span className="font-extrabold text-[#3B2313]">
+                                {formatNum(Math.min(v.value, v.def.target))} / {formatNum(v.def.target)}
+                              </span>
+                            </div>
+                            <div className="w-full h-2 bg-[#E7DEC8] rounded-full overflow-hidden border border-[#92400E]/25">
+                              <div
+                                className={`h-full transition-[width] duration-200 ${
+                                  v.reached ? 'bg-emerald-500' : 'bg-amber-500'
+                                }`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 text-xs font-num">
+                            <div className="font-bold text-[#78350F] truncate">
+                              Награда:{' '}
+                              {[
+                                v.def.rewardTickets > 0 ? `+${v.def.rewardTickets}🎫` : null,
+                                v.def.rewardHoney ? `+${formatNum(v.def.rewardHoney)} мёда` : null,
+                                rewardItemDef && v.def.rewardItem
+                                  ? `+${v.def.rewardItem.count} ${rewardItemDef.shortName}`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
+
+                            {v.claimed ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-stone-100 border border-stone-300 text-stone-600 font-display font-extrabold text-[11px] shrink-0">
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Получено</span>
+                              </span>
+                            ) : v.reached ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRecentActionNotice(`Веха «${v.def.title}» получена!`);
+                                  onClaimMetaMilestone(v.def.id);
+                                }}
+                                className={EQUIP_BTN}
+                              >
+                                Забрать!
+                              </button>
+                            ) : (
+                              <span className="text-[11px] font-bold text-[#92400E] shrink-0">
+                                {pct}%
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

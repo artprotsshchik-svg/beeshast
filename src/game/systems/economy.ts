@@ -57,6 +57,7 @@ import {
 import { getActiveBuffStacks } from './buffs';
 import { isBlenderReady } from './crafting';
 import { getItemCount } from './items';
+import { getClaimableMetaMilestonesCount, getMasteryRankSummary } from './meta';
 import { getNectarBonuses } from './planters';
 import { getActiveQuestTrackers, recordQuestProgress } from './quests';
 import { getDigitalDriveBonuses, getRoboActiveRunBonuses } from './roboChallenge';
@@ -265,6 +266,7 @@ export function getColorPollenBuffMultiplier(
   const whiteDriveStacks =
     color === 'white' ? getActiveBuffStacks(buffs, 'white_drive_boost', nowSec) : 0;
   const glitchedDriveStacks = getActiveBuffStacks(buffs, 'glitched_drive_boost', nowSec);
+  const beesmasStacks = getActiveBuffStacks(buffs, 'beesmas_cheer', nowSec);
 
   const markMult = 1 + markStacks * 0.3 * (1 + gifted.markPowerBonus);
   const blueBoostBonus = color === 'blue' ? 1 + gifted.blueAbilityPollenBonus : 1;
@@ -283,7 +285,8 @@ export function getColorPollenBuffMultiplier(
     (redDriveStacks > 0 ? 0.4 : 0) +
     (blueDriveStacks > 0 ? 0.4 : 0) +
     (whiteDriveStacks > 0 ? 0.4 : 0) +
-    (glitchedDriveStacks > 0 ? 0.35 : 0);
+    (glitchedDriveStacks > 0 ? 0.35 : 0) +
+    (beesmasStacks > 0 ? 0.2 : 0);
   const inspireMult = inspireStacks > 0 ? Math.pow(2, Math.min(2, inspireStacks)) : 1;
   return markMult * boostMult * berryMult * seedMult * craftBoostMult * inspireMult * gearMult;
 }
@@ -302,6 +305,7 @@ export function getSwarmAttackMultiplier(
   const stickers = getStickerStackBonuses(state);
   const robo = getRoboActiveRunBonuses(state);
   const digital = getDigitalDriveBonuses(state);
+  const mastery = getMasteryRankSummary(state).bonuses;
   const gearMult =
     1 +
     getEquipmentBonuses(state).attackBonus +
@@ -311,6 +315,7 @@ export function getSwarmAttackMultiplier(
     stickers.attackBonus +
     robo.attackBonus +
     digital.attackBonus +
+    mastery.attackBonus +
     (redDriveStacks > 0 ? 0.25 : 0) +
     (glitchedDriveStacks > 0 ? 0.25 : 0);
   const nectarAttackMult = 1 + getNectarBonuses(state).attackBonus;
@@ -386,6 +391,7 @@ export function getBackpackCapacity(
   const stickers = getStickerStackBonuses(state);
   const robo = getRoboActiveRunBonuses(state);
   const digital = getDigitalDriveBonuses(state);
+  const mastery = getMasteryRankSummary(state).bonuses;
   const blueDriveStacks = getActiveBuffStacks(buffs, 'blue_drive_boost', nowSec);
   return Math.round(
     baseCap *
@@ -398,6 +404,7 @@ export function getBackpackCapacity(
         stickers.capacityBonus +
         robo.capacityBonus +
         digital.capacityBonus +
+        mastery.capacityBonus +
         (blueDriveStacks > 0 ? 0.25 : 0)),
   );
 }
@@ -540,6 +547,7 @@ export function getGatherCoefficient(state: GameSaveState): number {
   const stickers = getStickerStackBonuses(state);
   const robo = getRoboActiveRunBonuses(state);
   const digital = getDigitalDriveBonuses(state);
+  const mastery = getMasteryRankSummary(state).bonuses;
   const giftedSwarmBonus =
     1 + gifted.swarmUniqueGatherBonus + gifted.pollenBonus + nectar.gatherBonus;
   const gearBonus =
@@ -550,7 +558,8 @@ export function getGatherCoefficient(state: GameSaveState): number {
     amulet.pollenBonus +
     stickers.pollenBonus +
     robo.pollenBonus +
-    digital.pollenBonus;
+    digital.pollenBonus +
+    mastery.pollenBonus;
   return Math.round(BASE_GATHER_COEFF * toolFactor * giftedSwarmBonus * gearBonus * 100) / 100;
 }
 
@@ -739,6 +748,7 @@ export function getConvertRatePerSec(
   const stickers = getStickerStackBonuses(state);
   const robo = getRoboActiveRunBonuses(state);
   const digital = getDigitalDriveBonuses(state);
+  const mastery = getMasteryRankSummary(state).bonuses;
   const giftedHoneyBonus = 1 + gifted.convertRateBonus + nectar.convertBonus;
   const honeyMarkStacks = getActiveBuffStacks(buffs, 'honey_mark', nowSec);
   const seedStacks = getActiveBuffStacks(buffs, 'seed_boost', nowSec);
@@ -746,6 +756,7 @@ export function getConvertRatePerSec(
   const festiveStacks = getActiveBuffStacks(buffs, 'festive_blessing', nowSec);
   const smoothieStacks = getActiveBuffStacks(buffs, 'super_smoothie_boost', nowSec);
   const whiteDriveStacks = getActiveBuffStacks(buffs, 'white_drive_boost', nowSec);
+  const beesmasStacks = getActiveBuffStacks(buffs, 'beesmas_cheer', nowSec);
   const markRateMult =
     1 +
     honeyMarkStacks * 0.35 * (1 + gifted.markPowerBonus) +
@@ -753,7 +764,8 @@ export function getConvertRatePerSec(
     (enzymesStacks > 0 ? 0.25 : 0) +
     (festiveStacks > 0 ? 1.0 : 0) +
     (smoothieStacks > 0 ? 0.4 : 0) +
-    (whiteDriveStacks > 0 ? 0.25 : 0);
+    (whiteDriveStacks > 0 ? 0.25 : 0) +
+    (beesmasStacks > 0 ? 0.3 : 0);
   const gearConvertMult =
     1 +
     getEquipmentBonuses(state).convertBonus +
@@ -762,7 +774,8 @@ export function getConvertRatePerSec(
     amulet.convertBonus +
     stickers.convertBonus +
     robo.convertBonus +
-    digital.convertBonus;
+    digital.convertBonus +
+    mastery.convertBonus;
   const base = BASE_CONVERT_RATE + beeConvertSum;
   return Math.round(base * markRateMult * giftedHoneyBonus * gearConvertMult);
 }
@@ -1032,6 +1045,7 @@ export function getTabBadgeCounts(state: GameSaveState): TabBadgeCounts {
 
   const readyQuests = getActiveQuestTrackers(state).filter((q) => q.canComplete).length;
   const claimableBadges = getClaimableBadgesCount(state);
+  const claimableMilestones = getClaimableMetaMilestonesCount(state);
   const fullWithConverter =
     isBackpackFull(state) && getItemCount(state, 'micro_converter') > 0 ? 1 : 0;
 
@@ -1046,7 +1060,7 @@ export function getTabBadgeCounts(state: GameSaveState): TabBadgeCounts {
       readyBlender,
     inventory: fullWithConverter,
     map: newLocations,
-    quests: readyQuests + claimableBadges,
+    quests: readyQuests + claimableBadges + claimableMilestones,
     newLocations,
   };
 }

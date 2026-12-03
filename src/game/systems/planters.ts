@@ -15,6 +15,7 @@ import type {
   NectarHudEntry,
   NectarKind,
   NectarLevelsSave,
+  OfflineSummary,
   PlanterId,
   PlanterSaveEntry,
 } from '../types';
@@ -466,5 +467,34 @@ export function applyOfflineProgress(
   return {
     ...next,
     lastSavedAtMs: clampNowMs(nowMs, state.lastSavedAtMs ?? 0),
+  };
+}
+
+export function computeOfflineSummary(
+  prevState: GameSaveState,
+  nextState: GameSaveState,
+  nowMs: number,
+): OfflineSummary | null {
+  const elapsedSec = computeOfflineElapsedSeconds(
+    prevState.lastSavedAtMs,
+    nowMs,
+    NECTAR_CAP_SEC,
+  );
+  if (elapsedSec < 60) return null;
+  const readyPlantersCount = (nextState.planters ?? []).filter((p) =>
+    isPlanterReady(p),
+  ).length;
+  const prevBlenderReady = Boolean(
+    prevState.blenderQueue &&
+      prevState.blenderQueue.progressSec >= prevState.blenderQueue.durationSec,
+  );
+  const nextBlenderReady = Boolean(
+    nextState.blenderQueue &&
+      nextState.blenderQueue.progressSec >= nextState.blenderQueue.durationSec,
+  );
+  return {
+    elapsedSec: Math.round(elapsedSec),
+    readyPlantersCount,
+    blenderCompleted: !prevBlenderReady && nextBlenderReady,
   };
 }

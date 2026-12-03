@@ -77,6 +77,7 @@ export interface EngineRuntimeContext {
   nextId(): number;
   emitHudSnapshot(): void;
   onPlayerDefeated(): void;
+  handlePlayerDefeatedInChallenge?(): boolean;
 
   // Cross-subsystem queries/actions
   getMobs(): MobEntity[];

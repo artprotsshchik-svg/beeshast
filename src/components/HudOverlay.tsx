@@ -29,6 +29,8 @@ import {
   FlaskConical,
   Package,
   Cpu,
+  Snowflake,
+  Candy,
 } from 'lucide-react';
 import { DEFAULT_HOTBAR_SLOTS, NECTAR_BY_ID, ROBO_MAX_ROUNDS, UNIFIED_ITEM_DEFS } from '../game/catalog';
 import { formatNum } from '../game/logic';
@@ -133,6 +135,8 @@ function getBuffIcon(id: BuffId): React.ReactNode {
       return <Cpu className="w-4 h-4 text-slate-100" />;
     case 'glitched_drive_boost':
       return <Cpu className="w-4 h-4 text-fuchsia-300" />;
+    case 'beesmas_cheer':
+      return <Snowflake className="w-4 h-4 text-sky-200" />;
   }
 }
 
@@ -431,6 +435,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
         {(hud.activeSprout ||
           (hud.honeystormRemainingSec ?? 0) > 0 ||
+          (hud.meteorShowerRemainingSec ?? 0) > 0 ||
+          (hud.gumdropRainRemainingSec ?? 0) > 0 ||
+          hud.beesmasActive ||
+          hud.antChallenge?.active ||
           hud.stickBugChallenge?.active ||
           hud.roboChallenge?.active) && (
           <div className="flex flex-wrap items-center justify-center gap-2 max-w-2xl">
@@ -487,6 +495,59 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <CloudRain className="w-3.5 h-3.5 text-[#92400E] shrink-0" />
                 <span>Медовый шторм:</span>
                 <span className="font-num">{hud.honeystormRemainingSec}с</span>
+              </div>
+            )}
+
+            {(hud.meteorShowerRemainingSec ?? 0) > 0 && (
+              <div
+                data-testid="hud-meteor-shower"
+                className="flex items-center gap-1.5 bg-gradient-to-b from-[#E9D5FF] to-[#A855F7] border-[2.5px] border-[#581C87] rounded-full px-3 py-1 shadow-[0_3px_0_rgba(88,28,135,0.35)] text-[11px] font-display font-extrabold text-white text-stroke-sm"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#FEF08A] shrink-0" />
+                <span>Метеоритный дождь:</span>
+                <span className="font-num">{hud.meteorShowerRemainingSec}с</span>
+              </div>
+            )}
+
+            {(hud.gumdropRainRemainingSec ?? 0) > 0 && (
+              <div
+                data-testid="hud-gumdrop-rain"
+                className="flex items-center gap-1.5 bg-gradient-to-b from-[#FBCFE8] to-[#EC4899] border-[2.5px] border-[#831843] rounded-full px-3 py-1 shadow-[0_3px_0_rgba(131,24,67,0.35)] text-[11px] font-display font-extrabold text-white text-stroke-sm"
+              >
+                <Candy className="w-3.5 h-3.5 text-[#FEF08A] shrink-0" />
+                <span>Ливень гамдропов:</span>
+                <span className="font-num">{hud.gumdropRainRemainingSec}с</span>
+              </div>
+            )}
+
+            {hud.beesmasActive && (
+              <div
+                data-testid="hud-beesmas"
+                className="flex items-center gap-1 bg-gradient-to-b from-[#E0F2FE] to-[#7DD3FC] border-[2px] border-[#0369A1] rounded-full px-2.5 py-0.5 shadow-[0_2px_0_rgba(3,105,161,0.3)] text-[10px] font-display font-extrabold text-[#0C4A6E]"
+              >
+                <Snowflake className="w-3 h-3 text-[#0284C7] shrink-0" />
+                <span>Beesmas</span>
+              </div>
+            )}
+
+            {hud.antChallenge?.active && (
+              <div
+                data-testid="hud-ant-challenge"
+                className="flex items-center gap-2 bg-gradient-to-b from-[#FFF1F2] to-[#FECDD3] border-[2.5px] border-[#DC2626] rounded-2xl px-3 py-1 shadow-[0_3px_0_rgba(185,28,28,0.35)]"
+              >
+                <Swords className="w-4 h-4 text-[#B91C1C] shrink-0" />
+                <div className="min-w-[140px]">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-display font-extrabold text-[#7F1D1D] leading-tight">
+                    <span>Муравьи · Волна {hud.antChallenge.wave}</span>
+                    <span className="font-num shrink-0">
+                      {hud.antChallenge.remainingSec}с
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-num font-bold text-[#991B1B]">
+                    <span>Счёт: {hud.antChallenge.score}</span>
+                    <span>Врагов: {hud.antChallenge.mobsAlive}</span>
+                  </div>
+                </div>
               </div>
             )}
 

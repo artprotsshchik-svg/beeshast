@@ -239,6 +239,46 @@ export class MobBossController {
     );
   }
 
+  public spawnWildWindyBeeOnField(
+    fieldId: FieldId,
+    save: GameSaveState,
+    ctx: EngineRuntimeContext,
+  ) {
+    const boss = this.bosses.find((b) => b.kind === 'windy_bee');
+    const field = FIELD_BY_ID[fieldId];
+    if (!boss || !field) return;
+    const def = BOSS_BY_ID.windy_bee;
+    const lvl = 1 + (save.stats.bossesByKind?.windy_bee ?? 0);
+    const maxHp = getScaledBossMaxHp(def.baseHp, lvl);
+    const sx = field.cx + (Math.random() - 0.5) * field.halfW * 0.9;
+    const sy = field.cy + (Math.random() - 0.5) * field.halfH * 0.9;
+    boss.active = true;
+    boss.fieldId = fieldId;
+    boss.homeX = sx;
+    boss.homeY = sy;
+    boss.x = sx;
+    boss.y = sy;
+    boss.level = lvl;
+    boss.maxHp = maxHp;
+    boss.hp = maxHp;
+    boss.phase = 1;
+    boss.attackTimer = 0.6;
+    boss.specialTimer = 1.6;
+    boss.respawnTimer = 0;
+    boss.despawnTimer = 90;
+    boss.hitFlash = 0;
+
+    soundEngine.playGateOpen();
+    ctx.spawnShockwave(sx, sy, 145, def.accentColor);
+    ctx.spawnParticles(sx, sy - 10, def.accentColor, 10, 175);
+    ctx.showBanner(
+      `${def.name} (Ур. ${lvl})!`,
+      `Появилась на поле: ${field.name}`,
+      def.accentColor,
+      3.0,
+    );
+  }
+
   private spawnTelegraph(
     x: number,
     y: number,
@@ -646,6 +686,9 @@ export class MobBossController {
 
     if (this.playerHp <= 0) {
       this.playerHp = ctx.getMaxPlayerHp(save);
+      if (ctx.handlePlayerDefeatedInChallenge?.()) {
+        return;
+      }
       ctx.onPlayerDefeated();
       ctx.showBanner(
         `Вас одолел: ${attackerName}!`,

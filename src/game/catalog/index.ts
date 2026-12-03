@@ -12,4 +12,5 @@ export * from './amulets';
 export * from './robo';
 export * from './stickers';
 export * from './windShrine';
+export * from './meta';
 

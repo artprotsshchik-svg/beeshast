@@ -562,7 +562,7 @@ export const SprinklerSvgIcon: React.FC<{
 };
 
 export const HotbarItemSvgIcon: React.FC<{
-  itemId: HotbarAssignableId | 'robo_pass';
+  itemId: HotbarAssignableId | 'robo_pass' | 'ant_pass';
   sprinklerId?: SprinklerId | null;
   className?: string;
 }> = ({ itemId, sprinklerId, className = 'w-7 h-7' }) => {
@@ -703,6 +703,18 @@ export const HotbarItemSvgIcon: React.FC<{
         <rect x="8" y="13" width="8" height="10" rx="2" fill="#22D3EE" />
         <line x1="19" y1="15" x2="28" y2="15" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" />
         <line x1="19" y1="20" x2="26" y2="20" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (itemId === 'ant_pass') {
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <rect x="5" y="9" width="26" height="18" rx="4" fill="#991B1B" stroke={OUTLINE} strokeWidth="2" />
+        <circle cx="12" cy="18" r="3" fill="#FCA5A5" />
+        <circle cx="17" cy="18" r="2.6" fill="#FCA5A5" />
+        <circle cx="22" cy="18" r="3.4" fill="#FCA5A5" />
+        <line x1="11" y1="14" x2="9" y2="11.5" stroke="#FDE047" strokeWidth="1.6" strokeLinecap="round" />
+        <line x1="13" y1="14" x2="15" y2="11.5" stroke="#FDE047" strokeWidth="1.6" strokeLinecap="round" />
       </svg>
     );
   }

@@ -9,9 +9,11 @@ import type {
   FieldStingerEntity,
   FloatingText,
   FlyingOrb,
+  GumdropDropEntity,
   HiveFlowOrb,
   HoneyDropEntity,
   LightningArc,
+  MeteorDropEntity,
   Particle,
   Shockwave,
   StickBugEntity,
@@ -890,3 +892,170 @@ export function drawStickBugAndTotems(
 
   ctx.restore();
 }
+
+export function drawMeteorShowerDrops(
+  ctx: CanvasRenderingContext2D,
+  meteors: MeteorDropEntity[],
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+  elapsedSec: number,
+) {
+  if (meteors.length === 0) return;
+  ctx.save();
+  for (const m of meteors) {
+    if (
+      m.x < viewMinX - 80 ||
+      m.x > viewMaxX + 80 ||
+      m.y < viewMinY - 220 ||
+      m.y > viewMaxY + 80
+    ) {
+      continue;
+    }
+
+    if (!m.landed) {
+      const p = Math.max(0, Math.min(1, m.fallProgress));
+      // Ground purple target zone
+      ctx.fillStyle = THEME.effects.meteorShadow;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = THEME.effects.meteorRing;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.radius * (0.35 + p * 0.65), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Falling star-meteor trail
+      const dropY = m.y - (1 - p) * 240;
+      const dropX = m.x + (1 - p) * 55;
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.55)';
+      ctx.lineWidth = 8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(dropX + 18, dropY - 46);
+      ctx.lineTo(dropX, dropY);
+      ctx.stroke();
+
+      ctx.fillStyle = THEME.effects.meteorCore;
+      ctx.beginPath();
+      ctx.arc(dropX, dropY, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = THEME.effects.meteorGlow;
+      ctx.beginPath();
+      ctx.arc(dropX - 3, dropY - 3, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const bob = Math.sin(elapsedSec * 5 + m.pulse) * 2.5;
+      const fade = Math.min(1, m.collectLife / 1.4);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(m.x, m.y + bob);
+
+      // Soft starlight halo
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.25)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glowing mythic crystal core
+      ctx.fillStyle = THEME.effects.meteorCore;
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(12, 0);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-12, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = THEME.effects.meteorGlow;
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.lineTo(6, 0);
+      ctx.lineTo(0, 7);
+      ctx.lineTo(-6, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+export function drawGumdropRainDrops(
+  ctx: CanvasRenderingContext2D,
+  gumdrops: GumdropDropEntity[],
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+) {
+  if (gumdrops.length === 0) return;
+  ctx.save();
+  for (const drop of gumdrops) {
+    if (
+      drop.x < viewMinX - 50 ||
+      drop.x > viewMaxX + 50 ||
+      drop.y < viewMinY - 160 ||
+      drop.y > viewMaxY + 50
+    ) {
+      continue;
+    }
+    const fallOffset = (1 - Math.min(1, drop.fallProgress)) * 120;
+    const drawY = drop.y - fallOffset;
+    const alpha = drop.fallProgress >= 1 ? Math.min(1, drop.life / 1.5) : 0.92;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = THEME.effects.tokenShadow;
+    ctx.beginPath();
+    ctx.ellipse(drop.x, drop.y + 7, 10, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rounded candy gumdrop dome
+    ctx.fillStyle = drop.color;
+    ctx.beginPath();
+    ctx.moveTo(drop.x - 9, drawY + 5);
+    ctx.quadraticCurveTo(drop.x - 8, drawY - 11, drop.x, drawY - 11);
+    ctx.quadraticCurveTo(drop.x + 8, drawY - 11, drop.x + 9, drawY + 5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(drop.x - 2.8, drawY - 4.5, 3, 2, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function drawBeesmasSnow(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  elapsedSec: number,
+) {
+  ctx.save();
+  ctx.fillStyle = THEME.effects.beesmasTint;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.fillStyle = THEME.effects.beesmasSnow;
+  const count = 42;
+  for (let i = 0; i < count; i++) {
+    const seedX = (i * 197.3 + 41) % 1000;
+    const seedY = (i * 313.7 + 89) % 1000;
+    const speed = 28 + (i % 5) * 11;
+    const drift = Math.sin(elapsedSec * (0.9 + (i % 3) * 0.3) + i) * 22;
+    const x = (((seedX / 1000) * width + drift + elapsedSec * 12) % width + width) % width;
+    const y = (((seedY / 1000) * height + elapsedSec * speed) % height + height) % height;
+    const radius = 2 + (i % 3) * 1.1;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+

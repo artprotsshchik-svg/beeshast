@@ -318,7 +318,8 @@ export type BuffId =
   | 'red_drive_boost'
   | 'blue_drive_boost'
   | 'white_drive_boost'
-  | 'glitched_drive_boost';
+  | 'glitched_drive_boost'
+  | 'beesmas_cheer';
 
 export interface BuffStackState {
   stacks: number;
@@ -722,6 +723,7 @@ export type ItemId =
   | 'planter_blue_clay'
   | 'planter_red_clay'
   | 'robo_pass'
+  | 'ant_pass'
   | 'red_drive'
   | 'blue_drive'
   | 'white_drive'
@@ -891,6 +893,76 @@ export interface SpecialShopItemDef {
   color: string;
 }
 
+export type MemoryMatchTierId = 'normal' | 'night' | 'extreme';
+
+export interface MemoryMatchRewardDef {
+  itemId: ItemId | 'tickets' | 'honey' | 'treats';
+  amount: number;
+  label: string;
+  weight: number;
+  color: string;
+}
+
+export interface MemoryMatchTierDef {
+  id: MemoryMatchTierId;
+  name: string;
+  subtitle: string;
+  requiredBees: number;
+  honeyCost: number;
+  cooldownSec: number;
+  pairsCount: number;
+  maxTries: number;
+  accentColor: string;
+  rewards: MemoryMatchRewardDef[];
+}
+
+export interface MemoryMatchCard {
+  index: number;
+  pairId: string;
+  reward: MemoryMatchRewardDef;
+}
+
+export type AntMobVariantKind =
+  | 'worker_ant'
+  | 'army_ant'
+  | 'fire_ant'
+  | 'flying_ant'
+  | 'giant_ant';
+
+export interface AntMobVariantDef {
+  kind: AntMobVariantKind;
+  name: string;
+  baseHp: number;
+  damage: number;
+  speed: number;
+  scoreValue: number;
+  minWave: number;
+  bodyColor: string;
+  accentColor: string;
+}
+
+export type ScheduledWorldEventId =
+  | 'sprout'
+  | 'honeystorm'
+  | 'meteor_shower'
+  | 'gumdrop_rain'
+  | 'stick_bug'
+  | 'windy_bee'
+  | 'mondo_chick';
+
+export interface ScheduledEventStatus {
+  id: ScheduledWorldEventId;
+  name: string;
+  unlocked: boolean;
+  unlockHint: string;
+  active: boolean;
+  ready: boolean;
+  remainingCooldownSec: number;
+  activeRemainingSec: number;
+  intervalSec: number;
+  color: string;
+}
+
 export interface WorldEventsSaveState {
   lastSproutAtMs?: number;
   lastHoneystormAtMs?: number;
@@ -898,6 +970,15 @@ export interface WorldEventsSaveState {
   lastViciousAtMs?: number;
   lastWindyAtMs?: number;
   bestStickBugDamage?: number;
+  lastMeteorShowerAtMs?: number;
+  lastGumdropRainAtMs?: number;
+  lastMondoAtMs?: number;
+  lastAntChallengeAtMs?: number;
+  lastFreeAntPassAtMs?: number;
+  bestAntScore?: number;
+  lastMemoryMatchAtMs?: Partial<Record<MemoryMatchTierId, number>>;
+  beesmasEnabled?: boolean;
+  lastBeesmasGiftAtMs?: number;
 }
 
 export type BeequipId =
@@ -1022,7 +1103,7 @@ export interface BeequipSaveEntry {
   rolls?: BeequipStatRoll[];
 }
 
-export type AmuletKind = 'star' | 'moon' | 'king_beetle' | 'stick_bug' | 'cog';
+export type AmuletKind = 'star' | 'moon' | 'king_beetle' | 'stick_bug' | 'cog' | 'ant';
 
 export interface AmuletBonuses {
   capacityBonus: number;
@@ -1082,6 +1163,15 @@ export interface CogAmuletTierDef {
   requiredBestRound: number;
   honeyCost: number;
   cogCost: number;
+  color: string;
+  baseBonuses: Partial<AmuletBonuses>;
+}
+
+export interface AntAmuletTierDef {
+  tier: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  requiredBestScore: number;
+  honeyCost: number;
   color: string;
   baseBonuses: Partial<AmuletBonuses>;
 }
@@ -1475,4 +1565,108 @@ export interface HudSnapshot {
     instantConvertPct: number;
     remainingSec: number;
   } | null;
+  meteorShowerRemainingSec?: number;
+  meteorShowerCooldownSec?: number;
+  gumdropRainRemainingSec?: number;
+  gumdropRainCooldownSec?: number;
+  beesmasActive?: boolean;
+  antChallenge?: {
+    active: boolean;
+    wave: number;
+    score: number;
+    remainingSec: number;
+    mobsAlive: number;
+    fieldName: string;
+  } | null;
+  antPassCount?: number;
+  readyEventsCount?: number;
 }
+
+export interface MasteryBonuses {
+  pollenBonus: number;
+  capacityBonus: number;
+  convertBonus: number;
+  attackBonus: number;
+}
+
+export interface MasteryRankDef {
+  rank: number;
+  title: string;
+  requiredPoints: number;
+  color: string;
+  bonuses: MasteryBonuses;
+}
+
+export type MetaMilestoneId =
+  | 'first_honey'
+  | 'honey_baron'
+  | 'bee_collector_10'
+  | 'hive_25'
+  | 'hive_50'
+  | 'gifted_swarm_8'
+  | 'field_explorer_10'
+  | 'field_master_17'
+  | 'quest_helper_10'
+  | 'boss_hunter_5'
+  | 'nectar_keeper'
+  | 'amulet_forger_4'
+  | 'badge_master_15'
+  | 'sticker_curator_5'
+  | 'challenger_triad'
+  | 'grand_beekeeper';
+
+export interface MetaMilestoneDef {
+  id: MetaMilestoneId;
+  title: string;
+  description: string;
+  metricLabel: string;
+  target: number;
+  masteryPoints: number;
+  rewardTickets: number;
+  rewardHoney?: number;
+  rewardItem?: { itemId: ItemId; count: number };
+  color: string;
+}
+
+export interface MetaMilestoneView {
+  def: MetaMilestoneDef;
+  value: number;
+  reached: boolean;
+  claimed: boolean;
+  ratio: number;
+}
+
+export interface MasteryRankSummary {
+  points: number;
+  rank: MasteryRankDef;
+  nextRank: MasteryRankDef | null;
+  progressRatio: number;
+  bonuses: MasteryBonuses;
+  claimedMilestones: number;
+  totalMilestones: number;
+  claimableMilestones: number;
+}
+
+export interface CollectionProgressSummary {
+  uniqueBeesOwned: number;
+  totalBeesSpecies: number;
+  uniqueGiftedOwned: number;
+  unlockedFieldsCount: number;
+  totalFieldsCount: number;
+  unlockedGearCount: number;
+  totalGearCount: number;
+  amuletsOwned: number;
+  totalAmulets: number;
+  claimedBadgeTiers: number;
+  totalBadgeTiers: number;
+  stackedStickers: number;
+  totalStickers: number;
+  overallPercent: number;
+}
+
+export interface OfflineSummary {
+  elapsedSec: number;
+  readyPlantersCount: number;
+  blenderCompleted: boolean;
+}
+

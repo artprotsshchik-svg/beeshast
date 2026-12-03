@@ -1,5 +1,6 @@
 import type {
   AbilityKind,
+  AntMobVariantKind,
   BeeMutationKind,
   BeeSpeciesId,
   BossKind,
@@ -314,4 +315,39 @@ export interface StickBugEntity {
   attackTimer: number;
   hitFlash: number;
   wave: number;
+}
+
+export interface MeteorDropEntity {
+  id: number;
+  x: number;
+  y: number;
+  fallProgress: number;
+  radius: number;
+  pulse: number;
+  landed: boolean;
+  collectLife: number;
+}
+
+export interface GumdropDropEntity {
+  id: number;
+  x: number;
+  y: number;
+  fallProgress: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  pulse: number;
+}
+
+export interface AntChallengeMobEntity {
+  id: number;
+  kind: AntMobVariantKind;
+  fieldId: FieldId;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  attackTimer: number;
+  hitFlash: number;
+  bobPhase: number;
 }

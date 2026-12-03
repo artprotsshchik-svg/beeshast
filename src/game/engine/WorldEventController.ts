@@ -1,9 +1,16 @@
 import { soundEngine } from '../audio';
 import {
+  ANT_CHALLENGE_DURATION_SEC,
+  ANT_MOB_BY_KIND,
+  ANT_MOB_VARIANTS,
   FIELD_BY_ID,
   FIELDS,
+  GUMDROP_DROP_INTERVAL_SEC,
+  GUMDROP_RAIN_DURATION_SEC,
   HONEYSTORM_DROP_INTERVAL_SEC,
   HONEYSTORM_DURATION_SEC,
+  METEOR_DROP_INTERVAL_SEC,
+  METEOR_SHOWER_DURATION_SEC,
   ROBO_MOBS,
   ROBO_UPGRADE_BY_ID,
   SPROUT_LIFETIME_SEC,
@@ -17,12 +24,17 @@ import {
   addDirectHoney,
   addInventoryItem,
   addSticker,
+  applyAntChallengeRewards,
   applySproutRewards,
   applyStickBugRewards,
   buyRoboRunUpgrade,
+  canStartGumdropRain,
   canStartHoneystorm,
+  canStartMeteorShower,
   canStartStickBug,
   completeCurrentRoboRound,
+  computeGumdropDropReward,
+  computeMeteorDropReward,
   computeSproutPollenTarget,
   computeSproutRewards,
   computeStickBugMaxHp,
@@ -38,18 +50,26 @@ import {
   rollSproutTier,
   rollStickerDrop,
   skipRoboRunUpgradeAndContinue,
+  startAntChallengeSave,
+  startGumdropRainSave,
   startHoneystormSave,
+  startMeteorShowerSave,
   startRoboChallengeRun,
   startStickBugSave,
 } from '../logic';
 import type {
   ActiveSproutEntity,
+  AntChallengeMobEntity,
+  GumdropDropEntity,
   HoneyDropEntity,
+  MeteorDropEntity,
   RoboMobEntity,
   StickBugEntity,
   StickTotemEntity,
 } from '../render/types';
+import { THEME } from '../theme';
 import type {
+  AntMobVariantKind,
   FieldDef,
   FieldId,
   GameSaveState,
@@ -63,12 +83,26 @@ export class WorldEventController {
   public activeSprout: ActiveSproutEntity | null = null;
   public honeystormRemainingSec = 0;
   public honeyDrops: HoneyDropEntity[] = [];
+  public meteorShowerRemainingSec = 0;
+  public meteors: MeteorDropEntity[] = [];
+  public gumdropRainRemainingSec = 0;
+  public gumdrops: GumdropDropEntity[] = [];
   public stickBug: StickBugEntity | null = null;
   public stickTotems: StickTotemEntity[] = [];
   public roboMobs: RoboMobEntity[] = [];
+  public antMobs: AntChallengeMobEntity[] = [];
+  public antChallenge: {
+    active: boolean;
+    fieldId: FieldId;
+    wave: number;
+    score: number;
+    remainingSec: number;
+  } | null = null;
 
   private wildSproutTimer = 36; // First wild sprout arrives relatively early
   private honeystormDropTimer = 0;
+  private meteorDropTimer = 0;
+  private gumdropDropTimer = 0;
   private roboSpawnTimer = 0.8;
   private roboTimerFloat = 0;
   private roboRoundSyncKey = '';
@@ -77,11 +111,19 @@ export class WorldEventController {
     this.activeSprout = null;
     this.honeystormRemainingSec = 0;
     this.honeyDrops = [];
+    this.meteorShowerRemainingSec = 0;
+    this.meteors = [];
+    this.gumdropRainRemainingSec = 0;
+    this.gumdrops = [];
     this.stickBug = null;
     this.stickTotems = [];
     this.roboMobs = [];
+    this.antMobs = [];
+    this.antChallenge = null;
     this.wildSproutTimer = 36;
     this.honeystormDropTimer = 0;
+    this.meteorDropTimer = 0;
+    this.gumdropDropTimer = 0;
     this.roboSpawnTimer = 0.8;
     this.roboTimerFloat = 0;
     this.roboRoundSyncKey = '';
@@ -647,6 +689,15 @@ export class WorldEventController {
 
     // 5. Robo Bear Challenge update
     this.updateRoboChallenge(dt, save, ctx);
+
+    // 6. Mythic Meteor Shower update
+    this.updateMeteorShower(dt, save, ctx);
+
+    // 7. Gumdrop Rain update
+    this.updateGumdropRain(dt, save, ctx);
+
+    // 8. Ant Challenge waves update
+    this.updateAntChallenge(dt, save, ctx);
   }
 
   private pickRoboMobKind(round: number): RoboMobKind {
@@ -1094,6 +1145,485 @@ export class WorldEventController {
       `+${finalSummary.honey} мёда · +${finalSummary.tickets} бил. · ${itemDesc}`,
       '#84CC16',
       4.0,
+    );
+    ctx.emitHudSnapshot();
+  }
+
+  public startMeteorShower(ctx: EngineRuntimeContext): boolean {
+    const save = ctx.getSaveState();
+    const now = Date.now();
+    const check = canStartMeteorShower(save, now);
+    if (!check.ok) {
+      if (check.reason === 'need_bees') {
+        ctx.showBanner(
+          'Нужно 10 пчёл или Мифик!',
+          'Метеоритный дождь открывается при 10 пчёлах или мифической пчеле',
+          '#C084FC',
+          2.4,
+        );
+      } else {
+        ctx.showBanner(
+          'Метеориты заряжаются',
+          `Доступно через ${check.remainingSec} сек.`,
+          '#C084FC',
+          2.0,
+        );
+      }
+      return false;
+    }
+
+    let started = false;
+    ctx.setSaveState((prev) => {
+      const res = startMeteorShowerSave(prev, now);
+      started = res.ok;
+      return res.state;
+    });
+    if (!started) return false;
+
+    this.meteorShowerRemainingSec = METEOR_SHOWER_DURATION_SEC;
+    this.meteorDropTimer = 0.25;
+    soundEngine.playQuestComplete();
+    const pos = ctx.getPlayerPos();
+    ctx.spawnShockwave(pos.x, pos.y, 240, '#C084FC');
+    ctx.showBanner(
+      'Мифический метеоритный дождь!',
+      'Подбирайте упавшие звёздные кристаллы ради редкого лута',
+      '#C084FC',
+      3.4,
+    );
+    ctx.emitHudSnapshot();
+    return true;
+  }
+
+  private updateMeteorShower(dt: number, save: GameSaveState, ctx: EngineRuntimeContext) {
+    const pos = ctx.getPlayerPos();
+    if (this.meteorShowerRemainingSec > 0) {
+      this.meteorShowerRemainingSec = Math.max(0, this.meteorShowerRemainingSec - dt);
+      this.meteorDropTimer -= dt;
+      if (this.meteorDropTimer <= 0) {
+        this.meteorDropTimer = METEOR_DROP_INTERVAL_SEC;
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 60 + Math.random() * 210;
+        this.meteors.push({
+          id: ctx.nextId(),
+          x: pos.x + Math.cos(ang) * dist,
+          y: pos.y + Math.sin(ang) * dist,
+          fallProgress: 0,
+          radius: 36,
+          pulse: Math.random() * Math.PI * 2,
+          landed: false,
+          collectLife: 13,
+        });
+      }
+      if (this.meteorShowerRemainingSec <= 0) {
+        ctx.showBanner(
+          'Метеоритный дождь утих',
+          'Успейте собрать упавшие звёздные осколки!',
+          '#E879F9',
+          2.2,
+        );
+      }
+    }
+
+    for (let i = this.meteors.length - 1; i >= 0; i--) {
+      const m = this.meteors[i];
+      if (!m.landed) {
+        m.fallProgress = Math.min(1, m.fallProgress + dt * 1.15);
+        if (m.fallProgress >= 1) {
+          m.landed = true;
+          soundEngine.playMeteorImpact();
+          ctx.addTrauma(0.14);
+          ctx.spawnShockwave(m.x, m.y, 76, '#C084FC');
+          ctx.spawnParticles(m.x, m.y, '#E879F9', 9, 160);
+        }
+      } else {
+        m.collectLife -= dt;
+        if (m.collectLife <= 0) {
+          this.meteors.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(m.x - pos.x, m.y - pos.y) <= 46) {
+          const reward = computeMeteorDropReward(save.bees.length, Math.random());
+          ctx.setSaveState((prev) => {
+            let next = addDirectHoney(prev, reward.honey);
+            next = addInventoryItem(next, 'treat', reward.treats);
+            if (reward.tickets > 0) {
+              next = { ...next, tickets: next.tickets + reward.tickets };
+            }
+            if (reward.itemId && reward.itemCount) {
+              next = addInventoryItem(next, reward.itemId, reward.itemCount);
+            }
+            return next;
+          });
+          soundEngine.playTokenPickup();
+          ctx.spawnHoneyOrbToCounter(m.x, m.y - 10);
+          ctx.spawnRoutineGroupedText(m.x, m.y - 22, reward.honey, 'honey', '#E879F9');
+          if (reward.itemId) {
+            ctx.spawnCritText(
+              m.x,
+              m.y - 44,
+              `+${reward.itemCount ?? 1} ${UNIFIED_ITEM_DEFS[reward.itemId]?.shortName ?? reward.itemId}`,
+              '#F5D0FE',
+            );
+          } else if (reward.tickets > 0) {
+            ctx.spawnCritText(m.x, m.y - 44, '+1 билет!', '#FACC15');
+          }
+          this.meteors.splice(i, 1);
+        }
+      }
+    }
+  }
+
+  public startGumdropRain(ctx: EngineRuntimeContext): boolean {
+    const save = ctx.getSaveState();
+    const now = Date.now();
+    const check = canStartGumdropRain(save, now);
+    if (!check.ok) {
+      if (check.reason === 'need_bees') {
+        ctx.showBanner(
+          'Нужно 5 пчёл!',
+          'Ливень гамдропов открывается при 5 пчёлах',
+          '#F472B6',
+          2.2,
+        );
+      } else {
+        ctx.showBanner(
+          'Туча гамдропов копится',
+          `Доступно через ${check.remainingSec} сек.`,
+          '#F472B6',
+          2.0,
+        );
+      }
+      return false;
+    }
+
+    let started = false;
+    ctx.setSaveState((prev) => {
+      const res = startGumdropRainSave(prev, now);
+      started = res.ok;
+      return res.state;
+    });
+    if (!started) return false;
+
+    this.gumdropRainRemainingSec = GUMDROP_RAIN_DURATION_SEC;
+    this.gumdropDropTimer = 0.15;
+    soundEngine.playAbility('buff');
+    const pos = ctx.getPlayerPos();
+    ctx.spawnShockwave(pos.x, pos.y, 210, '#F472B6');
+    ctx.showBanner(
+      'Ливень гамдропов начался!',
+      'Собирайте конфеты для гамдропов, клея и баффа Липкого мёда',
+      '#F472B6',
+      3.0,
+    );
+    ctx.emitHudSnapshot();
+    return true;
+  }
+
+  private updateGumdropRain(dt: number, save: GameSaveState, ctx: EngineRuntimeContext) {
+    const pos = ctx.getPlayerPos();
+    if (this.gumdropRainRemainingSec > 0) {
+      this.gumdropRainRemainingSec = Math.max(0, this.gumdropRainRemainingSec - dt);
+      this.gumdropDropTimer -= dt;
+      if (this.gumdropDropTimer <= 0) {
+        this.gumdropDropTimer = GUMDROP_DROP_INTERVAL_SEC;
+        const palette = THEME.effects.gumdropPalette;
+        for (let i = 0; i < 2; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 48 + Math.random() * 195;
+          this.gumdrops.push({
+            id: ctx.nextId(),
+            x: pos.x + Math.cos(ang) * dist,
+            y: pos.y + Math.sin(ang) * dist,
+            fallProgress: 0,
+            life: 10,
+            maxLife: 10,
+            color: palette[Math.floor(Math.random() * palette.length)],
+            pulse: Math.random() * Math.PI * 2,
+          });
+        }
+      }
+    }
+
+    for (let i = this.gumdrops.length - 1; i >= 0; i--) {
+      const drop = this.gumdrops[i];
+      if (drop.fallProgress < 1) {
+        drop.fallProgress = Math.min(1, drop.fallProgress + dt * 2.4);
+      } else {
+        drop.life -= dt;
+      }
+      if (drop.life <= 0) {
+        this.gumdrops.splice(i, 1);
+        continue;
+      }
+      if (drop.fallProgress >= 0.75 && Math.hypot(drop.x - pos.x, drop.y - pos.y) <= 44) {
+        const reward = computeGumdropDropReward(save.bees.length, Math.random());
+        ctx.setSaveState((prev) => {
+          let next = addDirectHoney(prev, reward.honey);
+          next = addInventoryItem(next, 'gumdrops', reward.gumdrops);
+          if (reward.glue > 0) {
+            next = addInventoryItem(next, 'glue', reward.glue);
+          }
+          return next;
+        });
+        ctx.applyBuff('gumdrops_boost');
+        soundEngine.playTokenPickup();
+        ctx.spawnParticles(drop.x, drop.y - 6, drop.color, 5, 110);
+        ctx.spawnCritText(
+          drop.x,
+          drop.y - 28,
+          reward.glue > 0 ? `+${reward.gumdrops} конф. +1 клей!` : `+${reward.gumdrops} конф.`,
+          drop.color,
+        );
+        this.gumdrops.splice(i, 1);
+      }
+    }
+  }
+
+  public startAntChallenge(ctx: EngineRuntimeContext): boolean {
+    if (this.antChallenge?.active) {
+      ctx.showBanner(
+        'Испытание муравьёв уже идёт!',
+        `Волна ${this.antChallenge.wave} · Счёт: ${this.antChallenge.score}`,
+        '#EF4444',
+        2.0,
+      );
+      return false;
+    }
+
+    let outcome: ReturnType<typeof startAntChallengeSave> | null = null;
+    ctx.setSaveState((prev) => {
+      const res = startAntChallengeSave(prev, Date.now());
+      outcome = res;
+      return res.state;
+    });
+
+    const res = outcome as ReturnType<typeof startAntChallengeSave> | null;
+    if (!res || !res.ok) {
+      if (res?.reason === 'need_bees') {
+        ctx.showBanner(
+          'Нужно 10 пчёл!',
+          'Испытание муравьёв открывается при 10 пчёлах',
+          '#EF4444',
+          2.4,
+        );
+      } else {
+        ctx.showBanner(
+          'Нет Муравьиного пропуска!',
+          'Заберите бесплатный пропуск или купите во вкладке «События»',
+          '#FBBF24',
+          2.4,
+        );
+      }
+      return false;
+    }
+
+    const pos = ctx.getPlayerPos();
+    const curField = getFieldAt(pos.x, pos.y);
+    const arenaField =
+      curField && isFieldGateOpen(res.state, curField.requiredBees)
+        ? curField
+        : FIELD_BY_ID.clover ?? FIELDS[0];
+
+    if (!curField || curField.id !== arenaField.id) {
+      ctx.setPlayerPos(arenaField.cx, arenaField.cy + 20);
+    }
+
+    this.antChallenge = {
+      active: true,
+      fieldId: arenaField.id,
+      wave: 1,
+      score: 0,
+      remainingSec: ANT_CHALLENGE_DURATION_SEC,
+    };
+    this.antMobs = [];
+    this.spawnAntWave(1, arenaField, ctx);
+    soundEngine.playAntWave();
+    ctx.spawnShockwave(arenaField.cx, arenaField.cy, 200, '#EF4444');
+    ctx.showBanner(
+      'Испытание муравьёв началось!',
+      `Арена «${arenaField.shortName}» · Бейте волны муравьёв за 65с!`,
+      '#EF4444',
+      3.4,
+    );
+    ctx.emitHudSnapshot();
+    return true;
+  }
+
+  private pickAntKindForWave(wave: number): AntMobVariantKind {
+    const pool = ANT_MOB_VARIANTS.filter((v) => v.minWave <= wave);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] ?? ANT_MOB_VARIANTS[0];
+    return chosen.kind;
+  }
+
+  private spawnAntWave(wave: number, field: FieldDef, ctx: EngineRuntimeContext) {
+    const count = Math.min(7, 2 + wave);
+    for (let i = 0; i < count; i++) {
+      const kind =
+        wave >= 3 && i === 0 && Math.random() < 0.55
+          ? 'giant_ant'
+          : this.pickAntKindForWave(wave);
+      const def = ANT_MOB_BY_KIND[kind];
+      const maxHp = Math.round(def.baseHp * (1 + (wave - 1) * 0.25));
+      const ang = (i / Math.max(1, count)) * Math.PI * 2 + Math.random() * 0.5;
+      const rx = Math.max(55, field.halfW * 0.85);
+      const ry = Math.max(55, field.halfH * 0.85);
+      const sx = field.cx + Math.cos(ang) * rx * 0.7;
+      const sy = field.cy + Math.sin(ang) * ry * 0.7;
+      this.antMobs.push({
+        id: ctx.nextId(),
+        kind,
+        fieldId: field.id,
+        x: sx,
+        y: sy,
+        hp: maxHp,
+        maxHp,
+        attackTimer: 0.7 + i * 0.15,
+        hitFlash: 0,
+        bobPhase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  public damageAntTarget(
+    x: number,
+    y: number,
+    range: number,
+    dmg: number,
+    ctx: EngineRuntimeContext,
+  ): boolean {
+    if (!this.antChallenge?.active || this.antMobs.length === 0) return false;
+    let target: AntChallengeMobEntity | null = null;
+    let bestDist = Infinity;
+    for (const mob of this.antMobs) {
+      if (mob.hp <= 0) continue;
+      const d = Math.hypot(mob.x - x, mob.y - y);
+      if (d <= range + 22 && d < bestDist) {
+        bestDist = d;
+        target = mob;
+      }
+    }
+    if (!target) return false;
+
+    const def = ANT_MOB_BY_KIND[target.kind];
+    target.hp = Math.max(0, target.hp - dmg);
+    target.hitFlash = 0.15;
+    if (target.hp > 0) {
+      soundEngine.playHit();
+    }
+    ctx.spawnParticles(target.x, target.y - 8, def.accentColor, 4, 125);
+
+    if (target.hp <= 0) {
+      this.antMobs = this.antMobs.filter((m) => m.id !== target!.id);
+      this.antChallenge.score += def.scoreValue;
+      soundEngine.playSuccess();
+      ctx.spawnShockwave(target.x, target.y, 70, def.accentColor);
+      ctx.spawnCritText(
+        target.x,
+        target.y - 34,
+        `+${def.scoreValue} очк. (${def.name})`,
+        def.accentColor,
+      );
+      if (this.antMobs.length === 0) {
+        this.antChallenge.wave += 1;
+        const field = FIELD_BY_ID[this.antChallenge.fieldId] ?? FIELDS[0];
+        this.spawnAntWave(this.antChallenge.wave, field, ctx);
+        soundEngine.playAntWave();
+        const pos = ctx.getPlayerPos();
+        ctx.spawnCritText(
+          pos.x,
+          pos.y - 86,
+          `ВОЛНА ${this.antChallenge.wave}!`,
+          '#FACC15',
+        );
+      }
+      ctx.emitHudSnapshot();
+    }
+    return true;
+  }
+
+  public handlePlayerDefeatInChallenge(ctx: EngineRuntimeContext): boolean {
+    if (!this.antChallenge?.active) return false;
+    this.finishAntChallenge(ctx, true);
+    return true;
+  }
+
+  private updateAntChallenge(dt: number, _save: GameSaveState, ctx: EngineRuntimeContext) {
+    const ch = this.antChallenge;
+    if (!ch || !ch.active) return;
+
+    ch.remainingSec -= dt;
+    if (ch.remainingSec <= 0) {
+      this.finishAntChallenge(ctx, false);
+      return;
+    }
+
+    const pos = ctx.getPlayerPos();
+    const field = FIELD_BY_ID[ch.fieldId] ?? FIELDS[0];
+    for (const mob of this.antMobs) {
+      if (mob.hp <= 0) continue;
+      const def = ANT_MOB_BY_KIND[mob.kind];
+      mob.bobPhase += dt * 7;
+      mob.hitFlash = Math.max(0, mob.hitFlash - dt);
+      mob.attackTimer = Math.max(0, mob.attackTimer - dt);
+
+      const dx = pos.x - mob.x;
+      const dy = pos.y - mob.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 26 && dist < 560) {
+        const step = Math.min(dist, def.speed * dt);
+        mob.x += (dx / dist) * step;
+        mob.y += (dy / dist) * step;
+      } else if (dist >= 560) {
+        const hdx = field.cx - mob.x;
+        const hdy = field.cy - mob.y;
+        const hd = Math.hypot(hdx, hdy);
+        if (hd > 18) {
+          mob.x += (hdx / hd) * def.speed * 0.75 * dt;
+          mob.y += (hdy / hd) * def.speed * 0.75 * dt;
+        }
+      }
+      if (dist <= 36 && mob.attackTimer <= 0) {
+        mob.attackTimer = 1.15;
+        const dmg = Math.round(def.damage * (1 + (ch.wave - 1) * 0.12));
+        ctx.damagePlayer(dmg, def.name);
+        if (!this.antChallenge?.active) return;
+      }
+    }
+  }
+
+  private finishAntChallenge(ctx: EngineRuntimeContext, defeated: boolean) {
+    const ch = this.antChallenge;
+    this.antChallenge = null;
+    this.antMobs = [];
+    if (!ch) return;
+
+    let outcome: ReturnType<typeof applyAntChallengeRewards> | null = null;
+    ctx.setSaveState((prev) => {
+      const res = applyAntChallengeRewards(prev, ch.score, Date.now(), Math.random());
+      outcome = res;
+      return res.state;
+    });
+
+    const res = outcome as ReturnType<typeof applyAntChallengeRewards> | null;
+    if (!res) return;
+    const s = res.summary;
+
+    if (defeated) {
+      ctx.setPlayerPos(0, -20);
+    }
+    soundEngine.playQuestComplete();
+    const pos = ctx.getPlayerPos();
+    ctx.spawnHoneyOrbToCounter(pos.x, pos.y - 18);
+    const itemsText = s.items
+      .slice(0, 3)
+      .map((d) => `${UNIFIED_ITEM_DEFS[d.itemId]?.shortName ?? d.itemId} ×${d.count}`)
+      .join(', ');
+    ctx.showBanner(
+      `${s.rankLabel}: ${s.score} очк. (Волна ${ch.wave})`,
+      `+${s.honey} мёда · +${s.treats} угощ. · +${s.tickets} бил. · ${itemsText}`,
+      '#EF4444',
+      4.2,
     );
     ctx.emitHudSnapshot();
   }
