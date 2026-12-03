@@ -15,6 +15,7 @@ import {
   getColorPollenBuffMultiplier,
   getCritStats,
   getEquippedBeequipForBee,
+  getFieldWindBonus,
   getGatherCoefficient,
   getGiftedBonuses,
   getSwarmAttackMultiplier,
@@ -161,6 +162,7 @@ export class BeeSwarmController {
 
     const mobs = ctx.getMobs();
     const bosses = ctx.getBosses();
+    const roboMobs = ctx.getRoboMobs();
 
     for (let i = 0; i < this.beeActors.length; i++) {
       const bee = this.beeActors[i];
@@ -214,6 +216,20 @@ export class BeeSwarmController {
         if (!attacked && ctx.tryAttackWorldEventTarget(pos.x, pos.y, bee.x, bee.y, beeDmg)) {
           bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
           attacked = true;
+        }
+        if (!attacked) {
+          for (const rm of roboMobs) {
+            if (
+              rm.hp > 0 &&
+              Math.hypot(rm.x - pos.x, rm.y - pos.y) <= 280 &&
+              Math.hypot(rm.x - bee.x, rm.y - bee.y) <= 260
+            ) {
+              bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
+              ctx.damageRoboMob(rm, beeDmg);
+              attacked = true;
+              break;
+            }
+          }
         }
         if (!attacked) {
           for (const mob of mobs) {
@@ -443,6 +459,11 @@ export class BeeSwarmController {
               ctx.damageBoss(boss, baseSplash * 0.9 * attackMult);
             }
           }
+          for (const rm of roboMobs) {
+            if (rm.hp > 0 && Math.hypot(rm.x - target.x, rm.y - target.y) <= 145) {
+              ctx.damageRoboMob(rm, baseSplash * 0.85 * attackMult);
+            }
+          }
 
           bee.altitude = 24;
           bee.targetFlowerKey = null;
@@ -502,7 +523,14 @@ export class BeeSwarmController {
           if (target.pollen <= 0.5) {
             ctx.markFlowerHarvested(target, target.regrowDuration);
           }
-          beeBatch[target.pollenColor] += taken;
+          const windInstant = getFieldWindBonus(save, flowerField.id).instantConvertBonus;
+          if (windInstant > 0) {
+            const instant = taken * windInstant;
+            beeBatch[target.pollenColor] += taken - instant;
+            directHoneyFromBees += instant;
+          } else {
+            beeBatch[target.pollenColor] += taken;
+          }
 
           if (bee.speciesId === 'honey') {
             const directHoney = Math.max(

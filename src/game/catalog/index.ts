@@ -9,5 +9,7 @@ export * from './events';
 export * from './beequips';
 export * from './badges';
 export * from './amulets';
-
+export * from './robo';
+export * from './stickers';
+export * from './windShrine';
 

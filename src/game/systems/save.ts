@@ -4,11 +4,16 @@ import {
   BEARS,
   BEE_SPECIES,
   BEEQUIP_BY_ID,
+  BEEQUIP_STAT_LABEL,
   BELT_BY_ID,
+  BLENDER_RECIPE_BY_ID,
   BOOTS_BY_ID,
   BOSS_BY_ID,
+  DEFAULT_HOTBAR_SLOTS,
   DISPENSERS,
   FIELD_BY_ID,
+  GUARD_BY_ID,
+  HOTBAR_ASSIGNABLE_ITEMS,
   INITIAL_HIVE_SLOTS,
   MASK_BY_ID,
   MAX_BEE_LEVEL,
@@ -17,7 +22,9 @@ import {
   MAX_TABBY_LOVE_STACKS,
   MOBS,
   PLANTER_BY_ID,
+  ROBO_UPGRADE_BY_ID,
   SPRINKLER_BY_ID,
+  STICKER_BY_ID,
   TOOL_BY_ID,
 } from '../catalog';
 import type {
@@ -31,7 +38,11 @@ import type {
   BeeMutationKind,
   BeeSpeciesId,
   BeequipSaveEntry,
+  BeequipStatKey,
+  BeequipStatRoll,
   BeltId,
+  BlenderJob,
+  BlenderRecipeId,
   BootsId,
   BossKind,
   ConsumableItemId,
@@ -39,6 +50,8 @@ import type {
   EggId,
   FieldId,
   GameSaveState,
+  GuardId,
+  HotbarAssignableId,
   MaskId,
   MobKind,
   NectarKind,
@@ -47,8 +60,14 @@ import type {
   PlanterId,
   PlanterSaveEntry,
   PollenByColor,
+  RoboChallengeSaveState,
+  RoboRunState,
+  RoboUpgradeId,
   SprinklerId,
+  StickerId,
+  StickerSaveState,
   ToolId,
+  WindShrineSaveState,
   WorldEventsSaveState,
 } from '../types';
 import { getBackpackCapacity } from './economy';
@@ -60,9 +79,15 @@ import {
 } from './items';
 import { createInitialBearQuests } from './quests';
 import { clampNowMs } from './realtime';
+import { createInitialRoboChallengeState } from './roboChallenge';
+import { createInitialStickerState } from './stickers';
+import { createInitialWindShrineState } from './windShrine';
 
-export const SAVE_VERSION = 5;
-export const SAVE_STORAGE_KEY = 'roy_i_med_save_v5';
+export const SAVE_VERSION = 8;
+export const SAVE_STORAGE_KEY = 'roy_i_med_save_v8';
+export const LEGACY_SAVE_STORAGE_KEY_V7 = 'roy_i_med_save_v7';
+export const LEGACY_SAVE_STORAGE_KEY_V6 = 'roy_i_med_save_v6';
+export const LEGACY_SAVE_STORAGE_KEY_V5 = 'roy_i_med_save_v5';
 export const LEGACY_SAVE_STORAGE_KEY_V4 = 'roy_i_med_save_v4';
 export const LEGACY_SAVE_STORAGE_KEY_V3 = 'roy_i_med_save_v3';
 
@@ -72,6 +97,14 @@ function createInitialDispenserClaims(): Record<DispenserId, number> {
     treat_dispenser: 0,
     field_booster: 0,
     ticket_clock: 0,
+    glue_dispenser: 0,
+    coconut_dispenser: 0,
+    strawberry_dispenser: 0,
+    blueberry_dispenser: 0,
+    royal_jelly_dispenser: 0,
+    red_field_booster: 0,
+    blue_field_booster: 0,
+    mountain_field_booster: 0,
   };
 }
 
@@ -94,6 +127,8 @@ export function createInitialSaveState(nowMs = 0): GameSaveState {
     unlockedBoots: [],
     beltId: null,
     unlockedBelts: [],
+    guardId: null,
+    unlockedGuards: [],
     hiveSlots: INITIAL_HIVE_SLOTS,
     treats: 5,
     starTreats: 0,
@@ -110,11 +145,19 @@ export function createInitialSaveState(nowMs = 0): GameSaveState {
     bearQuests: createInitialBearQuests(),
     dispenserLastClaim: createInitialDispenserClaims(),
     fieldBoosterFieldId: null,
+    fieldBoosterExtraFieldId: null,
+    fieldBoosterMult: 2,
+    hotbarSlots: [...DEFAULT_HOTBAR_SLOTS],
+    blenderQueue: null,
     planters: [],
     nectars: {},
     events: {},
     beequips: [],
     achievements: { unlockedIds: [], claimedIds: [] },
+    cogs: 0,
+    roboChallenge: createInitialRoboChallengeState(),
+    stickers: createInitialStickerState(),
+    windShrine: createInitialWindShrineState(),
     stats: {
       totalPollen: 0,
       pollenByColor: { white: 0, blue: 0, red: 0 },
@@ -169,6 +212,8 @@ interface LegacySaveLike {
   unlockedBoots?: string[];
   beltId?: string | null;
   unlockedBelts?: string[];
+  guardId?: string | null;
+  unlockedGuards?: string[];
   hiveSlots?: number;
   treats?: number;
   starTreats?: number;
@@ -183,6 +228,10 @@ interface LegacySaveLike {
   bearQuests?: Partial<Record<BearId, BearQuestProgress>>;
   dispenserLastClaim?: Partial<Record<DispenserId, number>>;
   fieldBoosterFieldId?: string | null;
+  fieldBoosterExtraFieldId?: string | null;
+  fieldBoosterMult?: number;
+  hotbarSlots?: unknown;
+  blenderQueue?: unknown;
   planters?: unknown;
   nectars?: unknown;
   events?: unknown;
@@ -191,6 +240,10 @@ interface LegacySaveLike {
   purchasedEventBees?: unknown;
   tabbyLoveStacks?: unknown;
   amulets?: unknown;
+  cogs?: unknown;
+  roboChallenge?: unknown;
+  stickers?: unknown;
+  windShrine?: unknown;
   bees?: Array<{
     uid?: string;
     speciesId?: BeeSpeciesId;
@@ -312,16 +365,78 @@ function sanitizeBeequips(raw: unknown): BeequipSaveEntry[] {
         typeof entry.level === 'number' && Number.isFinite(entry.level) && entry.level >= 1
           ? Math.floor(entry.level)
           : 1;
+      const cleanRolls: BeequipStatRoll[] = [];
+      if (Array.isArray(entry.rolls)) {
+        for (const r of entry.rolls.slice(0, 5)) {
+          if (
+            r &&
+            typeof r === 'object' &&
+            typeof r.key === 'string' &&
+            r.key in BEEQUIP_STAT_LABEL &&
+            typeof r.value === 'number' &&
+            Number.isFinite(r.value) &&
+            r.value > 0
+          ) {
+            cleanRolls.push({
+              key: r.key as BeequipStatKey,
+              value: Math.min(0.5, Math.round(r.value * 100) / 100),
+            });
+          }
+        }
+      }
       out.push({
         uid: entry.uid,
         beequipId: entry.beequipId,
         equippedBeeUid:
           typeof entry.equippedBeeUid === 'string' ? entry.equippedBeeUid : null,
         level: Math.max(1, Math.min(MAX_BEEQUIP_LEVEL, rawLevel)),
+        ...(cleanRolls.length > 0 ? { rolls: cleanRolls } : {}),
       });
     }
   }
   return out;
+}
+
+const VALID_HOTBAR_ASSIGNABLE_SET = new Set<string>(HOTBAR_ASSIGNABLE_ITEMS);
+
+function sanitizeHotbarSlots(raw: unknown): HotbarAssignableId[] {
+  const slots: HotbarAssignableId[] = [...DEFAULT_HOTBAR_SLOTS];
+  if (!Array.isArray(raw)) return slots;
+  for (let i = 0; i < 10; i++) {
+    const candidate = raw[i];
+    if (typeof candidate === 'string' && VALID_HOTBAR_ASSIGNABLE_SET.has(candidate)) {
+      slots[i] = candidate as HotbarAssignableId;
+    }
+  }
+  return slots;
+}
+
+function sanitizeBlenderQueue(raw: unknown): BlenderJob | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const src = raw as Partial<BlenderJob>;
+  if (typeof src.recipeId !== 'string' || !(src.recipeId in BLENDER_RECIPE_BY_ID)) {
+    return null;
+  }
+  const recipe = BLENDER_RECIPE_BY_ID[src.recipeId as BlenderRecipeId];
+  const count =
+    typeof src.count === 'number' && Number.isFinite(src.count) && src.count >= 1
+      ? Math.min(99, Math.floor(src.count))
+      : 1;
+  const durationSec =
+    typeof src.durationSec === 'number' && Number.isFinite(src.durationSec) && src.durationSec > 0
+      ? src.durationSec
+      : recipe.durationSec * count;
+  const progressSec =
+    typeof src.progressSec === 'number' && Number.isFinite(src.progressSec) && src.progressSec >= 0
+      ? Math.min(durationSec, src.progressSec)
+      : 0;
+  return {
+    recipeId: src.recipeId as BlenderRecipeId,
+    count,
+    durationSec,
+    progressSec,
+    startedAtMs: clampNowMs(src.startedAtMs, 0),
+  };
 }
 
 function sanitizeAchievements(raw: unknown): AchievementSaveState {
@@ -423,6 +538,197 @@ function sanitizeKillCounts<K extends string>(
   return out;
 }
 
+function sanitizeRoboRunState(raw: unknown): RoboRunState | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const src = raw as Partial<RoboRunState>;
+  if (!src.active) return null;
+  const round =
+    typeof src.round === 'number' && Number.isFinite(src.round) && src.round >= 1
+      ? Math.min(25, Math.floor(src.round))
+      : 1;
+  const maxRoundSec =
+    typeof src.maxRoundSec === 'number' && Number.isFinite(src.maxRoundSec) && src.maxRoundSec >= 20
+      ? Math.min(180, Math.round(src.maxRoundSec))
+      : 65;
+  const remainingSec =
+    typeof src.remainingSec === 'number' && Number.isFinite(src.remainingSec) && src.remainingSec >= 0
+      ? Math.min(maxRoundSec, src.remainingSec)
+      : maxRoundSec;
+  const targetFieldId: FieldId =
+    typeof src.targetFieldId === 'string' && src.targetFieldId in FIELD_BY_ID
+      ? (src.targetFieldId as FieldId)
+      : 'dandelion';
+  const targetPollen =
+    typeof src.targetPollen === 'number' && Number.isFinite(src.targetPollen) && src.targetPollen > 0
+      ? Math.round(src.targetPollen)
+      : 500;
+  const pollenCollected =
+    typeof src.pollenCollected === 'number' && Number.isFinite(src.pollenCollected) && src.pollenCollected >= 0
+      ? src.pollenCollected
+      : 0;
+  const targetMobs =
+    typeof src.targetMobs === 'number' && Number.isFinite(src.targetMobs) && src.targetMobs >= 1
+      ? Math.floor(src.targetMobs)
+      : 2;
+  const mobsDefeated =
+    typeof src.mobsDefeated === 'number' && Number.isFinite(src.mobsDefeated) && src.mobsDefeated >= 0
+      ? Math.floor(src.mobsDefeated)
+      : 0;
+  const selectedUpgrades = Array.isArray(src.selectedUpgrades)
+    ? src.selectedUpgrades.filter((id): id is RoboUpgradeId => typeof id === 'string' && id in ROBO_UPGRADE_BY_ID)
+    : [];
+  const offeredUpgrades = Array.isArray(src.offeredUpgrades)
+    ? src.offeredUpgrades.filter((id): id is RoboUpgradeId => typeof id === 'string' && id in ROBO_UPGRADE_BY_ID)
+    : [];
+
+  return {
+    active: true,
+    phase: src.phase === 'upgrade_choice' ? 'upgrade_choice' : 'round',
+    round,
+    remainingSec,
+    maxRoundSec,
+    targetFieldId,
+    targetPollen,
+    pollenCollected,
+    targetMobs,
+    mobsDefeated,
+    cogsInRun:
+      typeof src.cogsInRun === 'number' && Number.isFinite(src.cogsInRun) && src.cogsInRun >= 0
+        ? Math.floor(src.cogsInRun)
+        : 0,
+    selectedUpgrades,
+    offeredUpgrades,
+    rerollsUsed:
+      typeof src.rerollsUsed === 'number' && Number.isFinite(src.rerollsUsed) && src.rerollsUsed >= 0
+        ? Math.floor(src.rerollsUsed)
+        : 0,
+    totalPollenInRun:
+      typeof src.totalPollenInRun === 'number' && Number.isFinite(src.totalPollenInRun) && src.totalPollenInRun >= 0
+        ? src.totalPollenInRun
+        : 0,
+    totalMobsInRun:
+      typeof src.totalMobsInRun === 'number' && Number.isFinite(src.totalMobsInRun) && src.totalMobsInRun >= 0
+        ? Math.floor(src.totalMobsInRun)
+        : 0,
+  };
+}
+
+function sanitizeRoboChallenge(raw: unknown): RoboChallengeSaveState {
+  const base = createInitialRoboChallengeState();
+  if (!raw || typeof raw !== 'object') return base;
+  const src = raw as Partial<RoboChallengeSaveState>;
+  const enh = src.digitalEnhancements;
+  return {
+    bestRound:
+      typeof src.bestRound === 'number' && Number.isFinite(src.bestRound) && src.bestRound >= 0
+        ? Math.min(25, Math.floor(src.bestRound))
+        : 0,
+    totalCogsEarned:
+      typeof src.totalCogsEarned === 'number' && Number.isFinite(src.totalCogsEarned) && src.totalCogsEarned >= 0
+        ? Math.floor(src.totalCogsEarned)
+        : 0,
+    runsCompleted:
+      typeof src.runsCompleted === 'number' && Number.isFinite(src.runsCompleted) && src.runsCompleted >= 0
+        ? Math.floor(src.runsCompleted)
+        : 0,
+    lastFreePassAtMs: clampNowMs(src.lastFreePassAtMs, 0),
+    activeRun: sanitizeRoboRunState(src.activeRun),
+    digitalEnhancements: {
+      redDrives:
+        typeof enh?.redDrives === 'number' && Number.isFinite(enh.redDrives) && enh.redDrives >= 0
+          ? Math.min(25, Math.floor(enh.redDrives))
+          : 0,
+      blueDrives:
+        typeof enh?.blueDrives === 'number' && Number.isFinite(enh.blueDrives) && enh.blueDrives >= 0
+          ? Math.min(25, Math.floor(enh.blueDrives))
+          : 0,
+      whiteDrives:
+        typeof enh?.whiteDrives === 'number' && Number.isFinite(enh.whiteDrives) && enh.whiteDrives >= 0
+          ? Math.min(25, Math.floor(enh.whiteDrives))
+          : 0,
+      glitchedDrives:
+        typeof enh?.glitchedDrives === 'number' && Number.isFinite(enh.glitchedDrives) && enh.glitchedDrives >= 0
+          ? Math.min(25, Math.floor(enh.glitchedDrives))
+          : 0,
+    },
+  };
+}
+
+function sanitizeStickers(raw: unknown): StickerSaveState {
+  const base = createInitialStickerState();
+  if (!raw || typeof raw !== 'object') return base;
+  const src = raw as Partial<StickerSaveState>;
+  const owned: Partial<Record<StickerId, number>> = {};
+  if (src.owned && typeof src.owned === 'object') {
+    for (const [k, v] of Object.entries(src.owned)) {
+      if (k in STICKER_BY_ID && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        owned[k as StickerId] = Math.floor(v);
+      }
+    }
+  }
+  const stacked = Array.isArray(src.stacked)
+    ? Array.from(
+        new Set(
+          src.stacked.filter((id): id is StickerId => typeof id === 'string' && id in STICKER_BY_ID),
+        ),
+      )
+    : [];
+  const totalDiscovered =
+    typeof src.totalDiscovered === 'number' && Number.isFinite(src.totalDiscovered) && src.totalDiscovered >= 0
+      ? Math.floor(src.totalDiscovered)
+      : stacked.length + Object.values(owned).reduce((a, b) => a + (b ?? 0), 0);
+  return { owned, stacked, totalDiscovered };
+}
+
+function sanitizeWindShrine(raw: unknown): WindShrineSaveState {
+  const base = createInitialWindShrineState();
+  if (!raw || typeof raw !== 'object') return base;
+  const src = raw as Partial<WindShrineSaveState>;
+  const activeWinds: WindShrineSaveState['activeWinds'] = {};
+  if (src.activeWinds && typeof src.activeWinds === 'object') {
+    for (const [k, entry] of Object.entries(src.activeWinds)) {
+      if (
+        k in FIELD_BY_ID &&
+        entry &&
+        typeof entry === 'object' &&
+        typeof entry.stacks === 'number' &&
+        Number.isFinite(entry.stacks) &&
+        entry.stacks > 0 &&
+        typeof entry.untilMs === 'number' &&
+        Number.isFinite(entry.untilMs) &&
+        entry.untilMs > 0
+      ) {
+        activeWinds[k as FieldId] = {
+          fieldId: k as FieldId,
+          stacks: Math.max(1, Math.min(12, Math.floor(entry.stacks))),
+          untilMs: Math.floor(entry.untilMs),
+        };
+      }
+    }
+  }
+  return {
+    favor:
+      typeof src.favor === 'number' && Number.isFinite(src.favor) && src.favor >= 0
+        ? Math.floor(src.favor)
+        : 0,
+    totalDonations:
+      typeof src.totalDonations === 'number' &&
+      Number.isFinite(src.totalDonations) &&
+      src.totalDonations >= 0
+        ? Math.floor(src.totalDonations)
+        : 0,
+    cloudVialsDonated:
+      typeof src.cloudVialsDonated === 'number' &&
+      Number.isFinite(src.cloudVialsDonated) &&
+      src.cloudVialsDonated >= 0
+        ? Math.floor(src.cloudVialsDonated)
+        : 0,
+    lastDonationAtMs: clampNowMs(src.lastDonationAtMs, 0),
+    activeWinds,
+    lastResult: src.lastResult && typeof src.lastResult === 'object' ? src.lastResult : null,
+  };
+}
+
 export function deserializeSaveState(raw: string | null): GameSaveState {
   const base = createInitialSaveState();
   if (!raw) return base;
@@ -480,6 +786,14 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       parsed.beltId && parsed.beltId in BELT_BY_ID
         ? (parsed.beltId as BeltId)
         : unlockedBelts[unlockedBelts.length - 1] ?? null;
+
+    const unlockedGuards: GuardId[] = Array.isArray(parsed.unlockedGuards)
+      ? parsed.unlockedGuards.filter((id): id is GuardId => id in GUARD_BY_ID)
+      : [];
+    const guardId: GuardId | null =
+      parsed.guardId && parsed.guardId in GUARD_BY_ID
+        ? (parsed.guardId as GuardId)
+        : unlockedGuards[unlockedGuards.length - 1] ?? null;
 
     const validMutationKinds = new Set<BeeMutationKind>([
       'gather',
@@ -555,6 +869,12 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       parsed.tabbyLoveStacks >= 0
         ? Math.min(MAX_TABBY_LOVE_STACKS, Math.floor(parsed.tabbyLoveStacks))
         : 0;
+    const cogs =
+      typeof parsed.cogs === 'number' && Number.isFinite(parsed.cogs) && parsed.cogs >= 0
+        ? Math.floor(parsed.cogs)
+        : 0;
+    const roboChallenge = sanitizeRoboChallenge(parsed.roboChallenge);
+    const stickers = sanitizeStickers(parsed.stickers);
 
     const capacity = getBackpackCapacity({
       ...base,
@@ -562,8 +882,11 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       maskId,
       bootsId,
       beltId,
+      guardId,
       bees,
       amulets,
+      roboChallenge,
+      stickers,
     });
     const rawPollen =
       typeof parsed.pollen === 'number' && Number.isFinite(parsed.pollen) && parsed.pollen >= 0
@@ -643,6 +966,16 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       parsed.fieldBoosterFieldId && parsed.fieldBoosterFieldId in FIELD_BY_ID
         ? (parsed.fieldBoosterFieldId as FieldId)
         : null;
+    const fieldBoosterExtraFieldId: FieldId | null =
+      parsed.fieldBoosterExtraFieldId && parsed.fieldBoosterExtraFieldId in FIELD_BY_ID
+        ? (parsed.fieldBoosterExtraFieldId as FieldId)
+        : null;
+    const fieldBoosterMult =
+      typeof parsed.fieldBoosterMult === 'number' &&
+      Number.isFinite(parsed.fieldBoosterMult) &&
+      parsed.fieldBoosterMult >= 1
+        ? Math.min(5, parsed.fieldBoosterMult)
+        : 2;
 
     return {
       saveVersion: SAVE_VERSION,
@@ -668,6 +1001,8 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       unlockedBoots,
       beltId,
       unlockedBelts,
+      guardId,
+      unlockedGuards,
       hiveSlots,
       ...syncedInv,
       bees,
@@ -680,11 +1015,19 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       bearQuests,
       dispenserLastClaim,
       fieldBoosterFieldId,
+      fieldBoosterExtraFieldId,
+      fieldBoosterMult,
+      hotbarSlots: sanitizeHotbarSlots(parsed.hotbarSlots),
+      blenderQueue: sanitizeBlenderQueue(parsed.blenderQueue),
       planters: sanitizePlanters(parsed.planters),
       nectars: sanitizeNectars(parsed.nectars),
       events: sanitizeEvents(parsed.events),
       beequips: sanitizeBeequips(parsed.beequips),
       achievements: sanitizeAchievements(parsed.achievements),
+      cogs,
+      roboChallenge,
+      stickers,
+      windShrine: sanitizeWindShrine(parsed.windShrine),
       stats: {
         totalPollen: legacyTotalPollen,
         pollenByColor,

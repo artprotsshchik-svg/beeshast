@@ -8,6 +8,8 @@ import {
   BELT_BY_ID,
   BLENDER_RECIPE_BY_ID,
   BOOTS_BY_ID,
+  GUARD_BY_ID,
+  HOTBAR_ASSIGNABLE_ITEMS,
   HOTBAR_ITEMS,
   MASK_BY_ID,
   PLANTER_BY_ID,
@@ -18,6 +20,7 @@ import { SwarmCanvasEngine } from './game/engine';
 import {
   applyOfflineProgress,
   applyWaxToBeequip,
+  assignHotbarSlot,
   buyAndHatchEgg,
   buyBeequip,
   buyConsumableWithTickets,
@@ -25,23 +28,33 @@ import {
   buyOrEquipBackpack,
   buyOrEquipBelt,
   buyOrEquipBoots,
+  buyOrEquipGuard,
   buyOrEquipMask,
   buyOrEquipSprinkler,
   buyOrEquipTool,
   buyPlanter,
+  buyRoboDriveOffer,
+  buyRoboPass,
   buySpecialShopItem,
   buyStarTreat,
   buyTreatsPack,
   buyWaxItem,
   claimBadgeReward,
   claimBearQuest,
-  craftBlenderRecipe,
+  claimFreeRoboPass,
+  collectBlenderCraft,
   createInitialSaveState,
   deserializeSaveState,
+  enhanceDigitalBeeWithDrive,
   equipBeequip,
   feedBeeTreats,
   feedBitterberryToBee,
   feedNeonberryToBee,
+  forgeOrRerollCogAmulet,
+  forgeOrRerollKingBeetleAmulet,
+  forgeOrRerollMoonAmulet,
+  forgeOrRerollStarAmulet,
+  forgeOrRerollStickBugAmulet,
   getActiveQuestTrackers,
   getBackpackCapacity,
   getConvertRatePerSec,
@@ -51,9 +64,11 @@ import {
   getCurrentTool,
   getGatherCoefficient,
   getHoneystormCooldownRemainingSec,
+  getHotbarSlots,
   getItemCount,
   getNectarHudEntries,
   getStickBugCooldownRemainingSec,
+  getStickerStackBonuses,
   getTabBadgeCounts,
   getTotalDefenseAndHpBonuses,
   giveBeeStarTreat,
@@ -62,13 +77,21 @@ import {
   isPlanterReady,
   LEGACY_SAVE_STORAGE_KEY_V3,
   LEGACY_SAVE_STORAGE_KEY_V4,
+  LEGACY_SAVE_STORAGE_KEY_V5,
+  LEGACY_SAVE_STORAGE_KEY_V6,
   markAllUnlockedFieldsSeen,
   SAVE_STORAGE_KEY,
   serializeSaveState,
+  speedUpBlenderWithTickets,
+  stackSticker,
+  startBlenderCraft,
+  swapHotbarSlots,
   transformBeeWithJelly,
   unequipBeequip,
+  unlockOrPlaceDigitalBee,
 } from './game/logic';
 import type {
+  AmuletKind,
   BackpackId,
   BadgeId,
   BearId,
@@ -77,15 +100,20 @@ import type {
   BlenderRecipeId,
   BootsId,
   ConsumableItemId,
+  DriveItemId,
   EggHatchResult,
   EggId,
   GamePhase,
   GameSaveState,
+  GuardId,
+  HotbarAssignableId,
   HudSnapshot,
   ItemId,
   MaskId,
   PlanterId,
+  RoboUpgradeId,
   SprinklerId,
+  StickerId,
   ToolId,
   WaxItemId,
 } from './game/types';
@@ -100,9 +128,16 @@ function loadInitialState(): { save: GameSaveState; hasSaved: boolean } {
   if (typeof window === 'undefined') {
     return { save: createInitialSaveState(), hasSaved: false };
   }
-  const rawV5 = window.localStorage.getItem(SAVE_STORAGE_KEY);
+  const rawV7 = window.localStorage.getItem(SAVE_STORAGE_KEY);
+  const rawV6 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V6);
+  const rawV5 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V5);
   const rawV4 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V4);
-  const raw = rawV5 ?? rawV4 ?? window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V3);
+  const raw =
+    rawV7 ??
+    rawV6 ??
+    rawV5 ??
+    rawV4 ??
+    window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V3);
   const parsed = deserializeSaveState(raw);
   const save = raw ? applyOfflineProgress(parsed, Date.now()) : parsed;
   const hasSaved = Boolean(
@@ -123,6 +158,7 @@ export default function App() {
   const [phase, setPhase] = useState<GamePhase>(isAutostart ? 'playing' : 'title');
   const phaseRef = useRef<GamePhase>(phase);
   const [activeTab, setActiveTab] = useState<WorkshopTab | null>(null);
+  const [openRoboSectionTrigger, setOpenRoboSectionTrigger] = useState(0);
   const [hatchResult, setHatchResult] = useState<EggHatchResult | null>(null);
   const [dialogBearId, setDialogBearId] = useState<BearId | null>(null);
   const dialogBearIdRef = useRef<BearId | null>(null);
@@ -133,6 +169,12 @@ export default function App() {
     const backpack = getCurrentBackpack(s);
     const tool = getCurrentTool(s);
     const sprinkler = getCurrentSprinkler(s);
+    const stickerBonuses = getStickerStackBonuses(s);
+    const hotbarCounts = {} as Record<HotbarAssignableId, number>;
+    for (const hid of HOTBAR_ASSIGNABLE_ITEMS) {
+      hotbarCounts[hid] =
+        hid === 'sprinkler' ? (sprinkler?.maxPlaced ?? 0) : getItemCount(s, hid);
+    }
     return {
       honey: s.honey,
       pollen: s.pollen,
@@ -144,6 +186,7 @@ export default function App() {
       convertRate: getConvertRatePerSec(s),
       toolId: tool.id,
       toolName: tool.name,
+      guardId: s.guardId ?? null,
       sprinklerId: s.sprinklerId,
       placedSprinklersCount: 0,
       maxSprinklers: sprinkler?.maxPlaced ?? 0,
@@ -161,15 +204,8 @@ export default function App() {
       pollenMultiplier: getGatherCoefficient(s),
       pollenByColor: s.stats.pollenByColor,
       buffs: [],
-      hotbarCounts: {
-        sprinkler: sprinkler?.maxPlaced ?? 0,
-        treat: s.treats,
-        strawberry: s.items.strawberry ?? 0,
-        blueberry: s.items.blueberry ?? 0,
-        pineapple: s.items.pineapple ?? 0,
-        sunflower_seed: s.items.sunflower_seed ?? 0,
-        stinger: s.items.stinger ?? 0,
-      },
+      hotbarSlots: getHotbarSlots(s),
+      hotbarCounts,
       activeQuests: getActiveQuestTrackers(s),
       nearBear: null,
       nearDispenser: null,
@@ -186,6 +222,12 @@ export default function App() {
       stickBugChallenge: null,
       stickBugCooldownSec: getStickBugCooldownRemainingSec(s),
       magicBeanCount: getItemCount(s, 'magic_bean'),
+      blenderQueue: s.blenderQueue ?? null,
+      cogs: s.cogs ?? 0,
+      roboPassCount: getItemCount(s, 'robo_pass'),
+      stackedStickersCount: stickerBonuses.stackedCount,
+      totalOwnedStickersCount: stickerBonuses.totalOwnedCount,
+      roboChallenge: null,
     };
   });
 
@@ -314,10 +356,11 @@ export default function App() {
         return;
       }
 
-      const digitMatch = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
+      const digitMatch = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
       if (digitMatch) {
         e.preventDefault();
-        engineRef.current?.useHotbarSlot(Number(digitMatch[1]));
+        const num = Number(digitMatch[1]);
+        engineRef.current?.useHotbarSlot(num === 0 ? 10 : num);
         return;
       }
 
@@ -385,6 +428,11 @@ export default function App() {
   const handleOpenMapTab = () => {
     updateSave((s) => markAllUnlockedFieldsSeen(s));
     setActiveTab('map');
+  };
+
+  const handleOpenRoboPanel = () => {
+    setActiveTab('shop');
+    setOpenRoboSectionTrigger((n) => n + 1);
   };
 
   const handleSwitchTab = (tab: WorkshopTab) => {
@@ -609,6 +657,44 @@ export default function App() {
     });
   };
 
+  const handleBuyOrEquipGuard = (guardId: GuardId) => {
+    updateSave((prev) => {
+      const res = buyOrEquipGuard(prev, guardId);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        const def = GUARD_BY_ID[guardId];
+        engineRef.current?.announceBanner(
+          res.bought ? `Куплен щит: ${def.name}!` : `Щит: ${def.name}`,
+          def.accentColor,
+        );
+      }
+      return res.state;
+    });
+  };
+
+  const handleForgeAmulet = (kind: AmuletKind) => {
+    updateSave((prev) => {
+      const res =
+        kind === 'star'
+          ? forgeOrRerollStarAmulet(prev)
+          : kind === 'moon'
+            ? forgeOrRerollMoonAmulet(prev)
+            : kind === 'king_beetle'
+              ? forgeOrRerollKingBeetleAmulet(prev)
+              : kind === 'stick_bug'
+                ? forgeOrRerollStickBugAmulet(prev)
+                : forgeOrRerollCogAmulet(prev);
+      if (res.ok && res.amulet) {
+        soundEngine.playSuccess();
+        engineRef.current?.announceBanner(
+          `Амулет: ${res.amulet.tierName}!`,
+          kind === 'cog' ? '#06B6D4' : '#C084FC',
+        );
+      }
+      return res.state;
+    });
+  };
+
   const handleBuyConsumable = (itemId: ConsumableItemId, amount = 1) => {
     updateSave((prev) => {
       const res = buyConsumableWithTickets(prev, itemId, amount);
@@ -617,7 +703,7 @@ export default function App() {
         const meta = HOTBAR_ITEMS.find((h) => h.id === itemId);
         if (meta) {
           engineRef.current?.announceBanner(
-            `${meta.name} ×${amount} добавлен в панель`,
+            `${meta.name} ×${amount} добавлен в инвентарь`,
             meta.color,
           );
         }
@@ -646,15 +732,53 @@ export default function App() {
     engineRef.current?.harvestPlanterAtSlot(slot);
   };
 
-  const handleCraftRecipe = (recipeId: BlenderRecipeId, count = 1) => {
+  const handleStartBlenderCraft = (recipeId: BlenderRecipeId, count = 1) => {
     updateSave((prev) => {
-      const res = craftBlenderRecipe(prev, recipeId, count);
+      const res = startBlenderCraft(prev, recipeId, count);
       if (res.ok) {
         soundEngine.playSuccess();
         const recipe = BLENDER_RECIPE_BY_ID[recipeId];
         const outDef = recipe ? UNIFIED_ITEM_DEFS[recipe.outputItemId] : null;
-        engineRef.current?.announceBanner(res.message, outDef?.color ?? '#FDE047');
+        engineRef.current?.announceBanner(res.message, outDef?.color ?? '#38BDF8');
       }
+      return res.state;
+    });
+  };
+
+  const handleCollectBlenderCraft = () => {
+    updateSave((prev) => {
+      const res = collectBlenderCraft(prev);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        engineRef.current?.announceBanner(res.message, '#4ADE80');
+      }
+      return res.state;
+    });
+  };
+
+  const handleSpeedUpBlender = () => {
+    updateSave((prev) => {
+      const res = speedUpBlenderWithTickets(prev);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        engineRef.current?.announceBanner('Блендер завершён мгновенно!', '#67E8F9');
+      }
+      return res.state;
+    });
+  };
+
+  const handleAssignHotbarSlot = (slotIndex: number, itemId: HotbarAssignableId) => {
+    updateSave((prev) => {
+      const res = assignHotbarSlot(prev, slotIndex, itemId);
+      if (res.ok) soundEngine.playTokenPickup();
+      return res.state;
+    });
+  };
+
+  const handleSwapHotbarSlots = (indexA: number, indexB: number) => {
+    updateSave((prev) => {
+      const res = swapHotbarSlots(prev, indexA, indexB);
+      if (res.ok) soundEngine.playTokenPickup();
       return res.state;
     });
   };
@@ -775,6 +899,98 @@ export default function App() {
     );
   };
 
+  const handleClaimFreeRoboPass = () => {
+    const res = claimFreeRoboPass(saveRef.current, Date.now());
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    engineRef.current?.announceBanner('Получен Робо-пропуск!', '#22D3EE');
+  };
+
+  const handleBuyRoboPass = (payment: 'honey' | 'tickets') => {
+    const res = buyRoboPass(saveRef.current, payment);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    engineRef.current?.announceBanner('Куплен Робо-пропуск!', '#22D3EE');
+  };
+
+  const handleStartRoboChallenge = () => {
+    const ok = engineRef.current?.startRoboChallenge() ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+  };
+
+  const handleBuyRoboUpgrade = (upgradeId: RoboUpgradeId) => {
+    const ok = engineRef.current?.buyRoboUpgradeChoice(upgradeId) ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+  };
+
+  const handleSkipRoboUpgrade = () => {
+    const ok = engineRef.current?.skipRoboUpgradeChoice() ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+  };
+
+  const handleRerollRoboUpgrades = () => {
+    engineRef.current?.rerollRoboUpgradeChoices();
+  };
+
+  const handleAbandonRoboChallenge = () => {
+    engineRef.current?.abandonRoboChallenge();
+  };
+
+  const handleBuyRoboDrive = (itemId: DriveItemId) => {
+    const res = buyRoboDriveOffer(saveRef.current, itemId);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    const def = UNIFIED_ITEM_DEFS[itemId];
+    engineRef.current?.announceBanner(`Куплено: ${def.name}!`, def.color);
+  };
+
+  const handleUnlockDigitalBee = (replaceUid?: string) => {
+    const res = unlockOrPlaceDigitalBee(saveRef.current, {
+      replaceUid,
+      nowMs: Date.now(),
+    });
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playQuestComplete();
+    engineRef.current?.announceBanner('★ Цифровая пчела призвана!', '#22D3EE');
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
+  const handleEnhanceDigitalBee = (driveId: DriveItemId) => {
+    const res = enhanceDigitalBeeWithDrive(saveRef.current, driveId);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    const def = UNIFIED_ITEM_DEFS[driveId];
+    engineRef.current?.announceBanner(`Цифровая пчела: +1 ${def.shortName}!`, def.color);
+  };
+
+  const handleStackSticker = (stickerId: StickerId) => {
+    const res = stackSticker(saveRef.current, stickerId);
+    if (!res.ok || !res.sticker) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playQuestComplete();
+    engineRef.current?.announceBanner(
+      `Стикер «${res.sticker.name}» в стопке! (+1% пыльцы)`,
+      res.sticker.color,
+    );
+  };
+
   const handleResetProgress = () => {
     const fresh = createInitialSaveState();
     saveRef.current = fresh;
@@ -827,6 +1043,7 @@ export default function App() {
           activeTab={activeTab}
           onToggleTab={handleToggleTab}
           onOpenMapTab={handleOpenMapTab}
+          onOpenRoboPanel={handleOpenRoboPanel}
           onConvert={() => engineRef.current?.startConversion()}
           onPause={() => setPhase((p) => (p === 'playing' ? 'paused' : 'playing'))}
           muted={save.muted}
@@ -851,6 +1068,7 @@ export default function App() {
           playerWorldPos={hud.playerWorldPos}
           rogueHint={hud.rogueHint}
           hud={hud}
+          openRoboSectionTrigger={openRoboSectionTrigger}
           onClose={() => setActiveTab(null)}
           onSwitchTab={handleSwitchTab}
           onBuyAndHatchEgg={handleBuyAndHatchEgg}
@@ -869,13 +1087,19 @@ export default function App() {
           onBuyOrEquipMask={handleBuyOrEquipMask}
           onBuyOrEquipBoots={handleBuyOrEquipBoots}
           onBuyOrEquipBelt={handleBuyOrEquipBelt}
+          onBuyOrEquipGuard={handleBuyOrEquipGuard}
+          onForgeAmulet={handleForgeAmulet}
           onBuyConsumable={handleBuyConsumable}
           onBuySpecialItem={handleBuySpecialItem}
           onBuyPlanter={handleBuyPlanter}
           onPlantPlanter={handlePlantPlanter}
           onHarvestPlanter={handleHarvestPlanter}
-          onCraftRecipe={handleCraftRecipe}
+          onStartBlenderCraft={handleStartBlenderCraft}
+          onCollectBlenderCraft={handleCollectBlenderCraft}
+          onSpeedUpBlender={handleSpeedUpBlender}
           onUseBoostItem={handleUseBoostItem}
+          onAssignHotbarSlot={handleAssignHotbarSlot}
+          onSwapHotbarSlots={handleSwapHotbarSlots}
           onPlantMagicBean={handlePlantMagicBean}
           onStartHoneystorm={handleStartHoneystorm}
           onStartStickBug={handleStartStickBug}
@@ -890,6 +1114,17 @@ export default function App() {
           onUnequipBeequip={handleUnequipBeequip}
           onApplyWax={handleApplyWax}
           onClaimBadge={handleClaimBadge}
+          onClaimFreeRoboPass={handleClaimFreeRoboPass}
+          onBuyRoboPass={handleBuyRoboPass}
+          onStartRoboChallenge={handleStartRoboChallenge}
+          onBuyRoboUpgrade={handleBuyRoboUpgrade}
+          onSkipRoboUpgrade={handleSkipRoboUpgrade}
+          onRerollRoboUpgrades={handleRerollRoboUpgrades}
+          onAbandonRoboChallenge={handleAbandonRoboChallenge}
+          onBuyRoboDrive={handleBuyRoboDrive}
+          onUnlockDigitalBee={handleUnlockDigitalBee}
+          onEnhanceDigitalBee={handleEnhanceDigitalBee}
+          onStackSticker={handleStackSticker}
         />
       )}
 

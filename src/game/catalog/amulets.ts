@@ -1,5 +1,6 @@
 import type {
   AmuletKind,
+  CogAmuletTierDef,
   KingBeetleAmuletTierDef,
   StarAmuletTierDef,
   StickBugAmuletTierDef,
@@ -51,6 +52,15 @@ export const AMULET_META: Record<AmuletKind, AmuletCatalogMeta> = {
     color: '#65A30D',
     accentColor: '#BEF264',
   },
+  cog: {
+    kind: 'cog',
+    name: 'Шестерёночный амулет (Cog)',
+    shortName: 'Шестерёночный',
+    description:
+      'Куётся за мёд и Шестерёнки по итогам Робо-Челленджа (раунды 3 → 5 → 8 → 12 → 15). Усиливает криты, атаку и белую/цветную пыльцу.',
+    color: '#0EA5E9',
+    accentColor: '#38BDF8',
+  },
 };
 
 export const AMULET_KINDS: AmuletKind[] = [
@@ -58,6 +68,7 @@ export const AMULET_KINDS: AmuletKind[] = [
   'moon',
   'king_beetle',
   'stick_bug',
+  'cog',
 ];
 
 // BSS-approx: 5 рангов Звёздного амулета (Бронзовый → Высший) адаптированы под 26 видов пчёл
@@ -264,6 +275,96 @@ export const STICK_BUG_AMULET_TIERS: StickBugAmuletTierDef[] = [
       defenseBonus: 0.14,
       critChanceBonus: 0.07,
       instantConvertRatio: 0.05,
+    },
+  },
+];
+
+// BSS-approx: 5 рангов Шестерёночного амулета (Cog Amulet) по лучшему раунду Робо-Челленджа
+export const COG_AMULET_TIERS: CogAmuletTierDef[] = [
+  {
+    tier: 1,
+    name: 'Бронзовый шестерёночный амулет',
+    requiredBestRound: 3,
+    honeyCost: 4000,
+    cogCost: 15,
+    color: '#D97706',
+    baseBonuses: {
+      pollenBonus: 0.08,
+      attackBonus: 0.1,
+      critChanceBonus: 0.02,
+      capacityBonus: 0.12,
+    },
+  },
+  {
+    tier: 2,
+    name: 'Серебряный шестерёночный амулет',
+    requiredBestRound: 5,
+    honeyCost: 16000,
+    cogCost: 35,
+    color: '#94A3B8',
+    baseBonuses: {
+      pollenBonus: 0.14,
+      attackBonus: 0.18,
+      critChanceBonus: 0.04,
+      critPowerBonus: 0.2,
+      capacityBonus: 0.22,
+      whitePollenBonus: 0.12,
+    },
+  },
+  {
+    tier: 3,
+    name: 'Золотой шестерёночный амулет',
+    requiredBestRound: 8,
+    honeyCost: 55000,
+    cogCost: 70,
+    color: '#FACC15',
+    baseBonuses: {
+      pollenBonus: 0.22,
+      attackBonus: 0.28,
+      critChanceBonus: 0.06,
+      critPowerBonus: 0.35,
+      capacityBonus: 0.35,
+      whitePollenBonus: 0.2,
+      bluePollenBonus: 0.15,
+      redPollenBonus: 0.15,
+    },
+  },
+  {
+    tier: 4,
+    name: 'Бриллиантовый шестерёночный амулет',
+    requiredBestRound: 12,
+    honeyCost: 160000,
+    cogCost: 130,
+    color: '#38BDF8',
+    baseBonuses: {
+      pollenBonus: 0.32,
+      attackBonus: 0.4,
+      critChanceBonus: 0.08,
+      critPowerBonus: 0.5,
+      capacityBonus: 0.5,
+      instantConvertRatio: 0.05,
+      whitePollenBonus: 0.28,
+      bluePollenBonus: 0.24,
+      redPollenBonus: 0.24,
+    },
+  },
+  {
+    tier: 5,
+    name: 'Высший шестерёночный амулет',
+    requiredBestRound: 15,
+    honeyCost: 420000,
+    cogCost: 220,
+    color: '#A855F7',
+    baseBonuses: {
+      pollenBonus: 0.45,
+      attackBonus: 0.55,
+      critChanceBonus: 0.11,
+      critPowerBonus: 0.7,
+      capacityBonus: 0.72,
+      instantConvertRatio: 0.09,
+      whitePollenBonus: 0.38,
+      bluePollenBonus: 0.34,
+      redPollenBonus: 0.34,
     },
   },
 ];

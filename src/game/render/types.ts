@@ -7,6 +7,7 @@ import type {
   FlowerSpecialType,
   MobKind,
   PollenColor,
+  RoboMobKind,
   SproutTierId,
   ToolZoneShape,
 } from '../types';
@@ -202,6 +203,19 @@ export interface MobEntity {
   maxHp: number;
   attackTimer: number;
   respawnTimer: number;
+  hitFlash: number;
+  bobPhase: number;
+}
+
+export interface RoboMobEntity {
+  id: number;
+  kind: RoboMobKind;
+  fieldId: FieldId;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  attackTimer: number;
   hitFlash: number;
   bobPhase: number;
 }

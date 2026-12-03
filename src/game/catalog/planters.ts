@@ -185,6 +185,7 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'oil',
     outputCount: 1,
     honeyCost: 400,
+    durationSec: 18, // BSS-approx
     ingredients: { sunflower_seed: 5, royal_jelly: 1 },
     description: '+20% скорости и +15% сбора на 2 мин, либо ингредиент для снаряжения.',
   },
@@ -193,6 +194,7 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'enzymes',
     outputCount: 1,
     honeyCost: 400,
+    durationSec: 18, // BSS-approx
     ingredients: { pineapple: 5, royal_jelly: 1 },
     description: '+25% конвертации и +15% сбора на 2 мин.',
   },
@@ -201,6 +203,7 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'red_extract',
     outputCount: 1,
     honeyCost: 450,
+    durationSec: 20, // BSS-approx
     ingredients: { strawberry: 5, royal_jelly: 1 },
     description: '+35% красной пыльцы на 2 мин, либо материал плантатора.',
   },
@@ -209,6 +212,7 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'blue_extract',
     outputCount: 1,
     honeyCost: 450,
+    durationSec: 20, // BSS-approx
     ingredients: { blueberry: 5, royal_jelly: 1 },
     description: '+35% синей пыльцы на 2 мин, либо материал плантатора.',
   },
@@ -217,6 +221,7 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'glue',
     outputCount: 1,
     honeyCost: 600,
+    durationSec: 24, // BSS-approx
     ingredients: { gumdrops: 5, royal_jelly: 1 },
     description: '+30% белой пыльцы и +15% сбора на 2 мин.',
   },
@@ -225,6 +230,7 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'glitter',
     outputCount: 1,
     honeyCost: 1200,
+    durationSec: 30, // BSS-approx
     ingredients: { moon_charm: 2, magic_bean: 1 },
     description: 'Усиливает текущее поле на ×2 пыльцы (Бустер поля).',
   },
@@ -233,6 +239,7 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'tropical_drink',
     outputCount: 1,
     honeyCost: 1500,
+    durationSec: 35, // BSS-approx
     ingredients: { oil: 1, enzymes: 1, pineapple: 3 },
     description: '+40% белой пыльцы и +8% шанса крит-сбора на 2 мин.',
   },
@@ -241,14 +248,16 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'soft_wax',
     outputCount: 1,
     honeyCost: 700,
+    durationSec: 16, // BSS-approx
     ingredients: { oil: 1, enzymes: 1 },
-    description: 'Базовый воск для крафта и улучшения снаряжения.',
+    description: 'Базовый воск для крафта и улучшения биквипов.',
   },
   {
     id: 'craft_hard_wax',
     outputItemId: 'hard_wax',
     outputCount: 1,
     honeyCost: 1800,
+    durationSec: 28, // BSS-approx
     ingredients: { soft_wax: 3, enzymes: 1, oil: 1 },
     description: 'Прочный воск для продвинутых улучшений.',
   },
@@ -257,6 +266,7 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'micro_converter',
     outputCount: 1,
     honeyCost: 650,
+    durationSec: 15, // BSS-approx
     ingredients: { moon_charm: 2, sunflower_seed: 2 },
     description: 'Мгновенно превращает весь рюкзак пыльцы в мёд прямо в поле.',
   },
@@ -265,8 +275,42 @@ export const BLENDER_RECIPES: BlenderRecipeDef[] = [
     outputItemId: 'moon_charm',
     outputCount: 2,
     honeyCost: 500,
+    durationSec: 14, // BSS-approx
     ingredients: { pineapple: 2, gumdrops: 2 },
     description: 'Лунные талисманы для блёсток и микро-конвертеров.',
+  },
+  {
+    id: 'craft_smooth_dice',
+    outputItemId: 'smooth_dice',
+    outputCount: 1,
+    honeyCost: 2200,
+    durationSec: 32, // BSS-approx
+    ingredients: { field_dice: 2, soft_wax: 2 },
+    description: 'Усиливает сразу 2 случайных открытых поля на ×2.5 пыльцы!',
+  },
+  {
+    id: 'craft_loaded_dice',
+    outputItemId: 'loaded_dice',
+    outputCount: 1,
+    honeyCost: 5500,
+    durationSec: 45, // BSS-approx
+    ingredients: { smooth_dice: 2, hard_wax: 1, glue: 1 },
+    description: 'Усиливает текущее или старшее открытое поле на ×3.0 пыльцы!',
+  },
+  {
+    id: 'craft_super_smoothie',
+    outputItemId: 'super_smoothie',
+    outputCount: 1,
+    honeyCost: 12000,
+    durationSec: 75, // BSS-approx
+    ingredients: {
+      red_extract: 1,
+      blue_extract: 1,
+      enzymes: 1,
+      oil: 1,
+      tropical_drink: 1,
+    },
+    description: 'Супер-смузи: мощнейший эликсир (+35% пыльцы, +40% конверт., +10% крит, +15% бег).',
   },
 ];
 

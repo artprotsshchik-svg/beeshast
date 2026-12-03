@@ -27,19 +27,22 @@ import {
   Sprout,
   Bug,
   FlaskConical,
+  Package,
+  Cpu,
 } from 'lucide-react';
-import { HOTBAR_ITEMS, NECTAR_BY_ID } from '../game/catalog';
+import { DEFAULT_HOTBAR_SLOTS, NECTAR_BY_ID, ROBO_MAX_ROUNDS, UNIFIED_ITEM_DEFS } from '../game/catalog';
 import { formatNum } from '../game/logic';
 import type { BearId, BuffId, HudSnapshot, TabBadgeCounts } from '../game/types';
 import {
   CircularBuffBadge,
+  CogIcon,
   HoneyJarIcon,
   HotbarItemSvgIcon,
   PollenFlowerIcon,
   TicketIcon,
 } from './Icons';
 
-export type WorkshopTab = 'swarm' | 'shop' | 'map' | 'quests';
+export type WorkshopTab = 'swarm' | 'shop' | 'inventory' | 'map' | 'quests';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
@@ -47,6 +50,7 @@ interface HudOverlayProps {
   activeTab: WorkshopTab | null;
   onToggleTab: (tab: WorkshopTab) => void;
   onOpenMapTab: () => void;
+  onOpenRoboPanel?: () => void;
   onConvert: () => void;
   onPause: () => void;
   muted: boolean;
@@ -64,6 +68,7 @@ export const TAB_META: Array<{
 }> = [
   { id: 'swarm', label: 'Рой и Яйца', shortLabel: 'Рой', Icon: Egg },
   { id: 'shop', label: 'Магазин', shortLabel: 'Магазин', Icon: ShoppingBag },
+  { id: 'inventory', label: 'Инвентарь и Хотбар', shortLabel: 'Сумка', Icon: Package },
   { id: 'map', label: 'Карта полей', shortLabel: 'Карта', Icon: Map },
   { id: 'quests', label: 'Квесты', shortLabel: 'Квесты', Icon: ScrollText },
 ];
@@ -116,6 +121,18 @@ function getBuffIcon(id: BuffId): React.ReactNode {
       return <Flower2 className="w-4 h-4 text-pink-400" />;
     case 'cloud_boost':
       return <Cloud className="w-4 h-4 text-sky-200" />;
+    case 'festive_blessing':
+      return <Gift className="w-4 h-4 text-rose-300" />;
+    case 'super_smoothie_boost':
+      return <FlaskConical className="w-4 h-4 text-cyan-300" />;
+    case 'red_drive_boost':
+      return <Cpu className="w-4 h-4 text-rose-400" />;
+    case 'blue_drive_boost':
+      return <Cpu className="w-4 h-4 text-sky-400" />;
+    case 'white_drive_boost':
+      return <Cpu className="w-4 h-4 text-slate-100" />;
+    case 'glitched_drive_boost':
+      return <Cpu className="w-4 h-4 text-fuchsia-300" />;
   }
 }
 
@@ -131,6 +148,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   activeTab,
   onToggleTab,
   onOpenMapTab: _onOpenMapTab,
+  onOpenRoboPanel,
   onConvert,
   onPause,
   muted,
@@ -256,6 +274,28 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               {formatNum(hud.tickets)}
             </div>
           </button>
+
+          {/* Cogs Badge (unlocked at 15 bees or when holding Cogs / active Robo Challenge) */}
+          {((hud.cogs ?? 0) > 0 || hud.beeCount >= 15 || hud.roboChallenge?.active) && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                if (onOpenRoboPanel) onOpenRoboPanel();
+                else onToggleTab('shop');
+              }}
+              title="Шестерёнки Робо-Челленджа (нажмите для открытия Робо-арены)"
+              className="flex items-center gap-1.5 bg-gradient-to-b from-[#F0F9FF] to-[#E0F2FE] hover:brightness-105 border-[3px] border-[#0369A1] rounded-2xl px-3 py-1.5 md:px-3.5 md:py-2 shadow-[0_4px_0_rgba(3,105,161,0.38)] cursor-pointer transition-transform active:translate-y-0.5"
+            >
+              <CogIcon className="w-5 h-5 shrink-0" />
+              <div
+                data-testid="hud-cogs"
+                className="font-display font-extrabold text-lg md:text-xl text-[#0C4A6E] font-num leading-none"
+              >
+                {formatNum(hud.cogs ?? 0)}
+              </div>
+            </button>
+          )}
 
           {/* Player HP Bar — visible ONLY when not full */}
           {isDamaged && (
@@ -391,7 +431,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
         {(hud.activeSprout ||
           (hud.honeystormRemainingSec ?? 0) > 0 ||
-          hud.stickBugChallenge?.active) && (
+          hud.stickBugChallenge?.active ||
+          hud.roboChallenge?.active) && (
           <div className="flex flex-wrap items-center justify-center gap-2 max-w-2xl">
             {hud.activeSprout && (
               <div
@@ -475,6 +516,50 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     <span>Урон: {formatNum(hud.stickBugChallenge.totalDamage)}</span>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {hud.roboChallenge?.active && (
+              <div
+                data-testid="hud-robo-challenge"
+                className="flex items-center gap-2 bg-gradient-to-b from-[#0F172A] to-[#1E293B] border-[2.5px] border-[#22D3EE] rounded-2xl px-3 py-1.5 shadow-[0_3px_0_rgba(8,145,178,0.45)] text-white"
+              >
+                <Cpu className="w-4 h-4 text-[#22D3EE] shrink-0" />
+                <div className="min-w-[165px]">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-display font-extrabold leading-tight">
+                    <span className="text-[#67E8F9]">
+                      Робо Р{hud.roboChallenge.round}/{ROBO_MAX_ROUNDS} ·{' '}
+                      {hud.roboChallenge.targetFieldName}
+                    </span>
+                    <span className="font-num text-[#FACC15] shrink-0">
+                      {hud.roboChallenge.phase === 'upgrade_choice'
+                        ? 'Модуль!'
+                        : `${hud.roboChallenge.remainingSec}с`}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-num font-bold text-slate-200 mt-0.5">
+                    <span>
+                      Пыльца {formatNum(hud.roboChallenge.pollenCollected)}/
+                      {formatNum(hud.roboChallenge.targetPollen)}
+                    </span>
+                    <span>
+                      Роботы {hud.roboChallenge.mobsDefeated}/{hud.roboChallenge.targetMobs}
+                    </span>
+                  </div>
+                </div>
+                {hud.roboChallenge.phase === 'upgrade_choice' && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      if (onOpenRoboPanel) onOpenRoboPanel();
+                      else onToggleTab('shop');
+                    }}
+                    className="pointer-events-auto px-2.5 py-1 rounded-xl bg-gradient-to-b from-[#22D3EE] to-[#0891B2] hover:brightness-110 text-[#082F49] font-display font-extrabold text-[11px] border border-[#CFFAFE] cursor-pointer shrink-0 animate-pulse"
+                  >
+                    Выбрать!
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -822,45 +907,50 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           )}
         </div>
 
-        {/* 1-7 Hotbar */}
+        {/* 1-0 Customizable Hotbar (10 slots) */}
         <div
-          aria-label="Быстрая панель 1-7"
-          className="flex items-center justify-center gap-1.5 bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] border-[3px] border-[#92400E] rounded-2xl px-2 py-1.5 shadow-[0_4px_0_rgba(146,64,14,0.38)] pointer-events-auto"
+          aria-label="Быстрая панель 1-0"
+          className="flex flex-wrap items-center justify-center gap-1 md:gap-1.5 bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] border-[3px] border-[#92400E] rounded-2xl px-2 py-1.5 shadow-[0_4px_0_rgba(146,64,14,0.38)] pointer-events-auto"
         >
-          {HOTBAR_ITEMS.map((item) => {
-            const isSprinkler = item.id === 'sprinkler';
-            const count = hud.hotbarCounts[item.id] ?? 0;
+          {(hud.hotbarSlots?.length ? hud.hotbarSlots : DEFAULT_HOTBAR_SLOTS).map((itemId, idx) => {
+            const slotNumber = idx + 1;
+            const keyHint = slotNumber === 10 ? '0' : String(slotNumber);
+            const isSprinkler = itemId === 'sprinkler';
+            const count = hud.hotbarCounts[itemId] ?? 0;
             const available = isSprinkler ? hud.maxSprinklers > 0 : count > 0;
             const countLabel = isSprinkler
               ? hud.maxSprinklers > 0
                 ? `${hud.placedSprinklersCount}/${hud.maxSprinklers}`
                 : '—'
               : `${count}`;
+            const def = itemId === 'sprinkler' ? undefined : UNIFIED_ITEM_DEFS[itemId];
+            const itemName = isSprinkler ? 'Спринклер' : (def?.name ?? itemId);
+            const itemDesc = isSprinkler ? 'Поставить спринклер на поле' : (def?.description ?? '');
 
             return (
               <button
-                key={item.id}
+                key={`slot-${slotNumber}-${itemId}`}
                 type="button"
-                title={`${item.name} [${item.slot}] — ${item.description}`}
+                title={`${itemName} [${keyHint}] — ${itemDesc}`}
                 onClick={(e) => {
                   e.currentTarget.blur();
-                  onUseHotbarSlot(item.slot);
+                  onUseHotbarSlot(slotNumber);
                 }}
-                className={`relative w-10 h-10 md:w-11 md:h-11 rounded-xl border-[2.5px] flex flex-col items-center justify-center transition-transform active:translate-y-0.5 cursor-pointer ${
+                className={`relative w-9 h-9 md:w-11 md:h-11 rounded-xl border-[2.5px] flex flex-col items-center justify-center transition-transform active:translate-y-0.5 cursor-pointer ${
                   available
                     ? 'bg-white hover:bg-[#FFFBEB] border-[#D97706] shadow-[0_2px_0_rgba(180,83,9,0.28)]'
                     : 'bg-[#EFE6D2] border-[#C4B59B] opacity-60 hover:opacity-85'
                 }`}
               >
                 <span className="absolute top-0.5 left-1 text-[9px] font-num font-extrabold text-[#92400E] leading-none">
-                  {item.slot}
+                  {keyHint}
                 </span>
                 <HotbarItemSvgIcon
-                  itemId={item.id}
+                  itemId={itemId}
                   sprinklerId={hud.sprinklerId}
-                  className="w-6 h-6 md:w-7 md:h-7"
+                  className="w-5 h-5 md:w-6 md:h-6"
                 />
-                <span className="absolute bottom-0.5 right-1 text-[9px] font-num font-extrabold leading-none px-1 rounded bg-[#3B2313] text-[#FEF3C7]">
+                <span className="absolute bottom-0.5 right-0.5 text-[9px] font-num font-extrabold leading-none px-1 rounded bg-[#3B2313] text-[#FEF3C7]">
                   {countLabel}
                 </span>
               </button>

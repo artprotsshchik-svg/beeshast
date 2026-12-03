@@ -206,12 +206,163 @@ export function claimDispenser(
     next = {
       ...next,
       fieldBoosterFieldId: chosen.id,
+      fieldBoosterExtraFieldId: null,
+      fieldBoosterMult: 2,
     };
     return {
       ok: true,
       remainingSec: 0,
       rewardText: `×2 пыльцы на поле «${chosen.shortName}» (120с)`,
       boostedFieldId: chosen.id,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'red_field_booster') {
+    const redIds: FieldId[] = ['mushroom', 'strawberry', 'rose', 'pepper'];
+    const unlockedRed = getUnlockedFields(state).filter((f) => redIds.includes(f.id));
+    const pool = unlockedRed.length > 0 ? unlockedRed : [FIELDS.find((f) => f.id === 'mushroom') ?? FIELDS[0]];
+    const chosen = pool[Math.floor(rng * pool.length) % pool.length] ?? pool[0];
+    next = {
+      ...next,
+      fieldBoosterFieldId: chosen.id,
+      fieldBoosterExtraFieldId: null,
+      fieldBoosterMult: 2,
+    };
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: `×2 пыльцы на красном поле «${chosen.shortName}» (120с)`,
+      boostedFieldId: chosen.id,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'blue_field_booster') {
+    const blueIds: FieldId[] = ['blue_flower', 'bamboo', 'stump', 'pine_tree'];
+    const unlockedBlue = getUnlockedFields(state).filter((f) => blueIds.includes(f.id));
+    const pool = unlockedBlue.length > 0 ? unlockedBlue : [FIELDS.find((f) => f.id === 'blue_flower') ?? FIELDS[0]];
+    const chosen = pool[Math.floor(rng * pool.length) % pool.length] ?? pool[0];
+    next = {
+      ...next,
+      fieldBoosterFieldId: chosen.id,
+      fieldBoosterExtraFieldId: null,
+      fieldBoosterMult: 2,
+    };
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: `×2 пыльцы на синем поле «${chosen.shortName}» (120с)`,
+      boostedFieldId: chosen.id,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'mountain_field_booster') {
+    const mtnIds: FieldId[] = ['cactus', 'pumpkin', 'coconut', 'mountain_top'];
+    const unlocked = getUnlockedFields(state);
+    const unlockedMtn = unlocked.filter((f) => mtnIds.includes(f.id));
+    const pool = unlockedMtn.length > 0 ? unlockedMtn : [unlocked[unlocked.length - 1] ?? FIELDS[0]];
+    const chosen = pool[Math.floor(rng * pool.length) % pool.length] ?? pool[0];
+    next = {
+      ...next,
+      fieldBoosterFieldId: chosen.id,
+      fieldBoosterExtraFieldId: null,
+      fieldBoosterMult: 2,
+    };
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: `×2 пыльцы на горном поле «${chosen.shortName}» (120с)`,
+      boostedFieldId: chosen.id,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'glue_dispenser') {
+    const glueAdd = 1 + Math.floor(state.bees.length / 15);
+    const gumAdd = 3 + Math.floor(state.bees.length / 3);
+    next = addInventoryItem(next, 'glue', glueAdd);
+    next = addInventoryItem(next, 'gumdrops', gumAdd);
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: `+${glueAdd} Клея и +${gumAdd} Жвачных конфет!`,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'royal_jelly_dispenser') {
+    const rjAdd = 1 + Math.floor(state.bees.length / 18);
+    const honeyAdd = Math.round(120 + state.bees.length * 45);
+    next = addInventoryItem(next, 'royal_jelly', rjAdd);
+    next = {
+      ...next,
+      honey: next.honey + honeyAdd,
+      stats: {
+        ...next.stats,
+        totalHoney: next.stats.totalHoney + honeyAdd,
+        runHoney: (next.stats.runHoney ?? 0) + honeyAdd,
+      },
+    };
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: `+${rjAdd} Королевского желе и +${formatNum(honeyAdd)} мёда!`,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'strawberry_dispenser') {
+    const berryAdd = 4 + Math.floor(state.bees.length / 3);
+    const bonusExtract = state.bees.length >= 10 || rng < 0.35;
+    next = addInventoryItem(next, 'strawberry', berryAdd);
+    if (bonusExtract) {
+      next = addInventoryItem(next, 'red_extract', 1);
+    }
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: bonusExtract
+        ? `+${berryAdd} Клубники и +1 Красный экстракт!`
+        : `+${berryAdd} Клубники!`,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'blueberry_dispenser') {
+    const berryAdd = 4 + Math.floor(state.bees.length / 3);
+    const bonusExtract = state.bees.length >= 10 || rng < 0.35;
+    next = addInventoryItem(next, 'blueberry', berryAdd);
+    if (bonusExtract) {
+      next = addInventoryItem(next, 'blue_extract', 1);
+    }
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: bonusExtract
+        ? `+${berryAdd} Черники и +1 Синий экстракт!`
+        : `+${berryAdd} Черники!`,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'coconut_dispenser') {
+    const honeyAdd = Math.round(500 + state.bees.length * 140 + state.stats.totalHoney * 0.02);
+    next = addInventoryItem(next, 'tropical_drink', 1);
+    next = {
+      ...next,
+      honey: next.honey + honeyAdd,
+      stats: {
+        ...next.stats,
+        totalHoney: next.stats.totalHoney + honeyAdd,
+        runHoney: (next.stats.runHoney ?? 0) + honeyAdd,
+      },
+    };
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: `+1 Тропический напиток и +${formatNum(honeyAdd)} мёда!`,
       state: next,
     };
   }

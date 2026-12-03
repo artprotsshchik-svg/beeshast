@@ -10,6 +10,7 @@ import {
 import {
   addDirectHoney,
   addInventoryItem,
+  addSticker,
   applyBossDefeatRewards,
   computeBossStrikeDamage,
   getBossPhase,
@@ -19,6 +20,7 @@ import {
   isFieldGateOpen,
   pickRogueField,
   recordQuestProgress,
+  rollStickerDrop,
 } from '../logic';
 import { soundEngine } from '../audio';
 import type {
@@ -456,35 +458,12 @@ export class MobBossController {
       this.nextWindyTimer -= dt;
       if (this.nextWindyTimer <= 0) {
         this.nextWindyTimer = 65;
-        const def = BOSS_BY_ID.windy_bee;
         const targetField = pickRogueField(
           save,
           ['dandelion', 'clover', 'pineapple', 'pumpkin', 'cactus', 'coconut'],
           Math.random(),
         );
-        const lvl = 1 + (save.stats.bossesByKind?.windy_bee ?? 0);
-        const maxBossHp = getScaledBossMaxHp(def.baseHp, lvl);
-        windyBoss.active = true;
-        windyBoss.fieldId = targetField.id;
-        windyBoss.homeX = targetField.cx;
-        windyBoss.homeY = targetField.cy;
-        windyBoss.x = targetField.cx;
-        windyBoss.y = targetField.cy;
-        windyBoss.level = lvl;
-        windyBoss.maxHp = maxBossHp;
-        windyBoss.hp = maxBossHp;
-        windyBoss.phase = 1;
-        windyBoss.attackTimer = 0.8;
-        windyBoss.specialTimer = 2.0;
-        windyBoss.despawnTimer = 85;
-        windyBoss.hitFlash = 0;
-
-        ctx.showBanner(
-          `${def.name} (Ур. ${lvl})!`,
-          `Кружит над полем: ${targetField.name}`,
-          def.accentColor,
-          3.0,
-        );
+        this.spawnWildWindyBeeOnField(targetField.id, save, ctx);
       }
     }
 
@@ -762,6 +741,7 @@ export class MobBossController {
         );
       }
 
+      const droppedSticker = rollStickerDrop('boss', Math.random(), Math.random());
       let rewardSummary = '';
       ctx.setSaveState((prev) => {
         const res = applyBossDefeatRewards(prev, def, boss.level, Date.now());
@@ -770,10 +750,14 @@ export class MobBossController {
           r.itemId && r.itemCount > 0
             ? ` · +${r.itemCount} ${UNIFIED_ITEM_DEFS[r.itemId].shortName}`
             : '';
-        rewardSummary = `+${r.honey} мёда · +${r.treats} угощ. · +${r.tickets} билетов${dropPart}`;
-        return res.state;
+        const stickerPart = droppedSticker ? ` · Стикер «${droppedSticker.name}»` : '';
+        rewardSummary = `+${r.honey} мёда · +${r.treats} угощ. · +${r.tickets} билетов${dropPart}${stickerPart}`;
+        return droppedSticker ? addSticker(res.state, droppedSticker.id, 1) : res.state;
       });
 
+      if (droppedSticker) {
+        ctx.spawnCritText(boss.x, boss.y - 54, `Стикер: ${droppedSticker.name}!`, droppedSticker.color);
+      }
       soundEngine.playQuestComplete();
       ctx.showBanner(
         `${def.name} (Ур. ${boss.level}) побеждён!`,

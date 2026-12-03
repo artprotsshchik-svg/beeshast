@@ -18,6 +18,7 @@ import type {
   PlanterId,
   PlanterSaveEntry,
 } from '../types';
+import { advanceBlenderQueue } from './crafting';
 import { addInventoryItem, consumeInventoryItem, getItemCount } from './items';
 import { clampNowMs, computeOfflineElapsedSeconds } from './realtime';
 
@@ -460,6 +461,7 @@ export function applyOfflineProgress(
     return state;
   }
   let next = advancePlanters(state, elapsed);
+  next = advanceBlenderQueue(next, elapsed);
   next = decayNectars(next, elapsed);
   return {
     ...next,

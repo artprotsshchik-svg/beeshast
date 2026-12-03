@@ -6,6 +6,11 @@ import type {
   BootsDef,
   BootsId,
   ConsumableItemId,
+  EquipmentSetDef,
+  EquipmentSetId,
+  GuardDef,
+  GuardId,
+  HotbarAssignableId,
   HotbarItemDef,
   ItemDef,
   ItemId,
@@ -73,6 +78,42 @@ export const BACKPACKS: BackpackDef[] = [
     color: '#F59E0B',
     accentColor: '#FEF08A',
   },
+  {
+    id: 'elite_barrel',
+    name: 'Элитная бочка',
+    description: 'Армированная бочка с двойной проклейкой для затяжных походов.',
+    capacity: 800000, // BSS-approx
+    cost: 950000,
+    color: '#0F766E',
+    accentColor: '#99F6E4',
+  },
+  {
+    id: 'port_o_hive',
+    name: 'Портативный улей',
+    description: 'Мини-улей за спиной (Port-O-Hive) с огромной вместимостью.',
+    capacity: 3000000, // BSS-approx
+    cost: 3500000,
+    color: '#D97706',
+    accentColor: '#FEF3C7',
+  },
+  {
+    id: 'porcelain_port_o_hive',
+    name: 'Фарфоровый улей',
+    description: 'Белоснежный королевский ранец с позолотой (Porcelain Port-O-Hive).',
+    capacity: 12000000, // BSS-approx
+    cost: 14000000,
+    color: '#F8FAFC',
+    accentColor: '#FDE047',
+  },
+  {
+    id: 'coconut_canister',
+    name: 'Кокосовая канистра',
+    description: 'Вершина рюкзаков пасеки: тропический панцирь колоссальной ёмкости.',
+    capacity: 45000000, // BSS-approx
+    cost: 55000000,
+    color: '#92400E',
+    accentColor: '#FEF9C3',
+  },
 ];
 
 export const BACKPACK_BY_ID: Record<BackpackId, BackpackDef> = BACKPACKS.reduce(
@@ -127,6 +168,21 @@ export const TOOLS: ToolDef[] = [
     handleColor: '#1E293B',
   },
   {
+    id: 'pulsar',
+    name: 'Пульсар',
+    description: 'Генерирует звуковую волну по кругу вокруг пчеловода.',
+    passiveDesc: 'Каждый 4-й взмах испускает импульс пыльцы по радиусу.',
+    shapeLabel: 'Импульс (360° · 128px)',
+    shape: 'pulse_ring',
+    cost: 5500, // BSS-approx
+    power: 36,
+    cooldown: 0.42,
+    range: 128,
+    arcDeg: 360,
+    color: '#A78BFA',
+    handleColor: '#4C1D95',
+  },
+  {
     id: 'magnet',
     name: 'Магнит',
     description: 'Создаёт пыльцевое поле и тянет нектар со всех сторон вокруг.',
@@ -139,6 +195,21 @@ export const TOOLS: ToolDef[] = [
     arcDeg: 360,
     color: '#F87171',
     handleColor: '#475569',
+  },
+  {
+    id: 'electro_magnet',
+    name: 'Электро-магнит',
+    description: 'Усиленный магнит с дуговым разрядом по соседним цветам.',
+    passiveDesc: 'Каждый 3-й взмах бьёт цепной молнией по цветам.',
+    shapeLabel: 'Электро-круг (360° · 148px)',
+    shape: 'magnet_circle',
+    cost: 22000, // BSS-approx
+    power: 62,
+    cooldown: 0.39,
+    range: 148,
+    arcDeg: 360,
+    color: '#38BDF8',
+    handleColor: '#0F172A',
   },
   {
     id: 'vacuum',
@@ -155,6 +226,51 @@ export const TOOLS: ToolDef[] = [
     handleColor: '#312E81',
   },
   {
+    id: 'honey_dipper',
+    name: 'Медовый черпак',
+    description: 'Резной деревянный черпак, мгновенно переплавляющий часть пыльцы.',
+    passiveDesc: 'Пассивно переводит +12% собранной пыльцы сразу в мёд.',
+    shapeLabel: 'Широкая чаша (162° · 150px)',
+    shape: 'wide_sector',
+    cost: 65000, // BSS-approx
+    power: 108,
+    cooldown: 0.34,
+    range: 150,
+    arcDeg: 162,
+    color: '#F59E0B',
+    handleColor: '#78350F',
+  },
+  {
+    id: 'bubble_wand',
+    name: 'Пузырьковая палочка',
+    description: 'Синий жезл для водных билдов: выдувает радужные пузыри на цветы.',
+    passiveDesc: 'Каждый 3-й взмах взрывает синий пузырь (+50% по синим цветам).',
+    shapeLabel: 'Длинный конус (76° · 192px)',
+    shape: 'long_cone',
+    cost: 120000, // BSS-approx
+    power: 136,
+    cooldown: 0.32,
+    range: 192,
+    arcDeg: 76,
+    color: '#0EA5E9',
+    handleColor: '#1E3A8A',
+  },
+  {
+    id: 'scythe',
+    name: 'Коса',
+    description: 'Красная коса пасечника с мощным алым взмахом пламени.',
+    passiveDesc: 'Каждый 3-й взмах даёт огненный разрез (+50% по красным цветам).',
+    shapeLabel: 'Серп косы (144° · 168px)',
+    shape: 'scythe_arc',
+    cost: 120000, // BSS-approx
+    power: 142,
+    cooldown: 0.31,
+    range: 168,
+    arcDeg: 144,
+    color: '#EF4444',
+    handleColor: '#450A0A',
+  },
+  {
     id: 'super_scooper',
     name: 'Супер-совок',
     description: 'Легендарный золотой совок огромной мощи и размаха.',
@@ -167,6 +283,81 @@ export const TOOLS: ToolDef[] = [
     arcDeg: 166,
     color: '#34D399',
     handleColor: '#92400E',
+  },
+  {
+    id: 'porcelain_dipper',
+    name: 'Фарфоровый черпак',
+    description: 'Сияющий фарфоровый жезл из горного магазина.',
+    passiveDesc: 'Каждый 8-й взмах вызывает столб белого света, собирающий луг!',
+    shapeLabel: 'Фарфоровый импульс (360° · 166px)',
+    shape: 'pulse_ring',
+    cost: 650000, // BSS-approx
+    power: 265,
+    cooldown: 0.28,
+    range: 166,
+    arcDeg: 360,
+    color: '#F8FAFC',
+    handleColor: '#D97706',
+  },
+  {
+    id: 'petal_wand',
+    name: 'Лепестковая палочка',
+    description: 'Волшебный жезл Духовного медведя, мечущий острые лепестки.',
+    passiveDesc: 'Каждый 3-й взмах пускает лепестковый сюрикен (+25% мгнов. мёд).',
+    shapeLabel: 'Волна лепестков (176° · 184px)',
+    shape: 'petal_wave',
+    cost: 2400000, // BSS-approx
+    power: 430,
+    cooldown: 0.25,
+    range: 184,
+    arcDeg: 176,
+    color: '#F472B6',
+    handleColor: '#059669',
+  },
+  {
+    id: 'tide_popper',
+    name: 'Приливная хлопушка',
+    description: 'Мифический инструмент синих полей — обрушивает океанские волны.',
+    passiveDesc: 'Каждый 4-й взмах вызывает прилив: до 2.2× по синей пыльце!',
+    shapeLabel: 'Приливный конус (90° · 220px)',
+    shape: 'long_cone',
+    cost: 9500000, // BSS-approx
+    power: 720,
+    cooldown: 0.23,
+    range: 220,
+    arcDeg: 90,
+    color: '#0284C7',
+    handleColor: '#0C4A6E',
+  },
+  {
+    id: 'dark_scythe',
+    name: 'Тёмная коса',
+    description: 'Элитное оружие красного роя с проклятым пламенем.',
+    passiveDesc: 'Каждый 3-й взмах жжёт алым пламенем: до 2.2× по красной пыльце!',
+    shapeLabel: 'Тёмный серп (162° · 198px)',
+    shape: 'scythe_arc',
+    cost: 9500000, // BSS-approx
+    power: 740,
+    cooldown: 0.23,
+    range: 198,
+    arcDeg: 162,
+    color: '#BE123C',
+    handleColor: '#1E1B4B',
+  },
+  {
+    id: 'gummyballer',
+    name: 'Гамми-болл',
+    description: 'Абсолютный венец инструментов — запускает гигантский мармеладный шар.',
+    passiveDesc: 'Каждый 4-й взмах взрывает гамми-шар (+30% мгнов. мёд и белая пыльца).',
+    shapeLabel: 'Гамми-сектор (200° · 210px)',
+    shape: 'super_sector',
+    cost: 25000000, // BSS-approx
+    power: 1180,
+    cooldown: 0.21,
+    range: 210,
+    arcDeg: 200,
+    color: '#EC4899',
+    handleColor: '#9D174D',
   },
 ];
 
@@ -307,6 +498,48 @@ export const CONSUMABLE_ITEMS: ConsumableItemId[] = [
   'pineapple',
   'sunflower_seed',
   'stinger',
+];
+
+export const DEFAULT_HOTBAR_SLOTS: HotbarAssignableId[] = [
+  'sprinkler',
+  'treat',
+  'strawberry',
+  'blueberry',
+  'pineapple',
+  'sunflower_seed',
+  'stinger',
+  'micro_converter',
+  'gumdrops',
+  'field_dice',
+];
+
+export const HOTBAR_ASSIGNABLE_ITEMS: HotbarAssignableId[] = [
+  'sprinkler',
+  'treat',
+  'strawberry',
+  'blueberry',
+  'pineapple',
+  'sunflower_seed',
+  'stinger',
+  'micro_converter',
+  'gumdrops',
+  'field_dice',
+  'smooth_dice',
+  'loaded_dice',
+  'magic_bean',
+  'cloud_vial',
+  'tropical_drink',
+  'oil',
+  'enzymes',
+  'red_extract',
+  'blue_extract',
+  'glue',
+  'glitter',
+  'super_smoothie',
+  'red_drive',
+  'blue_drive',
+  'white_drive',
+  'glitched_drive',
 ];
 
 export const UNIFIED_ITEM_DEFS: Record<ItemId, ItemDef> = {
@@ -494,6 +727,30 @@ export const UNIFIED_ITEM_DEFS: Record<ItemId, ItemDef> = {
     color: '#C084FC',
     description: 'Даёт случайный буст ×2 одному из открытых полей.',
   },
+  smooth_dice: {
+    id: 'smooth_dice',
+    name: 'Гладкий кубик',
+    shortName: 'Гладк. куб.',
+    category: 'boost',
+    color: '#A855F7',
+    description: 'Выбирает 2 разных открытых поля и усиливает оба на ×2.5 пыльцы!',
+  },
+  loaded_dice: {
+    id: 'loaded_dice',
+    name: 'Заряженный кубик',
+    shortName: 'Заряж. куб.',
+    category: 'boost',
+    color: '#F59E0B',
+    description: 'Точный бросок: усиливает текущее или старшее поле на ×3.0 пыльцы!',
+  },
+  super_smoothie: {
+    id: 'super_smoothie',
+    name: 'Супер-смузи',
+    shortName: 'Супер-смузи',
+    category: 'boost',
+    color: '#EC4899',
+    description: 'Мощнейший коктейль: +35% пыльцы, +40% конверт., +10% крит-шанс и +15% бег на 2 мин.',
+  },
   oil: {
     id: 'oil',
     name: 'Масло',
@@ -630,6 +887,46 @@ export const UNIFIED_ITEM_DEFS: Record<ItemId, ItemDef> = {
     color: '#EF4444',
     description: 'Многоразовый плантатор: быстрее растёт на красных полях и даёт больше нектара.',
   },
+  robo_pass: {
+    id: 'robo_pass',
+    name: 'Робо-пропуск (Robo Pass)',
+    shortName: 'Робо-пасс',
+    category: 'material',
+    color: '#38BDF8',
+    description: 'Пропуск на арену Робо-Челленджа (1 заход). Можно получать бесплатно каждые 10 мин.',
+  },
+  red_drive: {
+    id: 'red_drive',
+    name: 'Красный драйв',
+    shortName: 'Кр. драйв',
+    category: 'boost',
+    color: '#EF4444',
+    description: '+40% красной пыльцы и +25% урона роя на 90с или улучшает Цифровую пчелу.',
+  },
+  blue_drive: {
+    id: 'blue_drive',
+    name: 'Синий драйв',
+    shortName: 'Син. драйв',
+    category: 'boost',
+    color: '#3B82F6',
+    description: '+40% синей пыльцы и +25% вместимости на 90с или улучшает Цифровую пчелу.',
+  },
+  white_drive: {
+    id: 'white_drive',
+    name: 'Белый драйв',
+    shortName: 'Бел. драйв',
+    category: 'boost',
+    color: '#F8FAFC',
+    description: '+40% белой пыльцы и +25% конвертации на 90с или улучшает Цифровую пчелу.',
+  },
+  glitched_drive: {
+    id: 'glitched_drive',
+    name: 'Глючный драйв (Glitched)',
+    shortName: 'Глюк-драйв',
+    category: 'boost',
+    color: '#A855F7',
+    description: '+35% пыльцы, +8% крита, +25% урона и +20% скорости на 75с или апгрейд Цифровой пчелы.',
+  },
 };
 
 export const MASKS: MaskDef[] = [
@@ -701,6 +998,40 @@ export const MASKS: MaskDef[] = [
     color: '#DB2777',
     accentColor: '#F9A8D4',
   },
+  {
+    id: 'demon_mask',
+    name: 'Маска Демона',
+    description: 'Высшая красная маска: +90% красной пыльцы, +45% атаки роя и +25% защиты.',
+    cost: 420000, // BSS-approx
+    capacityBonus: 0.35,
+    pollenBonus: 0.25,
+    whitePollenBonus: 0.1,
+    bluePollenBonus: 0,
+    redPollenBonus: 0.9,
+    convertBonus: 0.15,
+    speedBonus: 0.05,
+    attackBonus: 0.45,
+    defenseBonus: 0.25,
+    color: '#991B1B',
+    accentColor: '#FB7185',
+  },
+  {
+    id: 'diamond_mask',
+    name: 'Алмазная маска',
+    description: 'Высшая синяя маска: +90% синей пыльцы, +80% вместимости и +35% конвертации.',
+    cost: 420000, // BSS-approx
+    capacityBonus: 0.8,
+    pollenBonus: 0.25,
+    whitePollenBonus: 0.1,
+    bluePollenBonus: 0.9,
+    redPollenBonus: 0,
+    convertBonus: 0.35,
+    speedBonus: 0.05,
+    attackBonus: 0.2,
+    defenseBonus: 0.25,
+    color: '#0369A1',
+    accentColor: '#7DD3FC',
+  },
 ];
 
 export const MASK_BY_ID: Record<MaskId, MaskDef> = MASKS.reduce(
@@ -762,6 +1093,23 @@ export const BOOTS: BootsDef[] = [
     defenseBonus: 0.12,
     color: '#D6D3D1',
     accentColor: '#FDE047',
+  },
+  {
+    id: 'gummy_boots',
+    name: 'Жвачные сапоги',
+    description: 'Абсолютная обувь: +50% скорости, +35% пыльцы, +40% белой пыльцы и липкий след.',
+    cost: 550000, // BSS-approx
+    capacityBonus: 0.2,
+    pollenBonus: 0.35,
+    whitePollenBonus: 0.4,
+    bluePollenBonus: 0.15,
+    redPollenBonus: 0.15,
+    convertBonus: 0.25,
+    speedBonus: 0.5,
+    attackBonus: 0.15,
+    defenseBonus: 0.18,
+    color: '#EC4899',
+    accentColor: '#FBCFE8',
   },
 ];
 
@@ -825,6 +1173,23 @@ export const BELTS: BeltDef[] = [
     color: '#10B981',
     accentColor: '#F9A8D4',
   },
+  {
+    id: 'coconut_belt',
+    name: 'Кокосовый пояс',
+    description: 'Мифический тропический пояс: +130% вместимости, +75% конвертации и +35% пыльцы.',
+    cost: 680000, // BSS-approx
+    capacityBonus: 1.3,
+    pollenBonus: 0.35,
+    whitePollenBonus: 0.25,
+    bluePollenBonus: 0.25,
+    redPollenBonus: 0.25,
+    convertBonus: 0.75,
+    speedBonus: 0.08,
+    attackBonus: 0.18,
+    defenseBonus: 0.3,
+    color: '#B45309',
+    accentColor: '#FEF3C7',
+  },
 ];
 
 export const BELT_BY_ID: Record<BeltId, BeltDef> = BELTS.reduce(
@@ -834,3 +1199,162 @@ export const BELT_BY_ID: Record<BeltId, BeltDef> = BELTS.reduce(
   },
   {} as Record<BeltId, BeltDef>,
 );
+
+export const GUARDS: GuardDef[] = [
+  {
+    id: 'brave_guard',
+    name: 'Наплечник храбреца',
+    description: 'Стартовый щит: +12% урона роя, +10% защиты и +8% вместимости.',
+    cost: 3200, // BSS-approx
+    capacityBonus: 0.08,
+    pollenBonus: 0.05,
+    whitePollenBonus: 0,
+    bluePollenBonus: 0,
+    redPollenBonus: 0,
+    convertBonus: 0.05,
+    speedBonus: 0,
+    attackBonus: 0.12,
+    defenseBonus: 0.1,
+    color: '#64748B',
+    accentColor: '#FDE047',
+  },
+  {
+    id: 'riley_guard',
+    name: 'Щит Райли',
+    description: 'Красный наплечник элиты: +30% красной пыльцы, +20% атаки и +14% защиты.',
+    cost: 19000, // BSS-approx
+    capacityBonus: 0.12,
+    pollenBonus: 0.1,
+    whitePollenBonus: 0,
+    bluePollenBonus: 0,
+    redPollenBonus: 0.3,
+    convertBonus: 0.1,
+    speedBonus: 0,
+    attackBonus: 0.2,
+    defenseBonus: 0.14,
+    color: '#DC2626',
+    accentColor: '#FCA5A5',
+  },
+  {
+    id: 'bucko_guard',
+    name: 'Щит Бако',
+    description: 'Синий наплечник элиты: +30% синей пыльцы, +24% вместимости и +14% защиты.',
+    cost: 19000, // BSS-approx
+    capacityBonus: 0.24,
+    pollenBonus: 0.1,
+    whitePollenBonus: 0,
+    bluePollenBonus: 0.3,
+    redPollenBonus: 0,
+    convertBonus: 0.15,
+    speedBonus: 0,
+    attackBonus: 0.12,
+    defenseBonus: 0.14,
+    color: '#2563EB',
+    accentColor: '#93C5FD',
+  },
+  {
+    id: 'crimson_guard',
+    name: 'Алый страж (Crimson)',
+    description: 'Легендарный красный щит: +60% красной пыльцы, +35% атаки и +22% защиты.',
+    cost: 145000, // BSS-approx
+    capacityBonus: 0.22,
+    pollenBonus: 0.2,
+    whitePollenBonus: 0,
+    bluePollenBonus: 0,
+    redPollenBonus: 0.6,
+    convertBonus: 0.18,
+    speedBonus: 0.04,
+    attackBonus: 0.35,
+    defenseBonus: 0.22,
+    color: '#B91C1C',
+    accentColor: '#FDE047',
+  },
+  {
+    id: 'cobalt_guard',
+    name: 'Кобальтовый страж (Cobalt)',
+    description: 'Легендарный синий щит: +60% синей пыльцы, +45% вместимости и +22% защиты.',
+    cost: 145000, // BSS-approx
+    capacityBonus: 0.45,
+    pollenBonus: 0.2,
+    whitePollenBonus: 0,
+    bluePollenBonus: 0.6,
+    redPollenBonus: 0,
+    convertBonus: 0.28,
+    speedBonus: 0.04,
+    attackBonus: 0.22,
+    defenseBonus: 0.22,
+    color: '#1D4ED8',
+    accentColor: '#38BDF8',
+  },
+];
+
+export const GUARD_BY_ID: Record<GuardId, GuardDef> = GUARDS.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<GuardId, GuardDef>,
+);
+
+export const EQUIPMENT_SETS: EquipmentSetDef[] = [
+  {
+    id: 'honey_set',
+    name: 'Медовый комплект',
+    description: 'Медовая маска + Сапоги пчеловода + Пояс (пасечника или сотовый): +15% конверт., +10% ёмкости.',
+    color: '#F59E0B',
+    requiredMasks: ['honey_mask'],
+    requiredBoots: ['beekeepers_boots', 'hiking_boots'],
+    requiredBelts: ['mondo_belt', 'honeycomb_belt'],
+    bonuses: {
+      convertBonus: 0.15,
+      capacityBonus: 0.1,
+    },
+  },
+  {
+    id: 'fire_set',
+    name: 'Огненный комплект',
+    description: 'Огненная/Демон маска + Красный наплечник (Райли или Алый): +25% кр. пыльцы, +15% атаки.',
+    color: '#EF4444',
+    requiredMasks: ['fire_mask', 'demon_mask'],
+    requiredGuards: ['riley_guard', 'crimson_guard'],
+    bonuses: {
+      redPollenBonus: 0.25,
+      attackBonus: 0.15,
+    },
+  },
+  {
+    id: 'azure_set',
+    name: 'Лазурный комплект',
+    description: 'Пузырьковая/Алмазная маска + Синий наплечник (Бако или Кобальтовый): +25% син. пыльцы, +15% ёмкости.',
+    color: '#3B82F6',
+    requiredMasks: ['bubble_mask', 'diamond_mask'],
+    requiredGuards: ['bucko_guard', 'cobalt_guard'],
+    bonuses: {
+      bluePollenBonus: 0.25,
+      capacityBonus: 0.15,
+    },
+  },
+  {
+    id: 'gummy_white_set',
+    name: 'Высший белый комплект',
+    description: 'Жвачная маска + Кокосовые/Жвачные сапоги + Лепестковый/Кокосовый пояс: +25% белой пыльцы, +10% бега, +12% конверт.',
+    color: '#EC4899',
+    requiredMasks: ['gummy_mask'],
+    requiredBoots: ['coconut_clogs', 'gummy_boots'],
+    requiredBelts: ['petal_belt', 'coconut_belt'],
+    bonuses: {
+      whitePollenBonus: 0.25,
+      speedBonus: 0.1,
+      convertBonus: 0.12,
+    },
+  },
+];
+
+export const EQUIPMENT_SET_BY_ID: Record<EquipmentSetId, EquipmentSetDef> =
+  EQUIPMENT_SETS.reduce(
+    (acc, item) => {
+      acc[item.id] = item;
+      return acc;
+    },
+    {} as Record<EquipmentSetId, EquipmentSetDef>,
+  );

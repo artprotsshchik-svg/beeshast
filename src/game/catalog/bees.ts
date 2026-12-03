@@ -139,6 +139,13 @@ export const TOKEN_META: Record<
     maxStacks: 1,
     durationSec: 0,
   },
+  mind_hack: {
+    label: 'Взлом поля',
+    shortDesc: 'Оцифровывает 14 цветов рядом, конвертирует 20% добычи и усиливает крит-сбор',
+    color: '#06B6D4',
+    maxStacks: 1,
+    durationSec: 0,
+  },
 };
 
 export const EGGS: EggDef[] = [
@@ -760,6 +767,27 @@ export const BEE_SPECIES: Record<BeeSpeciesId, BeeSpecies> = {
     wingTint: '#FEF08A',
     accentColor: '#4ADE80',
   },
+  digital: {
+    id: 'digital',
+    rarity: 'event',
+    rarityLabel: 'Ивентовая',
+    color: 'white',
+    colorLabel: 'Белая',
+    name: 'Цифровая пчела (Digital)',
+    description: 'Элитный ИИ-рой из Робо-Челленджа: взламывает цветы и усиливается от Драйвов.',
+    flightStyleLabel: 'Кибер-телепорт',
+    tokenPool: ['mind_hack', 'white_boost', 'focus'],
+    abilityName: 'Взлом поля (Mind Hack)',
+    abilityDesc: 'Оцифровывает до 14 цветов рядом, дублирует бонусные капли и мгновенно конвертирует 20% добычи.',
+    giftedBonusDesc: '+12% ко всей пыльце, +5% шанса крита и +4% мгнов. конвертации',
+    gatherAmount: 36, // BSS-approx
+    gatherSpeed: 1.5,
+    abilityCooldown: 7.2,
+    bodyColor: '#0F172A',
+    stripeColor: '#22D3EE',
+    wingTint: '#A5F3FC',
+    accentColor: '#A855F7',
+  },
 };
 
 export const BEE_SPECIES_LIST: BeeSpecies[] = Object.values(BEE_SPECIES);
@@ -979,5 +1007,40 @@ export const BUFF_META: Record<
     color: '#22C55E',
     maxStacks: 1,
     durationSec: 12,
+  },
+  super_smoothie_boost: {
+    label: 'Супер-смузи',
+    shortDesc: '+35% пыльцы, +40% конвертации, +10% крит-шанса и +15% скорости',
+    color: '#EC4899',
+    maxStacks: 1,
+    durationSec: 120,
+  },
+  red_drive_boost: {
+    label: 'Красный драйв',
+    shortDesc: '+40% красной пыльцы и +25% урона роя',
+    color: '#EF4444',
+    maxStacks: 1,
+    durationSec: 90,
+  },
+  blue_drive_boost: {
+    label: 'Синий драйв',
+    shortDesc: '+40% синей пыльцы и +25% вместимости рюкзака',
+    color: '#3B82F6',
+    maxStacks: 1,
+    durationSec: 90,
+  },
+  white_drive_boost: {
+    label: 'Белый драйв',
+    shortDesc: '+40% белой пыльцы и +25% скорости конвертации',
+    color: '#F8FAFC',
+    maxStacks: 1,
+    durationSec: 90,
+  },
+  glitched_drive_boost: {
+    label: 'Глючный драйв',
+    shortDesc: '+35% всей пыльцы, +8% крита, +25% урона и +20% скорости',
+    color: '#A855F7',
+    maxStacks: 1,
+    durationSec: 75,
   },
 };

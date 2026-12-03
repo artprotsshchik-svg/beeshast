@@ -1,8 +1,11 @@
 import {
   BEE_SPECIES,
   BEEQUIP_BY_ID,
+  BEEQUIP_ROLL_POOL,
+  BEEQUIP_STAT_LABEL,
   BEEQUIP_WAX_LEVEL_SCALE,
   MAX_BEEQUIP_LEVEL,
+  MAX_BEEQUIP_STORAGE,
   UNIFIED_ITEM_DEFS,
   WAX_OFFER_BY_ID,
 } from '../catalog';
@@ -10,6 +13,8 @@ import type {
   BeequipDef,
   BeequipId,
   BeequipSaveEntry,
+  BeequipStatKey,
+  BeequipStatRoll,
   GameSaveState,
   OwnedBee,
   WaxItemId,
@@ -21,6 +26,48 @@ export function getBeequipScale(level: number): number {
   return 1 + (clamped - 1) * BEEQUIP_WAX_LEVEL_SCALE;
 }
 
+export function generateBeequipRolls(
+  def: BeequipDef,
+  rngSeed = Math.random(),
+): BeequipStatRoll[] {
+  let seed = Math.max(0.0001, Math.min(0.9999, rngSeed));
+  const nextRand = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+  const rollCount = 1 + (Math.floor(rngSeed * 5) % 5); // 1–5 случайных характеристик
+  const used = new Set<BeequipStatKey>();
+  const rolls: BeequipStatRoll[] = [];
+  const pool = [...BEEQUIP_ROLL_POOL];
+
+  for (let i = 0; i < rollCount && used.size < pool.length; i++) {
+    let pickIdx = Math.floor(nextRand() * pool.length);
+    // Slight affinity toward matching color bonuses
+    if (i === 0 && def.requiredColor) {
+      const colorKey: BeequipStatKey =
+        def.requiredColor === 'red'
+          ? 'redPollenBonus'
+          : def.requiredColor === 'blue'
+            ? 'bluePollenBonus'
+            : 'whitePollenBonus';
+      const affinityIdx = pool.findIndex((p) => p.key === colorKey);
+      if (affinityIdx >= 0 && nextRand() < 0.65) {
+        pickIdx = affinityIdx;
+      }
+    }
+    let guard = 0;
+    while (used.has(pool[pickIdx].key) && guard < pool.length) {
+      pickIdx = (pickIdx + 1) % pool.length;
+      guard++;
+    }
+    const spec = pool[pickIdx];
+    used.add(spec.key);
+    const val = Math.round((spec.min + nextRand() * (spec.max - spec.min)) * 100) / 100;
+    rolls.push({ key: spec.key, value: Math.max(0.01, val) });
+  }
+  return rolls;
+}
+
 export function buyBeequip(
   state: GameSaveState,
   beequipId: BeequipId,
@@ -30,18 +77,22 @@ export function buyBeequip(
   ok: boolean;
   state: GameSaveState;
   entry?: BeequipSaveEntry;
-  reason?: 'invalid' | 'no_honey';
+  reason?: 'invalid' | 'no_honey' | 'storage_full';
 } {
   const def = BEEQUIP_BY_ID[beequipId];
   if (!def) return { ok: false, state, reason: 'invalid' };
+  const existing = state.beequips ?? [];
+  if (existing.length >= MAX_BEEQUIP_STORAGE) {
+    return { ok: false, state, reason: 'storage_full' };
+  }
   if (state.honey < def.costHoney) return { ok: false, state, reason: 'no_honey' };
 
-  const existing = state.beequips ?? [];
   const entry: BeequipSaveEntry = {
     uid: `bq-${Math.floor(nowMs)}-${Math.floor(rng * 100000)}-${existing.length + 1}`,
     beequipId,
     equippedBeeUid: null,
     level: 1,
+    rolls: generateBeequipRolls(def, rng),
   };
 
   return {
@@ -260,7 +311,7 @@ export function applyWaxToBeequip(
     };
   }
 
-  if (oldLevel >= MAX_BEEQUIP_LEVEL) {
+  if (oldLevel >= MAX_BEEQUIP_LEVEL && waxId !== 'swirled_wax') {
     return {
       ok: false,
       state,
@@ -292,6 +343,7 @@ export function applyWaxToBeequip(
   let newLevel = oldLevel;
   let upgraded = false;
   let reset = false;
+  let nextRolls = target.rolls;
   let message = '';
 
   if (waxId === 'soft_wax') {
@@ -311,7 +363,10 @@ export function applyWaxToBeequip(
     const jump = bonusRng < 0.4 ? 2 : 1;
     newLevel = Math.min(MAX_BEEQUIP_LEVEL, oldLevel + jump);
     upgraded = newLevel > oldLevel;
-    message = `${def?.name ?? 'Биквип'}: Витой воск → Ур. ${newLevel}!`;
+    if (def) {
+      nextRolls = generateBeequipRolls(def, (rng * 0.67 + bonusRng * 0.33 + 0.13) % 1);
+    }
+    message = `${def?.name ?? 'Биквип'}: Витой воск перероллил статы → Ур. ${newLevel}!`;
   } else if (waxId === 'caustic_wax') {
     if (rng < 0.5) {
       newLevel = Math.min(MAX_BEEQUIP_LEVEL, oldLevel + 2);
@@ -327,7 +382,9 @@ export function applyWaxToBeequip(
   const nextState: GameSaveState = {
     ...consumed.state,
     beequips: (consumed.state.beequips ?? []).map((e) =>
-      e.uid === beequipUid ? { ...e, level: newLevel } : e,
+      e.uid === beequipUid
+        ? { ...e, level: newLevel, ...(nextRolls ? { rolls: nextRolls } : {}) }
+        : e,
     ),
   };
 
@@ -382,12 +439,24 @@ export function getBeeBeequipMultipliers(
     };
   }
   const scale = getBeequipScale(entry.level);
+  let gatherBonus = def.beeGatherBonus ?? 0;
+  let convertBonus = def.beeConvertBonus ?? 0;
+  let attackBonus = def.beeAttackBonus ?? 0;
+  let speedBonus = def.beeSpeedBonus ?? 0;
+  let abilityBonus = def.beeAbilityBonus ?? 0;
+  for (const r of entry.rolls ?? []) {
+    if (r.key === 'beeGatherBonus') gatherBonus += r.value;
+    else if (r.key === 'beeConvertBonus') convertBonus += r.value;
+    else if (r.key === 'beeAttackBonus') attackBonus += r.value;
+    else if (r.key === 'beeSpeedBonus') speedBonus += r.value;
+    else if (r.key === 'beeAbilityBonus') abilityBonus += r.value;
+  }
   return {
-    gatherMult: 1 + (def.beeGatherBonus ?? 0) * scale,
-    convertMult: 1 + (def.beeConvertBonus ?? 0) * scale,
-    attackMult: 1 + (def.beeAttackBonus ?? 0) * scale,
-    speedMult: 1 + (def.beeSpeedBonus ?? 0) * scale,
-    abilityMult: 1 + (def.beeAbilityBonus ?? 0) * scale,
+    gatherMult: 1 + gatherBonus * scale,
+    convertMult: 1 + convertBonus * scale,
+    attackMult: 1 + attackBonus * scale,
+    speedMult: 1 + speedBonus * scale,
+    abilityMult: 1 + abilityBonus * scale,
   };
 }
 
@@ -443,11 +512,30 @@ export function getBeequipHiveBonuses(
     out.defenseBonus += (def.defenseBonus ?? 0) * scale;
     out.critChanceBonus += (def.critChanceBonus ?? 0) * scale;
     out.critPowerBonus += (def.critPowerBonus ?? 0) * scale;
+
+    for (const roll of entry.rolls ?? []) {
+      const v = roll.value * scale;
+      if (roll.key === 'capacityBonus') out.capacityBonus += v;
+      else if (roll.key === 'pollenBonus') out.pollenBonus += v;
+      else if (roll.key === 'whitePollenBonus') out.whitePollenBonus += v;
+      else if (roll.key === 'bluePollenBonus') out.bluePollenBonus += v;
+      else if (roll.key === 'redPollenBonus') out.redPollenBonus += v;
+      else if (roll.key === 'convertBonus') out.convertBonus += v;
+      else if (roll.key === 'speedBonus') out.speedBonus += v;
+      else if (roll.key === 'attackBonus') out.attackBonus += v;
+      else if (roll.key === 'defenseBonus') out.defenseBonus += v;
+      else if (roll.key === 'critChanceBonus') out.critChanceBonus += v;
+      else if (roll.key === 'critPowerBonus') out.critPowerBonus += v;
+    }
   }
   return out;
 }
 
-export function formatBeequipBonusSummary(def: BeequipDef, level = 1): string {
+export function formatBeequipBonusSummary(
+  def: BeequipDef,
+  level = 1,
+  rolls?: BeequipStatRoll[],
+): string {
   const scale = getBeequipScale(level);
   const pct = (v?: number) => Math.round((v ?? 0) * scale * 100);
   const parts: string[] = [];
@@ -467,5 +555,53 @@ export function formatBeequipBonusSummary(def: BeequipDef, level = 1): string {
   if (def.defenseBonus) parts.push(`+${pct(def.defenseBonus)}% защита`);
   if (def.critChanceBonus) parts.push(`+${pct(def.critChanceBonus)}% крит`);
   if (def.critPowerBonus) parts.push(`+${pct(def.critPowerBonus)}% сила крита`);
+  if (rolls && rolls.length > 0) {
+    for (const r of rolls) {
+      parts.push(`+${Math.round(r.value * scale * 100)}% ${BEEQUIP_STAT_LABEL[r.key] ?? r.key}`);
+    }
+  }
   return parts.join(' · ');
+}
+
+export type BeequipSortBy = 'equipped' | 'level' | 'power' | 'cost';
+
+export function getBeequipPowerScore(entry: BeequipSaveEntry): number {
+  const def = BEEQUIP_BY_ID[entry.beequipId as BeequipId];
+  const scale = getBeequipScale(entry.level);
+  const rollSum = (entry.rolls ?? []).reduce((s, r) => s + r.value, 0);
+  const baseSum = def
+    ? (def.beeGatherBonus ?? 0) +
+      (def.beeAttackBonus ?? 0) +
+      (def.pollenBonus ?? 0) +
+      (def.capacityBonus ?? 0) +
+      (def.convertBonus ?? 0) +
+      (def.redPollenBonus ?? 0) +
+      (def.bluePollenBonus ?? 0) +
+      (def.whitePollenBonus ?? 0)
+    : 0;
+  return (baseSum + rollSum) * scale;
+}
+
+export function sortBeequips(
+  entries: BeequipSaveEntry[],
+  sortBy: BeequipSortBy,
+): BeequipSaveEntry[] {
+  return [...entries].sort((a, b) => {
+    if (sortBy === 'equipped') {
+      const ae = a.equippedBeeUid ? 1 : 0;
+      const be = b.equippedBeeUid ? 1 : 0;
+      if (be !== ae) return be - ae;
+      return b.level - a.level;
+    }
+    if (sortBy === 'level') {
+      if (b.level !== a.level) return b.level - a.level;
+      return getBeequipPowerScore(b) - getBeequipPowerScore(a);
+    }
+    if (sortBy === 'power') {
+      return getBeequipPowerScore(b) - getBeequipPowerScore(a);
+    }
+    const costA = BEEQUIP_BY_ID[a.beequipId as BeequipId]?.costHoney ?? 0;
+    const costB = BEEQUIP_BY_ID[b.beequipId as BeequipId]?.costHoney ?? 0;
+    return costB - costA;
+  });
 }

@@ -499,6 +499,94 @@ export const DISPENSERS: DispenserDef[] = [
     color: '#C084FC',
     accentColor: '#F3E8FF',
   },
+  {
+    id: 'glue_dispenser',
+    name: 'Раздатчик клея',
+    shortName: 'Клей',
+    description: 'Выдаёт Клей и Жвачные конфеты (зависит от значков, раз в 60 мин).',
+    cooldownSec: 3600, // BSS-approx
+    x: -315,
+    y: -60,
+    color: '#EC4899',
+    accentColor: '#FBCFE8',
+  },
+  {
+    id: 'royal_jelly_dispenser',
+    name: 'Раздатчик желе',
+    shortName: 'Желе',
+    description: 'Выдаёт Королевское желе и мёд раз в 60 минут.',
+    cooldownSec: 3600, // BSS-approx
+    x: 315,
+    y: -60,
+    color: '#9333EA',
+    accentColor: '#E9D5FF',
+  },
+  {
+    id: 'red_field_booster',
+    name: 'Красный бустер полей',
+    shortName: 'Кр. бустер',
+    description: 'Даёт ×2 пыльцы на открытом красном поле раз в 45 мин.',
+    cooldownSec: 2700, // BSS-approx
+    x: 325,
+    y: 95,
+    color: '#EF4444',
+    accentColor: '#FECACA',
+  },
+  {
+    id: 'blue_field_booster',
+    name: 'Синий бустер полей',
+    shortName: 'Син. бустер',
+    description: 'Даёт ×2 пыльцы на открытом синем поле раз в 45 мин.',
+    cooldownSec: 2700, // BSS-approx
+    x: -325,
+    y: 95,
+    color: '#3B82F6',
+    accentColor: '#BFDBFE',
+  },
+  {
+    id: 'strawberry_dispenser',
+    name: 'Клубничный раздатчик',
+    shortName: 'Клубника',
+    description: 'Выдаёт Клубнику (и бонусный Красный экстракт) у Клубничного поля.',
+    cooldownSec: 2700, // BSS-approx
+    x: -1210,
+    y: -195,
+    color: '#F43F5E',
+    accentColor: '#FFE4E6',
+  },
+  {
+    id: 'blueberry_dispenser',
+    name: 'Черничный раздатчик',
+    shortName: 'Черника',
+    description: 'Выдаёт Чернику (и бонусный Синий экстракт) у Поля Синих цветов.',
+    cooldownSec: 2700, // BSS-approx
+    x: 455,
+    y: -395,
+    color: '#2563EB',
+    accentColor: '#DBEAFE',
+  },
+  {
+    id: 'coconut_dispenser',
+    name: 'Кокосовый раздатчик',
+    shortName: 'Кокосы',
+    description: 'Выдаёт Тропический напиток и кокосовый мёд у Кокосового поля.',
+    cooldownSec: 3600, // BSS-approx
+    x: -1010,
+    y: 1245,
+    color: '#D97706',
+    accentColor: '#FEF3C7',
+  },
+  {
+    id: 'mountain_field_booster',
+    name: 'Бустер вершины горы',
+    shortName: 'Горн. буст',
+    description: 'Даёт ×2 пыльцы на высокогорном поле (Кактус/Тыква/Кокос/Вершина).',
+    cooldownSec: 2700, // BSS-approx
+    x: -245,
+    y: -1490,
+    color: '#0EA5E9',
+    accentColor: '#E0F2FE',
+  },
 ];
 
 export const DISPENSER_BY_ID: Record<DispenserId, DispenserDef> = DISPENSERS.reduce(

@@ -1,6 +1,7 @@
 import {
   AMULET_KINDS,
   AMULET_META,
+  COG_AMULET_TIERS,
   getMoonAmuletHoneyCost,
   KING_BEETLE_AMULET_TIERS,
   MOON_AMULET_CHARM_COST,
@@ -11,6 +12,7 @@ import {
 import type {
   AmuletBonuses,
   AmuletKind,
+  CogAmuletTierDef,
   EquippedAmuletEntry,
   GameSaveState,
   KingBeetleAmuletTierDef,
@@ -73,6 +75,19 @@ export function getStickBugAmuletEligibleTier(
   let best: StickBugAmuletTierDef | null = null;
   for (const tier of STICK_BUG_AMULET_TIERS) {
     if (bestDmg >= tier.requiredBestDamage) {
+      best = tier;
+    }
+  }
+  return best;
+}
+
+export function getCogAmuletEligibleTier(
+  state: GameSaveState,
+): CogAmuletTierDef | null {
+  const bestRound = state.roboChallenge?.bestRound ?? 0;
+  let best: CogAmuletTierDef | null = null;
+  for (const tier of COG_AMULET_TIERS) {
+    if (bestRound >= tier.requiredBestRound) {
       best = tier;
     }
   }
@@ -301,6 +316,64 @@ export function forgeOrRerollStickBugAmulet(
       amulets: {
         ...(state.amulets ?? {}),
         stick_bug: entry,
+      },
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
+export function forgeOrRerollCogAmulet(
+  state: GameSaveState,
+  rngColor = Math.random(),
+  rngPerk = Math.random(),
+): {
+  ok: boolean;
+  reason?: 'not_eligible' | 'no_honey' | 'no_cogs';
+  amulet?: EquippedAmuletEntry;
+  state: GameSaveState;
+} {
+  const tier = getCogAmuletEligibleTier(state);
+  if (!tier) return { ok: false, reason: 'not_eligible', state };
+  if (state.honey < tier.honeyCost) return { ok: false, reason: 'no_honey', state };
+  if ((state.cogs ?? 0) < tier.cogCost) return { ok: false, reason: 'no_cogs', state };
+
+  const prev = state.amulets?.cog;
+  const rCol = clampUnitRng(rngColor);
+  const rPerk = clampUnitRng(rngPerk);
+  const bonuses: Partial<AmuletBonuses> = { ...tier.baseBonuses };
+
+  const colorKey =
+    rCol < 0.34 ? 'whitePollenBonus' : rCol < 0.67 ? 'bluePollenBonus' : 'redPollenBonus';
+  const extraColorVal = Math.round((0.03 + tier.tier * 0.02) * 100) / 100;
+  bonuses[colorKey] = Math.round(((bonuses[colorKey] ?? 0) + extraColorVal) * 100) / 100;
+
+  if (rPerk < 0.5) {
+    bonuses.convertBonus = Math.round(((bonuses.convertBonus ?? 0) + 0.08 + tier.tier * 0.04) * 100) / 100;
+  } else {
+    bonuses.speedBonus = Math.round(((bonuses.speedBonus ?? 0) + 0.02 + tier.tier * 0.015) * 100) / 100;
+  }
+
+  const entry: EquippedAmuletEntry = {
+    kind: 'cog',
+    tier: tier.tier,
+    tierName: tier.name,
+    rolls: (prev?.rolls ?? 0) + 1,
+    bonuses,
+  };
+
+  return {
+    ok: true,
+    amulet: entry,
+    state: {
+      ...state,
+      honey: state.honey - tier.honeyCost,
+      cogs: (state.cogs ?? 0) - tier.cogCost,
+      amulets: {
+        ...(state.amulets ?? {}),
+        cog: entry,
       },
       stats: {
         ...state.stats,

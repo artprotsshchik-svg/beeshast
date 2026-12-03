@@ -1,7 +1,9 @@
 import {
   CONSUMABLE_ITEMS,
+  DEFAULT_HOTBAR_SLOTS,
   EGGS,
   FIELDS,
+  HOTBAR_ASSIGNABLE_ITEMS,
   HOTBAR_ITEMS,
   SPECIAL_SHOP_BY_ID,
   UNIFIED_ITEM_DEFS,
@@ -12,6 +14,7 @@ import type {
   EggId,
   FieldId,
   GameSaveState,
+  HotbarAssignableId,
   ItemId,
 } from '../types';
 
@@ -31,6 +34,7 @@ export function createInitialInventory(): Record<string, number> {
     ...items,
     treat: 5,
     star_treat: 0,
+    robo_pass: 1,
   };
 }
 
@@ -275,7 +279,14 @@ export const USABLE_BOOST_ITEMS: ItemId[] = [
   'gumdrops',
   'glitter',
   'field_dice',
+  'smooth_dice',
+  'loaded_dice',
   'cloud_vial',
+  'super_smoothie',
+  'red_drive',
+  'blue_drive',
+  'white_drive',
+  'glitched_drive',
 ];
 
 export interface BoostUseResult {
@@ -283,6 +294,8 @@ export interface BoostUseResult {
   state: GameSaveState;
   buffId?: BuffId;
   boostedFieldId?: FieldId;
+  extraBoostedFieldId?: FieldId | null;
+  boosterMult?: number;
   convertedHoney?: number;
   refreshFlowers?: boolean;
   message: string;
@@ -342,6 +355,11 @@ export function useBoostItem(
     tropical_drink: 'tropical_boost',
     gumdrops: 'gumdrops_boost',
     cloud_vial: 'cloud_boost',
+    super_smoothie: 'super_smoothie_boost',
+    red_drive: 'red_drive_boost',
+    blue_drive: 'blue_drive_boost',
+    white_drive: 'white_drive_boost',
+    glitched_drive: 'glitched_drive_boost',
   };
 
   const directBuff = directBuffMap[itemId];
@@ -373,9 +391,13 @@ export function useBoostItem(
       state: {
         ...consumed.state,
         fieldBoosterFieldId: field.id,
+        fieldBoosterExtraFieldId: null,
+        fieldBoosterMult: 2,
       },
       buffId: 'field_boost',
       boostedFieldId: field.id,
+      extraBoostedFieldId: null,
+      boosterMult: 2,
       message: `Блёстки: ×2 пыльцы на «${field.shortName}»!`,
     };
   }
@@ -392,12 +414,153 @@ export function useBoostItem(
       state: {
         ...consumed.state,
         fieldBoosterFieldId: picked.id,
+        fieldBoosterExtraFieldId: null,
+        fieldBoosterMult: 2,
       },
       buffId: 'field_boost',
       boostedFieldId: picked.id,
+      extraBoostedFieldId: null,
+      boosterMult: 2,
       message: `Полевой кубик: ×2 пыльцы на «${picked.shortName}»!`,
     };
   }
 
+  if (itemId === 'smooth_dice') {
+    const unlocked = FIELDS.filter((f) => state.bees.length >= f.requiredBees);
+    const pool = unlocked.length > 0 ? unlocked : [FIELDS[0]];
+    const rngVal = Math.max(0, Math.min(0.999999, options?.rng ?? Math.random()));
+    const firstIdx = Math.floor(rngVal * pool.length);
+    const first = pool[firstIdx] ?? FIELDS[0];
+    const rest = pool.filter((f) => f.id !== first.id);
+    const secondRng = (rngVal * 1.6180339 + 0.37) % 1;
+    const second =
+      rest.length > 0 ? rest[Math.floor(secondRng * rest.length)] ?? rest[0] : null;
+    const consumed = consumeInventoryItem(state, itemId, 1);
+    if (!consumed.ok) return { ok: false, state, message: 'Нет гладкого кубика' };
+    return {
+      ok: true,
+      state: {
+        ...consumed.state,
+        fieldBoosterFieldId: first.id,
+        fieldBoosterExtraFieldId: second?.id ?? null,
+        fieldBoosterMult: 2.5,
+      },
+      buffId: 'field_boost',
+      boostedFieldId: first.id,
+      extraBoostedFieldId: second?.id ?? null,
+      boosterMult: 2.5,
+      message: second
+        ? `Гладкий кубик: ×2.5 на «${first.shortName}» и «${second.shortName}»!`
+        : `Гладкий кубик: ×2.5 на «${first.shortName}»!`,
+    };
+  }
+
+  if (itemId === 'loaded_dice') {
+    const unlocked = FIELDS.filter((f) => state.bees.length >= f.requiredBees);
+    const pool = unlocked.length > 0 ? unlocked : [FIELDS[0]];
+    const activeField =
+      options?.activeFieldId &&
+      pool.find((f) => f.id === options.activeFieldId);
+    const topUnlocked = pool[pool.length - 1] ?? FIELDS[0];
+    const rngVal = Math.max(0, Math.min(0.999999, options?.rng ?? Math.random()));
+    const picked =
+      activeField && rngVal < 0.75
+        ? activeField
+        : topUnlocked;
+    const consumed = consumeInventoryItem(state, itemId, 1);
+    if (!consumed.ok) return { ok: false, state, message: 'Нет заряженного кубика' };
+    return {
+      ok: true,
+      state: {
+        ...consumed.state,
+        fieldBoosterFieldId: picked.id,
+        fieldBoosterExtraFieldId: null,
+        fieldBoosterMult: 3,
+      },
+      buffId: 'field_boost',
+      boostedFieldId: picked.id,
+      extraBoostedFieldId: null,
+      boosterMult: 3,
+      message: `Заряженный кубик: ×3.0 пыльцы на «${picked.shortName}»!`,
+    };
+  }
+
   return { ok: false, state, message: 'Этот предмет нельзя активировать напрямую' };
+}
+
+const VALID_HOTBAR_SET = new Set<string>(HOTBAR_ASSIGNABLE_ITEMS);
+
+export function getHotbarSlots(state: GameSaveState): HotbarAssignableId[] {
+  const raw = state.hotbarSlots;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return [...DEFAULT_HOTBAR_SLOTS];
+  }
+  const result: HotbarAssignableId[] = [...DEFAULT_HOTBAR_SLOTS];
+  for (let i = 0; i < 10; i++) {
+    const candidate = raw[i];
+    if (typeof candidate === 'string' && VALID_HOTBAR_SET.has(candidate)) {
+      result[i] = candidate as HotbarAssignableId;
+    }
+  }
+  return result;
+}
+
+export function assignHotbarSlot(
+  state: GameSaveState,
+  slotIndex: number,
+  itemId: HotbarAssignableId,
+): { ok: boolean; state: GameSaveState } {
+  if (
+    !Number.isInteger(slotIndex) ||
+    slotIndex < 0 ||
+    slotIndex >= 10 ||
+    !VALID_HOTBAR_SET.has(itemId)
+  ) {
+    return { ok: false, state };
+  }
+  const slots = getHotbarSlots(state);
+  const existingIdx = slots.indexOf(itemId);
+  if (existingIdx === slotIndex) {
+    return { ok: false, state };
+  }
+  if (existingIdx >= 0) {
+    slots[existingIdx] = slots[slotIndex];
+  }
+  slots[slotIndex] = itemId;
+  return {
+    ok: true,
+    state: {
+      ...state,
+      hotbarSlots: slots,
+    },
+  };
+}
+
+export function swapHotbarSlots(
+  state: GameSaveState,
+  slotA: number,
+  slotB: number,
+): { ok: boolean; state: GameSaveState } {
+  if (
+    !Number.isInteger(slotA) ||
+    !Number.isInteger(slotB) ||
+    slotA < 0 ||
+    slotA >= 10 ||
+    slotB < 0 ||
+    slotB >= 10 ||
+    slotA === slotB
+  ) {
+    return { ok: false, state };
+  }
+  const slots = getHotbarSlots(state);
+  const tmp = slots[slotA];
+  slots[slotA] = slots[slotB];
+  slots[slotB] = tmp;
+  return {
+    ok: true,
+    state: {
+      ...state,
+      hotbarSlots: slots,
+    },
+  };
 }

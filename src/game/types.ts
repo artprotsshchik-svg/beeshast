@@ -26,7 +26,8 @@ export type BeeSpeciesId =
   | 'crimson'
   | 'cobalt'
   | 'windy'
-  | 'festive';
+  | 'festive'
+  | 'digital';
 
 export type BeeColor = 'white' | 'blue' | 'red' | 'neutral';
 
@@ -51,7 +52,8 @@ export type AbilityKind =
   | 'red_pulse'
   | 'blue_pulse'
   | 'tornado'
-  | 'festive_gift';
+  | 'festive_gift'
+  | 'mind_hack';
 
 export interface BeeSpecies {
   id: BeeSpeciesId;
@@ -137,7 +139,11 @@ export type BackpackId =
   | 'backpack'
   | 'canister'
   | 'mega_jug'
-  | 'compressor';
+  | 'compressor'
+  | 'elite_barrel'
+  | 'port_o_hive'
+  | 'porcelain_port_o_hive'
+  | 'coconut_canister';
 
 export interface BackpackDef {
   id: BackpackId;
@@ -155,7 +161,17 @@ export type ToolId =
   | 'clippers'
   | 'magnet'
   | 'vacuum'
-  | 'super_scooper';
+  | 'super_scooper'
+  | 'pulsar'
+  | 'electro_magnet'
+  | 'honey_dipper'
+  | 'bubble_wand'
+  | 'scythe'
+  | 'porcelain_dipper'
+  | 'petal_wand'
+  | 'tide_popper'
+  | 'dark_scythe'
+  | 'gummyballer';
 
 export type ToolZoneShape =
   | 'small_sector'
@@ -163,12 +179,16 @@ export type ToolZoneShape =
   | 'narrow_fast'
   | 'magnet_circle'
   | 'long_cone'
-  | 'super_sector';
+  | 'super_sector'
+  | 'pulse_ring'
+  | 'scythe_arc'
+  | 'petal_wave';
 
 export interface ToolDef {
   id: ToolId;
   name: string;
   description: string;
+  passiveDesc?: string;
   shapeLabel: string;
   shape: ToolZoneShape;
   cost: number;
@@ -293,7 +313,12 @@ export type BuffId =
   | 'tropical_boost'
   | 'gumdrops_boost'
   | 'cloud_boost'
-  | 'festive_blessing';
+  | 'festive_blessing'
+  | 'super_smoothie_boost'
+  | 'red_drive_boost'
+  | 'blue_drive_boost'
+  | 'white_drive_boost'
+  | 'glitched_drive_boost';
 
 export interface BuffStackState {
   stacks: number;
@@ -373,6 +398,28 @@ export type ConsumableItemId =
 
 export type HotbarItemId = 'sprinkler' | 'treat' | ConsumableItemId;
 
+export type HotbarAssignableId =
+  | HotbarItemId
+  | 'micro_converter'
+  | 'gumdrops'
+  | 'field_dice'
+  | 'smooth_dice'
+  | 'loaded_dice'
+  | 'magic_bean'
+  | 'cloud_vial'
+  | 'tropical_drink'
+  | 'oil'
+  | 'enzymes'
+  | 'red_extract'
+  | 'blue_extract'
+  | 'glue'
+  | 'glitter'
+  | 'super_smoothie'
+  | 'red_drive'
+  | 'blue_drive'
+  | 'white_drive'
+  | 'glitched_drive';
+
 export interface HotbarItemDef {
   id: HotbarItemId;
   slot: number;
@@ -387,7 +434,15 @@ export type DispenserId =
   | 'honey_dispenser'
   | 'treat_dispenser'
   | 'field_booster'
-  | 'ticket_clock';
+  | 'ticket_clock'
+  | 'glue_dispenser'
+  | 'coconut_dispenser'
+  | 'strawberry_dispenser'
+  | 'blueberry_dispenser'
+  | 'royal_jelly_dispenser'
+  | 'red_field_booster'
+  | 'blue_field_booster'
+  | 'mountain_field_booster';
 
 export interface DispenserDef {
   id: DispenserId;
@@ -525,9 +580,35 @@ export interface GameStats {
   treatsFed?: number;
 }
 
-export type MaskId = 'honey_mask' | 'fire_mask' | 'bubble_mask' | 'gummy_mask';
-export type BootsId = 'beekeepers_boots' | 'hiking_boots' | 'coconut_clogs';
-export type BeltId = 'mondo_belt' | 'honeycomb_belt' | 'petal_belt';
+export type MaskId =
+  | 'honey_mask'
+  | 'fire_mask'
+  | 'bubble_mask'
+  | 'gummy_mask'
+  | 'demon_mask'
+  | 'diamond_mask';
+export type BootsId =
+  | 'beekeepers_boots'
+  | 'hiking_boots'
+  | 'coconut_clogs'
+  | 'gummy_boots';
+export type BeltId =
+  | 'mondo_belt'
+  | 'honeycomb_belt'
+  | 'petal_belt'
+  | 'coconut_belt';
+export type GuardId =
+  | 'brave_guard'
+  | 'riley_guard'
+  | 'bucko_guard'
+  | 'crimson_guard'
+  | 'cobalt_guard';
+
+export type EquipmentSetId =
+  | 'honey_set'
+  | 'fire_set'
+  | 'azure_set'
+  | 'gummy_white_set';
 
 export interface EquipmentBonuses {
   capacityBonus: number;
@@ -568,6 +649,27 @@ export interface BeltDef extends EquipmentBonuses {
   accentColor: string;
 }
 
+export interface GuardDef extends EquipmentBonuses {
+  id: GuardId;
+  name: string;
+  description: string;
+  cost: number;
+  color: string;
+  accentColor: string;
+}
+
+export interface EquipmentSetDef {
+  id: EquipmentSetId;
+  name: string;
+  description: string;
+  color: string;
+  requiredMasks?: MaskId[];
+  requiredBoots?: BootsId[];
+  requiredBelts?: BeltId[];
+  requiredGuards?: GuardId[];
+  bonuses: Partial<EquipmentBonuses>;
+}
+
 export interface PlayerStatSummary {
   capacity: number;
   convertRatePerSec: number;
@@ -599,6 +701,9 @@ export type ItemId =
   | 'tropical_drink'
   | 'micro_converter'
   | 'field_dice'
+  | 'smooth_dice'
+  | 'loaded_dice'
+  | 'super_smoothie'
   | 'oil'
   | 'enzymes'
   | 'red_extract'
@@ -615,7 +720,12 @@ export type ItemId =
   | 'planter_plastic'
   | 'planter_candy'
   | 'planter_blue_clay'
-  | 'planter_red_clay';
+  | 'planter_red_clay'
+  | 'robo_pass'
+  | 'red_drive'
+  | 'blue_drive'
+  | 'white_drive'
+  | 'glitched_drive';
 
 export interface ItemDef {
   id: ItemId;
@@ -728,15 +838,27 @@ export type BlenderRecipeId =
   | 'craft_soft_wax'
   | 'craft_hard_wax'
   | 'craft_micro_converter'
-  | 'craft_moon_charm';
+  | 'craft_moon_charm'
+  | 'craft_smooth_dice'
+  | 'craft_loaded_dice'
+  | 'craft_super_smoothie';
 
 export interface BlenderRecipeDef {
   id: BlenderRecipeId;
   outputItemId: ItemId;
   outputCount: number;
   honeyCost: number;
+  durationSec: number;
   ingredients: Partial<Record<ItemId, number>>;
   description: string;
+}
+
+export interface BlenderJob {
+  recipeId: BlenderRecipeId;
+  count: number;
+  durationSec: number;
+  progressSec: number;
+  startedAtMs: number;
 }
 
 export type NectarLevelsSave = Partial<Record<NectarKind, number>>;
@@ -869,14 +991,38 @@ export interface BadgeDef {
   tiers: [BadgeTierDef, BadgeTierDef, BadgeTierDef, BadgeTierDef, BadgeTierDef];
 }
 
+export type BeequipStatKey =
+  | 'beeGatherBonus'
+  | 'beeConvertBonus'
+  | 'beeAttackBonus'
+  | 'beeSpeedBonus'
+  | 'beeAbilityBonus'
+  | 'pollenBonus'
+  | 'whitePollenBonus'
+  | 'bluePollenBonus'
+  | 'redPollenBonus'
+  | 'capacityBonus'
+  | 'convertBonus'
+  | 'speedBonus'
+  | 'attackBonus'
+  | 'defenseBonus'
+  | 'critChanceBonus'
+  | 'critPowerBonus';
+
+export interface BeequipStatRoll {
+  key: BeequipStatKey;
+  value: number;
+}
+
 export interface BeequipSaveEntry {
   uid: string;
   beequipId: string;
   equippedBeeUid: string | null;
   level: number;
+  rolls?: BeequipStatRoll[];
 }
 
-export type AmuletKind = 'star' | 'moon' | 'king_beetle' | 'stick_bug';
+export type AmuletKind = 'star' | 'moon' | 'king_beetle' | 'stick_bug' | 'cog';
 
 export interface AmuletBonuses {
   capacityBonus: number;
@@ -930,9 +1076,196 @@ export interface KingBeetleAmuletTierDef {
   baseBonuses: Partial<AmuletBonuses>;
 }
 
+export interface CogAmuletTierDef {
+  tier: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  requiredBestRound: number;
+  honeyCost: number;
+  cogCost: number;
+  color: string;
+  baseBonuses: Partial<AmuletBonuses>;
+}
+
+export type DriveItemId = 'red_drive' | 'blue_drive' | 'white_drive' | 'glitched_drive';
+
+export type RoboUpgradeId =
+  | 'robo_white_boost'
+  | 'robo_blue_boost'
+  | 'robo_red_boost'
+  | 'robo_all_pollen'
+  | 'robo_capacity'
+  | 'robo_convert'
+  | 'robo_attack'
+  | 'robo_speed'
+  | 'robo_crit'
+  | 'robo_ability_power'
+  | 'robo_cog_bonus'
+  | 'robo_time_extend';
+
+export interface RoboUpgradeDef {
+  id: RoboUpgradeId;
+  name: string;
+  description: string;
+  cogCost: number;
+  maxStacks: number;
+  color: string;
+  bonuses: Partial<{
+    pollenBonus: number;
+    whitePollenBonus: number;
+    bluePollenBonus: number;
+    redPollenBonus: number;
+    capacityBonus: number;
+    convertBonus: number;
+    attackBonus: number;
+    speedBonus: number;
+    critChanceBonus: number;
+    cogGainBonus: number;
+    extraTimeSec: number;
+  }>;
+}
+
+export type RoboMobKind = 'mechsquito' | 'cogmower' | 'mega_mechsquito' | 'golden_cogmower';
+
+export interface RoboMobDef {
+  kind: RoboMobKind;
+  name: string;
+  baseHp: number;
+  damage: number;
+  speed: number;
+  aggroRadius: number;
+  attackCooldown: number;
+  minRound: number;
+  cogReward: number;
+  stickerChance: number;
+  bodyColor: string;
+  accentColor: string;
+}
+
+export interface RoboRunState {
+  active: boolean;
+  phase: 'round' | 'upgrade_choice';
+  round: number;
+  remainingSec: number;
+  maxRoundSec: number;
+  targetFieldId: FieldId;
+  targetPollen: number;
+  pollenCollected: number;
+  targetMobs: number;
+  mobsDefeated: number;
+  cogsInRun: number;
+  selectedUpgrades: RoboUpgradeId[];
+  offeredUpgrades: RoboUpgradeId[];
+  rerollsUsed: number;
+  totalPollenInRun: number;
+  totalMobsInRun: number;
+}
+
+export interface DigitalBeeEnhancements {
+  redDrives: number;
+  blueDrives: number;
+  whiteDrives: number;
+  glitchedDrives: number;
+}
+
+export interface RoboChallengeSaveState {
+  bestRound: number;
+  totalCogsEarned: number;
+  runsCompleted: number;
+  lastFreePassAtMs?: number;
+  activeRun: RoboRunState | null;
+  digitalEnhancements?: DigitalBeeEnhancements;
+}
+
+export type StickerId =
+  | 'simple_sun'
+  | 'golden_flower'
+  | 'honey_drop'
+  | 'blue_hive'
+  | 'crimson_flame'
+  | 'cobalt_star'
+  | 'rubber_duck'
+  | 'robot_bee'
+  | 'cog_gear'
+  | 'glitch_cube'
+  | 'diamond_crown'
+  | 'traffic_light'
+  | 'tiny_house'
+  | 'rainbow_cloud'
+  | 'mythic_egg_sticker';
+
+export type StickerRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export interface StickerDef {
+  id: StickerId;
+  name: string;
+  rarity: StickerRarity;
+  rarityLabel: string;
+  description: string;
+  sourceHint: string;
+  color: string;
+  accentColor: string;
+  stackRewardHoney: number;
+  stackRewardTickets: number;
+  stackBonusLabel: string;
+  stackBonus: Partial<{
+    pollenBonus: number;
+    whitePollenBonus: number;
+    bluePollenBonus: number;
+    redPollenBonus: number;
+    capacityBonus: number;
+    convertBonus: number;
+    attackBonus: number;
+    speedBonus: number;
+    critChanceBonus: number;
+    instantConvertRatio: number;
+  }>;
+}
+
+export interface StickerSaveState {
+  owned: Partial<Record<StickerId, number>>;
+  stacked: StickerId[];
+  totalDiscovered: number;
+}
+
 export interface AchievementSaveState {
   unlockedIds: string[];
   claimedIds: string[];
+}
+
+export interface FieldWindEntry {
+  fieldId: FieldId;
+  stacks: number;
+  untilMs: number;
+}
+
+export interface WindShrineDonationLog {
+  itemId: ItemId;
+  amount: number;
+  favorGained: number;
+  windsGranted: Array<{ fieldId: FieldId; stacks: number }>;
+  wildWindyFieldId: FieldId | null;
+  tamedWindyBee: boolean;
+  bonusLootLabel?: string;
+  spiritMessage: string;
+  atMs: number;
+}
+
+export interface WindShrineSaveState {
+  favor: number;
+  totalDonations: number;
+  cloudVialsDonated: number;
+  lastDonationAtMs?: number;
+  activeWinds: Partial<Record<FieldId, FieldWindEntry>>;
+  lastResult?: WindShrineDonationLog | null;
+}
+
+export interface ShrineOfferingDef {
+  itemId: ItemId;
+  favorPerUnit: number;
+  maxPerDonation: number;
+  windTier: 1 | 2 | 3 | 4;
+  wildWindyChance: number;
+  note: string;
 }
 
 export interface GameSaveState {
@@ -953,6 +1286,8 @@ export interface GameSaveState {
   unlockedBoots: BootsId[];
   beltId: BeltId | null;
   unlockedBelts: BeltId[];
+  guardId?: GuardId | null;
+  unlockedGuards?: GuardId[];
   hiveSlots: number;
   treats: number;
   starTreats: number;
@@ -969,11 +1304,19 @@ export interface GameSaveState {
   bearQuests: Record<BearId, BearQuestProgress>;
   dispenserLastClaim: Record<DispenserId, number>;
   fieldBoosterFieldId: FieldId | null;
+  fieldBoosterExtraFieldId?: FieldId | null;
+  fieldBoosterMult?: number;
+  hotbarSlots?: HotbarAssignableId[];
+  blenderQueue?: BlenderJob | null;
   planters?: PlanterSaveEntry[];
   nectars?: NectarLevelsSave;
   events?: WorldEventsSaveState;
   beequips?: BeequipSaveEntry[];
   achievements?: AchievementSaveState;
+  cogs?: number;
+  roboChallenge?: RoboChallengeSaveState;
+  stickers?: StickerSaveState;
+  windShrine?: WindShrineSaveState;
   stats: GameStats;
   muted: boolean;
   screenShake?: boolean;
@@ -982,6 +1325,7 @@ export interface GameSaveState {
 export interface TabBadgeCounts {
   swarm: number;
   shop: number;
+  inventory: number;
   map: number;
   quests: number;
   newLocations: number;
@@ -1015,6 +1359,7 @@ export interface HudSnapshot {
   convertRate: number;
   toolId: ToolId;
   toolName: string;
+  guardId: GuardId | null;
   sprinklerId: SprinklerId | null;
   placedSprinklersCount: number;
   maxSprinklers: number;
@@ -1032,7 +1377,9 @@ export interface HudSnapshot {
   pollenMultiplier: number;
   pollenByColor: PollenByColor;
   buffs: BuffHudEntry[];
-  hotbarCounts: Record<HotbarItemId, number>;
+  hotbarSlots: HotbarAssignableId[];
+  hotbarCounts: Record<HotbarAssignableId, number>;
+  blenderQueue: BlenderJob | null;
   activeQuests: ActiveQuestTrackerEntry[];
   nearBear: {
     id: BearId;
@@ -1091,4 +1438,41 @@ export interface HudSnapshot {
   } | null;
   stickBugCooldownSec?: number;
   magicBeanCount?: number;
+  cogs?: number;
+  roboPassCount?: number;
+  stackedStickersCount?: number;
+  totalOwnedStickersCount?: number;
+  roboChallenge?: {
+    active: boolean;
+    phase: 'round' | 'upgrade_choice';
+    round: number;
+    remainingSec: number;
+    targetFieldId: FieldId;
+    targetFieldName: string;
+    pollenCollected: number;
+    targetPollen: number;
+    mobsDefeated: number;
+    targetMobs: number;
+    cogsInRun: number;
+  } | null;
+  nearWindShrine?: {
+    ready: boolean;
+    remainingSec: number;
+    unlocked: boolean;
+  } | null;
+  activeFieldWinds?: Array<{
+    fieldId: FieldId;
+    fieldName: string;
+    stacks: number;
+    pollenBonusPct: number;
+    instantConvertPct: number;
+    remainingSec: number;
+  }>;
+  currentFieldWind?: {
+    fieldId: FieldId;
+    stacks: number;
+    pollenBonusPct: number;
+    instantConvertPct: number;
+    remainingSec: number;
+  } | null;
 }

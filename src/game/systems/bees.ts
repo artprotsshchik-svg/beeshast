@@ -169,6 +169,11 @@ export function getGiftedBonuses(bees: OwnedBee[]): GiftedBonuses {
         summary.convertRateBonus += 0.15;
         summary.lootLuckBonus += 0.1;
         break;
+      case 'digital':
+        summary.pollenBonus += 0.12;
+        summary.critChanceBonus += 0.05;
+        summary.instantConvertBonus += 0.04;
+        break;
     }
   }
 

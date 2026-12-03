@@ -6,7 +6,9 @@ import {
   addTabbyLoveStack,
   getActiveSynergies,
   getColorPollenBuffMultiplier,
+  getDigitalDriveBonuses,
   getFieldAt,
+  getFieldWindBonus,
   getGatherCoefficient,
   getGiftedBonuses,
   getNearestField,
@@ -131,7 +133,8 @@ export class TokenController {
       if (f.pollen <= 0.5) {
         ctx.markFlowerHarvested(f, f.regrowDuration);
       }
-      const icRatio = Math.max(0, Math.min(1, options?.instantConvertRatio ?? 0));
+      const windInstant = getFieldWindBonus(save, f.fieldId).instantConvertBonus;
+      const icRatio = Math.max(0, Math.min(0.95, (options?.instantConvertRatio ?? 0) + windInstant));
       const instantHoney = rawTake * icRatio;
       const backpackPollen = rawTake - instantHoney;
       batch[f.pollenColor] += backpackPollen;
@@ -257,6 +260,11 @@ export class TokenController {
           ctx.damageBoss(boss, burstAmount * 1.45 * attackMult);
         }
       }
+      for (const rm of ctx.getRoboMobs()) {
+        if (rm.hp > 0 && Math.hypot(rm.x - token.x, rm.y - token.y) <= 220) {
+          ctx.damageRoboMob(rm, burstAmount * 1.4 * attackMult);
+        }
+      }
       const totalBurst = batch.white + batch.blue + batch.red;
       if (totalBurst > 0) {
         let added = 0;
@@ -273,6 +281,7 @@ export class TokenController {
         if (added > 0) {
           ctx.addBackpackColors(addedByColor);
           ctx.pulseBackpack(1);
+          ctx.onFieldPollenGathered(field.id, added);
           ctx.emitColoredPollenNumbers(addedByColor, token.x, token.y - 24);
         }
       }
@@ -373,6 +382,19 @@ export class TokenController {
               { x: boss.x, y: boss.y - 54 },
             ],
             '#F43F5E',
+          );
+          hits++;
+        }
+      }
+      for (const rm of ctx.getRoboMobs()) {
+        if (rm.hp > 0 && Math.hypot(rm.x - token.x, rm.y - token.y) <= 350) {
+          ctx.damageRoboMob(rm, spikeDmg * 1.25);
+          ctx.spawnLightning(
+            [
+              { x: rm.x, y: rm.y + 18 },
+              { x: rm.x, y: rm.y - 42 },
+            ],
+            '#22D3EE',
           );
           hits++;
         }
@@ -524,6 +546,52 @@ export class TokenController {
         `ПОДАРОК! +${honeyGift} мёда${gotTicket ? ' +1🎫' : ''}`,
         '#4ADE80',
       );
+      ctx.emitHudSnapshot();
+      return;
+    }
+
+    if (token.kind === 'mind_hack') {
+      soundEngine.playAbility('bolt');
+      ctx.triggerElectricFlash(0.24);
+      ctx.applyBuff('focus');
+      const digital = getDigitalDriveBonuses(save);
+      const glitchedDrives = save.roboChallenge?.digitalEnhancements?.glitchedDrives ?? 0;
+      const maxTargets = 12 + Math.floor(glitchedDrives / 2);
+      const candidates: FlowerEntity[] = [];
+      ctx.forEachFlowerInBox(
+        token.x - 240,
+        token.x + 240,
+        token.y - 240,
+        token.y + 240,
+        (f) => {
+          if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) candidates.push(f);
+          return true;
+        },
+      );
+      const picked = candidates.slice(0, maxTargets);
+      for (let i = 0; i < Math.min(5, picked.length); i++) {
+        ctx.spawnLightning(
+          [
+            { x: token.x, y: token.y - 24 },
+            { x: picked[i].x, y: picked[i].y },
+          ],
+          '#22D3EE',
+        );
+      }
+      const powerMult = 1 + digital.pollenBonus;
+      this.collectFlowersList(picked, 26 * coeff * powerMult, field.pollenMult, ctx, {
+        instantConvertRatio: Math.min(0.65, 0.22 + digital.instantConvertRatio * 2),
+        fxColor: '#22D3EE',
+      });
+      const hackDmg = Math.max(38, (35 + save.bees.length * 10 + glitchedDrives * 6) * attackMult);
+      for (const rm of ctx.getRoboMobs()) {
+        if (rm.hp > 0 && Math.hypot(rm.x - token.x, rm.y - token.y) <= 280) {
+          ctx.damageRoboMob(rm, hackDmg);
+        }
+      }
+      ctx.spawnShockwave(token.x, token.y, 210, '#22D3EE');
+      ctx.spawnParticles(token.x, token.y, '#E879F9', 12, 185);
+      ctx.spawnCritText(token.x, token.y - 34, 'ВЗЛОМ ПОЛЯ!', '#22D3EE');
       ctx.emitHudSnapshot();
       return;
     }

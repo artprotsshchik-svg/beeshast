@@ -14,6 +14,7 @@ import type {
   FloatGroupKey,
   FlowerEntity,
   MobEntity,
+  RoboMobEntity,
 } from '../render/types';
 
 export interface EngineRuntimeContext {
@@ -80,8 +81,11 @@ export interface EngineRuntimeContext {
   // Cross-subsystem queries/actions
   getMobs(): MobEntity[];
   getBosses(): BossEntity[];
+  getRoboMobs(): RoboMobEntity[];
   damageMob(mob: MobEntity, dmg: number): void;
   damageBoss(boss: BossEntity, dmg: number): void;
+  damageRoboMob(mob: RoboMobEntity, dmg: number): void;
+  damagePlayer(dmg: number, attackerName: string): void;
   spawnAbilityTokenNearPlayer(bee: BeeActor): void;
   getTokens(): AbilityTokenEntity[];
   activateToken(token: AbilityTokenEntity): void;

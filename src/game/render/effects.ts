@@ -36,7 +36,7 @@ export function drawToolZoneIndicator(
   ctx.lineWidth = 2;
   ctx.setLineDash([7, 5]);
 
-  if (tool.shape === 'magnet_circle') {
+  if (tool.shape === 'magnet_circle' || tool.shape === 'pulse_ring') {
     ctx.beginPath();
     ctx.arc(0, 0, tool.range, 0, Math.PI * 2);
     ctx.fill();
@@ -228,21 +228,21 @@ export function drawSwingArcs(
     ctx.fillStyle = sa.color;
     ctx.lineCap = 'round';
 
-    if (sa.shape === 'magnet_circle') {
-      // Expanding magnetic circle pulse
+    if (sa.shape === 'magnet_circle' || sa.shape === 'pulse_ring') {
+      // Expanding circle / pulse wave
       const curR = sa.radius * (0.35 + p * 0.65);
-      ctx.globalAlpha = (1 - p) * 0.2;
+      ctx.globalAlpha = (1 - p) * (sa.shape === 'pulse_ring' ? 0.28 : 0.2);
       ctx.beginPath();
       ctx.arc(0, 0, curR, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.globalAlpha = (1 - p) * 0.85;
-      ctx.lineWidth = 4.5;
+      ctx.globalAlpha = (1 - p) * 0.88;
+      ctx.lineWidth = sa.shape === 'pulse_ring' ? 5.5 : 4.5;
       ctx.beginPath();
       ctx.arc(0, 0, curR, 0, Math.PI * 2);
       ctx.stroke();
 
-      ctx.globalAlpha = (1 - p) * 0.55;
+      ctx.globalAlpha = (1 - p) * 0.58;
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(0, 0, curR * 0.65, 0, Math.PI * 2);
@@ -268,12 +268,37 @@ export function drawSwingArcs(
         ctx.arc(0, 0, curR * band, startA, endA);
         ctx.stroke();
       }
-    } else if (sa.shape === 'narrow_fast') {
-      // Fast double slash arc for clippers
+    } else if (sa.shape === 'narrow_fast' || sa.shape === 'scythe_arc') {
+      // Fast crescent slash arc for clippers & scythes
       const halfRad = ((sa.arcDeg * 0.5) * Math.PI) / 180;
       const startA = sa.lookAngle - halfRad;
       const endA = sa.lookAngle + halfRad;
       const curR = sa.radius * (0.5 + p * 0.5);
+
+      ctx.globalAlpha = (1 - p) * (sa.shape === 'scythe_arc' ? 0.34 : 0.28);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, curR, startA, endA);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = (1 - p) * 0.94;
+      ctx.lineWidth = sa.shape === 'scythe_arc' ? 7 : 5.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, curR, startA, endA);
+      ctx.stroke();
+
+      ctx.globalAlpha = (1 - p) * 0.68;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, curR * 0.72, startA, endA);
+      ctx.stroke();
+    } else if (sa.shape === 'petal_wave') {
+      // Petal wave + spinning blossom arcs
+      const halfRad = ((sa.arcDeg * 0.5) * Math.PI) / 180;
+      const startA = sa.lookAngle - halfRad;
+      const endA = sa.lookAngle + halfRad;
+      const curR = sa.radius * (0.4 + p * 0.6);
 
       ctx.globalAlpha = (1 - p) * 0.28;
       ctx.beginPath();
@@ -282,17 +307,27 @@ export function drawSwingArcs(
       ctx.closePath();
       ctx.fill();
 
-      ctx.globalAlpha = (1 - p) * 0.92;
-      ctx.lineWidth = 5.5;
+      ctx.globalAlpha = (1 - p) * 0.9;
+      ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.arc(0, 0, curR, startA, endA);
       ctx.stroke();
 
-      ctx.globalAlpha = (1 - p) * 0.65;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, curR * 0.72, startA, endA);
-      ctx.stroke();
+      ctx.globalAlpha = (1 - p) * 0.85;
+      for (let i = -2; i <= 2; i++) {
+        const a = sa.lookAngle + (i * halfRad) / 2.2;
+        ctx.beginPath();
+        ctx.ellipse(
+          Math.cos(a) * curR * 0.88,
+          Math.sin(a) * curR * 0.88,
+          6,
+          3.2,
+          a,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
     } else {
       // Sector trail matching small_sector / wide_sector / super_sector
       const halfRad = ((sa.arcDeg * 0.5) * Math.PI) / 180;

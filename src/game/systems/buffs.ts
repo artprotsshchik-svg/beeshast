@@ -25,6 +25,12 @@ export const BUFF_IDS: BuffId[] = [
   'tropical_boost',
   'gumdrops_boost',
   'cloud_boost',
+  'festive_blessing',
+  'super_smoothie_boost',
+  'red_drive_boost',
+  'blue_drive_boost',
+  'white_drive_boost',
+  'glitched_drive_boost',
 ];
 
 export function createInitialActiveBuffs(): ActiveBuffs {

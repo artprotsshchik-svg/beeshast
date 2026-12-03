@@ -13,5 +13,7 @@ export * from './systems/events';
 export * from './systems/beequips';
 export * from './systems/badges';
 export * from './systems/amulets';
+export * from './systems/roboChallenge';
+export * from './systems/stickers';
+export * from './systems/windShrine';
 export * from './systems/save';
-

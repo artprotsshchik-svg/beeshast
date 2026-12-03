@@ -714,10 +714,26 @@ export function drawDispensers(
   ctx: CanvasRenderingContext2D,
   save: GameSaveState,
   nearDispenserId: DispenserId | null,
+  viewMinX?: number,
+  viewMaxX?: number,
+  viewMinY?: number,
+  viewMaxY?: number,
 ) {
   const nowMs = Date.now();
   ctx.save();
   for (const disp of DISPENSERS) {
+    if (
+      viewMinX !== undefined &&
+      viewMaxX !== undefined &&
+      viewMinY !== undefined &&
+      viewMaxY !== undefined &&
+      (disp.x < viewMinX - 80 ||
+        disp.x > viewMaxX + 80 ||
+        disp.y < viewMinY - 80 ||
+        disp.y > viewMaxY + 80)
+    ) {
+      continue;
+    }
     const status = getDispenserStatus(save, disp.id, nowMs);
     const near = nearDispenserId === disp.id;
 
@@ -755,6 +771,35 @@ export function drawDispensers(
     ctx.beginPath();
     ctx.roundRect(-11, -17, 22, 12, 5);
     ctx.fill();
+
+    ctx.fillStyle = '#FFFFFF';
+    if (disp.id === 'glue_dispenser' || disp.id === 'blueberry_dispenser' || disp.id === 'strawberry_dispenser') {
+      ctx.beginPath();
+      ctx.arc(0, -11, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (disp.id === 'royal_jelly_dispenser') {
+      ctx.beginPath();
+      ctx.moveTo(-5, -9);
+      ctx.lineTo(-3, -15);
+      ctx.lineTo(0, -11);
+      ctx.lineTo(3, -15);
+      ctx.lineTo(5, -9);
+      ctx.closePath();
+      ctx.fill();
+    } else if (
+      disp.id === 'red_field_booster' ||
+      disp.id === 'blue_field_booster' ||
+      disp.id === 'mountain_field_booster' ||
+      disp.id === 'field_booster'
+    ) {
+      ctx.beginPath();
+      ctx.moveTo(0, -16);
+      ctx.lineTo(4.5, -11);
+      ctx.lineTo(0, -6);
+      ctx.lineTo(-4.5, -11);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     ctx.font = '800 10px "Rubik", sans-serif';
     ctx.textAlign = 'center';

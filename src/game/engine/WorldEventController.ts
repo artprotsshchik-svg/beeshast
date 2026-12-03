@@ -4,6 +4,8 @@ import {
   FIELDS,
   HONEYSTORM_DROP_INTERVAL_SEC,
   HONEYSTORM_DURATION_SEC,
+  ROBO_MOBS,
+  ROBO_UPGRADE_BY_ID,
   SPROUT_LIFETIME_SEC,
   SPROUT_SPAWN_INTERVAL_SEC,
   SPROUT_TIER_BY_ID,
@@ -14,28 +16,47 @@ import {
 import {
   addDirectHoney,
   addInventoryItem,
+  addSticker,
   applySproutRewards,
   applyStickBugRewards,
+  buyRoboRunUpgrade,
   canStartHoneystorm,
   canStartStickBug,
+  completeCurrentRoboRound,
   computeSproutPollenTarget,
   computeSproutRewards,
   computeStickBugMaxHp,
   consumeInventoryItem,
+  finishRoboChallengeRun,
   getFieldAt,
   isFieldGateOpen,
+  isRoboRoundObjectiveMet,
   pickSproutField,
+  recordRoboRunMobKill,
+  recordRoboRunPollen,
+  rerollRoboRunUpgrades,
   rollSproutTier,
+  rollStickerDrop,
+  skipRoboRunUpgradeAndContinue,
   startHoneystormSave,
+  startRoboChallengeRun,
   startStickBugSave,
 } from '../logic';
 import type {
   ActiveSproutEntity,
   HoneyDropEntity,
+  RoboMobEntity,
   StickBugEntity,
   StickTotemEntity,
 } from '../render/types';
-import type { FieldDef, FieldId, GameSaveState, ItemId } from '../types';
+import type {
+  FieldDef,
+  FieldId,
+  GameSaveState,
+  ItemId,
+  RoboMobKind,
+  RoboUpgradeId,
+} from '../types';
 import type { EngineRuntimeContext } from './EngineContext';
 
 export class WorldEventController {
@@ -44,9 +65,13 @@ export class WorldEventController {
   public honeyDrops: HoneyDropEntity[] = [];
   public stickBug: StickBugEntity | null = null;
   public stickTotems: StickTotemEntity[] = [];
+  public roboMobs: RoboMobEntity[] = [];
 
   private wildSproutTimer = 36; // First wild sprout arrives relatively early
   private honeystormDropTimer = 0;
+  private roboSpawnTimer = 0.8;
+  private roboTimerFloat = 0;
+  private roboRoundSyncKey = '';
 
   public clear() {
     this.activeSprout = null;
@@ -54,8 +79,12 @@ export class WorldEventController {
     this.honeyDrops = [];
     this.stickBug = null;
     this.stickTotems = [];
+    this.roboMobs = [];
     this.wildSproutTimer = 36;
     this.honeystormDropTimer = 0;
+    this.roboSpawnTimer = 0.8;
+    this.roboTimerFloat = 0;
+    this.roboRoundSyncKey = '';
   }
 
   public plantMagicBean(
@@ -155,17 +184,32 @@ export class WorldEventController {
     pollenAmount: number,
     ctx: EngineRuntimeContext,
   ) {
-    if (!this.activeSprout || pollenAmount <= 0) return;
-    if (this.activeSprout.fieldId !== fieldId) return;
+    if (pollenAmount <= 0) return;
 
-    this.activeSprout.pollenRemaining = Math.max(
-      0,
-      this.activeSprout.pollenRemaining - pollenAmount,
-    );
-    this.activeSprout.popHit = 0.25;
+    if (this.activeSprout && this.activeSprout.fieldId === fieldId) {
+      this.activeSprout.pollenRemaining = Math.max(
+        0,
+        this.activeSprout.pollenRemaining - pollenAmount,
+      );
+      this.activeSprout.popHit = 0.25;
 
-    if (this.activeSprout.pollenRemaining <= 0) {
-      this.popActiveSprout(ctx);
+      if (this.activeSprout.pollenRemaining <= 0) {
+        this.popActiveSprout(ctx);
+      }
+    }
+
+    const save = ctx.getSaveState();
+    const run = save.roboChallenge?.activeRun;
+    if (run && run.active && run.phase === 'round' && run.targetFieldId === fieldId) {
+      let roundReady = false;
+      ctx.setSaveState((prev) => {
+        const next = recordRoboRunPollen(prev, fieldId, pollenAmount);
+        roundReady = isRoboRoundObjectiveMet(next.roboChallenge?.activeRun);
+        return next;
+      });
+      if (roundReady) {
+        this.completeRoboRound(ctx);
+      }
     }
   }
 
@@ -178,8 +222,15 @@ export class WorldEventController {
     const field = FIELD_BY_ID[sprout.fieldId] ?? FIELDS[0];
     const tier = SPROUT_TIER_BY_ID[sprout.tierId];
     const rewards = computeSproutRewards(sprout.tierId, field, Math.random());
+    const droppedSticker = rollStickerDrop('sprout', Math.random(), Math.random());
 
-    ctx.setSaveState((prev) => applySproutRewards(prev, rewards, Date.now()));
+    ctx.setSaveState((prev) => {
+      let next = applySproutRewards(prev, rewards, Date.now());
+      if (droppedSticker) {
+        next = addSticker(next, droppedSticker.id, 1);
+      }
+      return next;
+    });
 
     soundEngine.playQuestComplete();
     ctx.addTrauma(0.32);
@@ -192,6 +243,9 @@ export class WorldEventController {
       `${tier.name}! +${rewards.honey} мёда`,
       tier.color,
     );
+    if (droppedSticker) {
+      ctx.spawnCritText(sprout.x, sprout.y - 68, `Стикер: ${droppedSticker.name}!`, droppedSticker.color);
+    }
 
     // Scatter a few bonus golden honey droplets right around the popped sprout
     for (let i = 0; i < 4; i++) {
@@ -212,9 +266,10 @@ export class WorldEventController {
       .slice(0, 3)
       .map((d) => `${UNIFIED_ITEM_DEFS[d.itemId]?.shortName ?? d.itemId} ×${d.count}`)
       .join(', ');
+    const stickerNote = droppedSticker ? ` · Стикер «${droppedSticker.name}»` : '';
     ctx.showBanner(
       `${tier.name} созрел!`,
-      `+${rewards.honey} мёда · +${rewards.treats} угощ. · +${rewards.tickets} бил. · ${dropsText}`,
+      `+${rewards.honey} мёда · +${rewards.treats} угощ. · +${rewards.tickets} бил. · ${dropsText}${stickerNote}`,
       tier.color,
       3.4,
     );
@@ -589,6 +644,373 @@ export class WorldEventController {
         bug.y += (dy / dist) * step;
       }
     }
+
+    // 5. Robo Bear Challenge update
+    this.updateRoboChallenge(dt, save, ctx);
+  }
+
+  private pickRoboMobKind(round: number): RoboMobKind {
+    const r = Math.random();
+    if (round >= 5 && r < 0.22) return 'mega_mechsquito';
+    if (round >= 4 && r < 0.34) return 'golden_cogmower';
+    if (round >= 2 && r < 0.62) return 'cogmower';
+    return 'mechsquito';
+  }
+
+  private updateRoboChallenge(dt: number, save: GameSaveState, ctx: EngineRuntimeContext) {
+    const run = save.roboChallenge?.activeRun;
+    if (!run || !run.active || run.phase !== 'round') {
+      if (this.roboMobs.length > 0) this.roboMobs = [];
+      return;
+    }
+
+    const key = `${run.round}:${run.maxRoundSec}`;
+    if (this.roboRoundSyncKey !== key) {
+      this.roboRoundSyncKey = key;
+      this.roboTimerFloat = run.remainingSec;
+      this.roboSpawnTimer = 0.5;
+    }
+
+    this.roboTimerFloat -= dt;
+    const ceilSec = Math.max(0, Math.ceil(this.roboTimerFloat));
+    if (this.roboTimerFloat <= 0) {
+      let summary: ReturnType<typeof finishRoboChallengeRun> | null = null;
+      ctx.setSaveState((prev) => {
+        summary = finishRoboChallengeRun(prev);
+        return summary.state;
+      });
+      this.roboMobs = [];
+      this.roboRoundSyncKey = '';
+      soundEngine.playHurt();
+      const s = summary as ReturnType<typeof finishRoboChallengeRun> | null;
+      ctx.showBanner(
+        'Время Робо-Челленджа вышло!',
+        `Пройдено раундов: ${s?.roundReached ?? 0} · Набрано ${s?.cogsInRun ?? 0} шестерёнок`,
+        '#F87171',
+        3.4,
+      );
+      ctx.emitHudSnapshot();
+      return;
+    }
+
+    if (ceilSec !== run.remainingSec) {
+      ctx.setSaveState((prev) => {
+        const curRun = prev.roboChallenge?.activeRun;
+        if (!curRun || !curRun.active || curRun.phase !== 'round') return prev;
+        return {
+          ...prev,
+          roboChallenge: {
+            ...prev.roboChallenge!,
+            activeRun: {
+              ...curRun,
+              remainingSec: ceilSec,
+            },
+          },
+        };
+      });
+    }
+
+    const targetField = FIELD_BY_ID[run.targetFieldId] ?? FIELDS[0];
+    const mobsNeeded = Math.max(0, run.targetMobs - run.mobsDefeated);
+    const desiredAlive = Math.min(3, Math.max(1, mobsNeeded));
+    this.roboSpawnTimer -= dt;
+    if (this.roboMobs.length < desiredAlive && this.roboSpawnTimer <= 0) {
+      this.roboSpawnTimer = 1.6;
+      const kind = this.pickRoboMobKind(run.round);
+      const def = ROBO_MOBS[kind];
+      const maxHp = Math.round(def.baseHp * (1 + (run.round - 1) * 0.28));
+      const sx =
+        targetField.cx + (Math.random() - 0.5) * Math.max(60, targetField.halfW * 1.15);
+      const sy =
+        targetField.cy + (Math.random() - 0.5) * Math.max(60, targetField.halfH * 1.15);
+      this.roboMobs.push({
+        id: ctx.nextId(),
+        kind,
+        fieldId: targetField.id,
+        x: sx,
+        y: sy,
+        hp: maxHp,
+        maxHp,
+        attackTimer: 0.7,
+        hitFlash: 0,
+        bobPhase: Math.random() * Math.PI * 2,
+      });
+      ctx.spawnShockwave(sx, sy, 68, def.accentColor);
+    }
+
+    const pos = ctx.getPlayerPos();
+    for (const mob of this.roboMobs) {
+      if (mob.hp <= 0) continue;
+      const def = ROBO_MOBS[mob.kind];
+      mob.bobPhase += dt * 5.2;
+      mob.hitFlash = Math.max(0, mob.hitFlash - dt);
+      mob.attackTimer = Math.max(0, mob.attackTimer - dt);
+
+      const dx = pos.x - mob.x;
+      const dy = pos.y - mob.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= def.aggroRadius) {
+        if (dist > 28) {
+          const step = Math.min(dist, def.speed * dt);
+          mob.x += (dx / dist) * step;
+          mob.y += (dy / dist) * step;
+        }
+        if (dist <= 38 && mob.attackTimer <= 0) {
+          mob.attackTimer = def.attackCooldown;
+          ctx.damagePlayer(def.damage, def.name);
+        }
+      } else {
+        const hdx = targetField.cx - mob.x;
+        const hdy = targetField.cy - mob.y;
+        const hDist = Math.hypot(hdx, hdy);
+        if (hDist > 24) {
+          const step = Math.min(hDist, def.speed * 0.65 * dt);
+          mob.x += (hdx / hDist) * step;
+          mob.y += (hdy / hDist) * step;
+        }
+      }
+    }
+  }
+
+  public damageRoboMob(mob: RoboMobEntity, dmg: number, ctx: EngineRuntimeContext) {
+    if (mob.hp <= 0) return;
+    const def = ROBO_MOBS[mob.kind];
+    mob.hp = Math.max(0, mob.hp - dmg);
+    mob.hitFlash = 0.16;
+    if (mob.hp > 0) {
+      soundEngine.playHit();
+    }
+    ctx.spawnParticles(mob.x, mob.y - 10, def.accentColor, 3, 120);
+
+    if (mob.hp <= 0) {
+      this.roboMobs = this.roboMobs.filter((m) => m.id !== mob.id);
+      const droppedSticker = rollStickerDrop(
+        'robo',
+        Math.random() < def.stickerChance ? 0 : 1,
+        Math.random(),
+      );
+      let cogsAwarded = 0;
+      let roundReady = false;
+      ctx.setSaveState((prev) => {
+        const res = recordRoboRunMobKill(prev, def.cogReward);
+        cogsAwarded = res.cogsAwarded;
+        let next = res.state;
+        if (droppedSticker) {
+          next = addSticker(next, droppedSticker.id, 1);
+        }
+        roundReady = isRoboRoundObjectiveMet(next.roboChallenge?.activeRun);
+        return next;
+      });
+      soundEngine.playSuccess();
+      ctx.spawnShockwave(mob.x, mob.y, 78, def.accentColor);
+      ctx.spawnParticles(mob.x, mob.y - 10, '#22D3EE', 9, 150);
+      ctx.spawnCritText(
+        mob.x,
+        mob.y - 34,
+        `${def.name}: +${cogsAwarded} шест.`,
+        def.accentColor,
+      );
+      if (droppedSticker) {
+        ctx.spawnCritText(
+          mob.x,
+          mob.y - 58,
+          `Стикер: ${droppedSticker.name}!`,
+          droppedSticker.color,
+        );
+      }
+      if (roundReady) {
+        this.completeRoboRound(ctx);
+      } else {
+        ctx.emitHudSnapshot();
+      }
+    }
+  }
+
+  private completeRoboRound(ctx: EngineRuntimeContext) {
+    this.roboMobs = [];
+    this.roboRoundSyncKey = '';
+    const bonusSticker = rollStickerDrop('robo', Math.random(), Math.random());
+    let outcome: ReturnType<typeof completeCurrentRoboRound> | null = null;
+    ctx.setSaveState((prev) => {
+      const res = completeCurrentRoboRound(
+        prev,
+        Math.random(),
+        Math.random(),
+        Math.random(),
+      );
+      outcome = res;
+      if (res.ok && bonusSticker) {
+        return addSticker(res.state, bonusSticker.id, 1);
+      }
+      return res.state;
+    });
+
+    const res = outcome as ReturnType<typeof completeCurrentRoboRound> | null;
+    if (!res || !res.ok) return;
+
+    soundEngine.playQuestComplete();
+    const pos = ctx.getPlayerPos();
+    ctx.spawnShockwave(pos.x, pos.y, 210, '#22D3EE');
+    ctx.spawnHoneyOrbToCounter(pos.x, pos.y - 18);
+
+    const driveNote = res.driveReward
+      ? ` · +1 ${UNIFIED_ITEM_DEFS[res.driveReward]?.shortName ?? res.driveReward}`
+      : '';
+    const stickerNote = bonusSticker ? ` · Стикер «${bonusSticker.name}»` : '';
+
+    if (res.completedChallenge) {
+      ctx.showBanner(
+        `Робо-Челлендж 25/25 пройден!`,
+        `+${res.cogsAwarded} шест. · +${res.honeyAwarded} мёда · +${res.ticketsAwarded} бил.${driveNote}${stickerNote}`,
+        '#FACC15',
+        4.2,
+      );
+    } else {
+      ctx.showBanner(
+        `Раунд ${res.roundCleared} пройден!`,
+        `+${res.cogsAwarded} шест. · +${res.honeyAwarded} мёда${driveNote}${stickerNote} — выберите модуль!`,
+        '#22D3EE',
+        3.4,
+      );
+    }
+    ctx.emitHudSnapshot();
+  }
+
+  public startRoboChallenge(ctx: EngineRuntimeContext): boolean {
+    let outcome: ReturnType<typeof startRoboChallengeRun> | null = null;
+    ctx.setSaveState((prev) => {
+      const res = startRoboChallengeRun(prev, Math.random());
+      outcome = res;
+      return res.state;
+    });
+    const res = outcome as ReturnType<typeof startRoboChallengeRun> | null;
+    if (!res || !res.ok) {
+      if (res?.reason === 'not_enough_bees') {
+        ctx.showBanner(
+          'Нужно 15 пчёл!',
+          'Робо-Челлендж открывается при 15 пчёлах в улье',
+          '#22D3EE',
+          2.4,
+        );
+      } else if (res?.reason === 'no_pass') {
+        ctx.showBanner(
+          'Нет Робо-пропуска!',
+          'Заберите бесплатный пропуск или купите в вкладке Робо',
+          '#FBBF24',
+          2.4,
+        );
+      } else {
+        ctx.showBanner('Челлендж уже активен!', 'Завершите текущий забег', '#22D3EE', 2.0);
+      }
+      return false;
+    }
+
+    this.roboMobs = [];
+    this.roboRoundSyncKey = '';
+    const run = res.state.roboChallenge?.activeRun;
+    const fieldName = run ? (FIELD_BY_ID[run.targetFieldId]?.shortName ?? run.targetFieldId) : '';
+    soundEngine.playGateOpen();
+    ctx.showBanner(
+      'Робо-Челлендж начался! (Раунд 1)',
+      `Поле «${fieldName}» · Пыльца: ${run?.targetPollen ?? 0} · Роботы: ${run?.targetMobs ?? 0}`,
+      '#22D3EE',
+      3.5,
+    );
+    ctx.emitHudSnapshot();
+    return true;
+  }
+
+  public buyRoboUpgrade(upgradeId: RoboUpgradeId, ctx: EngineRuntimeContext): boolean {
+    let outcome: ReturnType<typeof buyRoboRunUpgrade> | null = null;
+    ctx.setSaveState((prev) => {
+      const res = buyRoboRunUpgrade(prev, upgradeId, Math.random());
+      outcome = res;
+      return res.state;
+    });
+    const res = outcome as ReturnType<typeof buyRoboRunUpgrade> | null;
+    if (!res || !res.ok) {
+      if (res?.reason === 'no_cogs') {
+        ctx.showBanner('Не хватает шестерёнок!', 'Выберите другой модуль или пропустите', '#FBBF24', 2.0);
+      }
+      return false;
+    }
+    this.roboMobs = [];
+    this.roboRoundSyncKey = '';
+    const upg = ROBO_UPGRADE_BY_ID[upgradeId];
+    const run = res.state.roboChallenge?.activeRun;
+    const fieldName = run ? (FIELD_BY_ID[run.targetFieldId]?.shortName ?? run.targetFieldId) : '';
+    soundEngine.playSuccess();
+    ctx.showBanner(
+      `Модуль: ${upg?.name ?? upgradeId} → Раунд ${run?.round ?? ''}`,
+      `Новое поле «${fieldName}» · Пыльца: ${run?.targetPollen ?? 0} · Роботы: ${run?.targetMobs ?? 0}`,
+      upg?.color ?? '#22D3EE',
+      3.4,
+    );
+    ctx.emitHudSnapshot();
+    return true;
+  }
+
+  public skipRoboUpgrade(ctx: EngineRuntimeContext): boolean {
+    let outcome: ReturnType<typeof skipRoboRunUpgradeAndContinue> | null = null;
+    ctx.setSaveState((prev) => {
+      const res = skipRoboRunUpgradeAndContinue(prev, Math.random());
+      outcome = res;
+      return res.state;
+    });
+    const res = outcome as ReturnType<typeof skipRoboRunUpgradeAndContinue> | null;
+    if (!res || !res.ok) return false;
+
+    this.roboMobs = [];
+    this.roboRoundSyncKey = '';
+    const run = res.state.roboChallenge?.activeRun;
+    const fieldName = run ? (FIELD_BY_ID[run.targetFieldId]?.shortName ?? run.targetFieldId) : '';
+    soundEngine.playGateOpen();
+    ctx.showBanner(
+      `Раунд ${run?.round ?? ''} начался!`,
+      `Поле «${fieldName}» · Пыльца: ${run?.targetPollen ?? 0} · Роботы: ${run?.targetMobs ?? 0}`,
+      '#22D3EE',
+      3.2,
+    );
+    ctx.emitHudSnapshot();
+    return true;
+  }
+
+  public rerollRoboUpgrades(ctx: EngineRuntimeContext): boolean {
+    let outcome: ReturnType<typeof rerollRoboRunUpgrades> | null = null;
+    ctx.setSaveState((prev) => {
+      const res = rerollRoboRunUpgrades(prev, Math.random(), Math.random(), Math.random());
+      outcome = res;
+      return res.state;
+    });
+    const res = outcome as ReturnType<typeof rerollRoboRunUpgrades> | null;
+    if (!res || !res.ok) {
+      ctx.showBanner('Мало шестерёнок для реролла!', undefined, '#FBBF24', 1.8);
+      return false;
+    }
+    soundEngine.playTokenPickup();
+    ctx.emitHudSnapshot();
+    return true;
+  }
+
+  public abandonRoboChallenge(ctx: EngineRuntimeContext): boolean {
+    let outcome: ReturnType<typeof finishRoboChallengeRun> | null = null;
+    ctx.setSaveState((prev) => {
+      const res = finishRoboChallengeRun(prev);
+      outcome = res;
+      return res.state;
+    });
+    const res = outcome as ReturnType<typeof finishRoboChallengeRun> | null;
+    if (!res || !res.ok) return false;
+    this.roboMobs = [];
+    this.roboRoundSyncKey = '';
+    ctx.showBanner(
+      'Забег Робо-Челленджа завершён',
+      `Пройдено раундов: ${res.roundReached} · Шестерёнок за забег: ${res.cogsInRun}`,
+      '#94A3B8',
+      2.8,
+    );
+    ctx.emitHudSnapshot();
+    return true;
   }
 
   private collectHoneyDrop(

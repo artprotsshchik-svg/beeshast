@@ -1,12 +1,47 @@
 import type {
   BeequipDef,
   BeequipId,
+  BeequipStatKey,
   WaxItemId,
   WaxShopOfferDef,
 } from '../types';
 
 export const MAX_BEEQUIP_LEVEL = 5; // BSS-approx (до 5 уровней воска на биквип)
 export const BEEQUIP_WAX_LEVEL_SCALE = 0.25; // +25% к бонусам за каждый уровень воска // BSS-approx
+export const MAX_BEEQUIP_STORAGE = 24; // BSS-approx лимит склада биквипов
+
+export const BEEQUIP_ROLL_POOL: Array<{
+  key: BeequipStatKey;
+  label: string;
+  min: number;
+  max: number;
+}> = [
+  { key: 'beeGatherBonus', label: 'сбор пчелы', min: 0.04, max: 0.12 },
+  { key: 'beeConvertBonus', label: 'конверт. пчелы', min: 0.04, max: 0.14 },
+  { key: 'beeAttackBonus', label: 'урон пчелы', min: 0.05, max: 0.15 },
+  { key: 'beeSpeedBonus', label: 'скорость пчелы', min: 0.03, max: 0.1 },
+  { key: 'beeAbilityBonus', label: 'жетоны пчелы', min: 0.03, max: 0.1 },
+  { key: 'pollenBonus', label: 'пыльца роя', min: 0.02, max: 0.06 },
+  { key: 'whitePollenBonus', label: 'белая пыльца', min: 0.03, max: 0.09 },
+  { key: 'bluePollenBonus', label: 'синяя пыльца', min: 0.03, max: 0.09 },
+  { key: 'redPollenBonus', label: 'красная пыльца', min: 0.03, max: 0.09 },
+  { key: 'capacityBonus', label: 'ёмкость рюкзака', min: 0.02, max: 0.07 },
+  { key: 'convertBonus', label: 'конвертация', min: 0.03, max: 0.08 },
+  { key: 'speedBonus', label: 'бег героя', min: 0.01, max: 0.04 },
+  { key: 'attackBonus', label: 'атака роя', min: 0.02, max: 0.07 },
+  { key: 'defenseBonus', label: 'защита героя', min: 0.01, max: 0.04 },
+  { key: 'critChanceBonus', label: 'крит-шанс', min: 0.01, max: 0.03 },
+  { key: 'critPowerBonus', label: 'крит-урон', min: 0.04, max: 0.14 },
+];
+
+export const BEEQUIP_STAT_LABEL: Record<BeequipStatKey, string> =
+  BEEQUIP_ROLL_POOL.reduce(
+    (acc, item) => {
+      acc[item.key] = item.label;
+      return acc;
+    },
+    {} as Record<BeequipStatKey, string>,
+  );
 
 export const BEEQUIPS: BeequipDef[] = [
   {

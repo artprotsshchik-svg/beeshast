@@ -6,9 +6,11 @@ import type {
   BeltId,
   BootsId,
   EggId,
-  HotbarItemId,
+  GuardId,
+  HotbarAssignableId,
   MaskId,
   SprinklerId,
+  StickerId,
   ToolId,
 } from '../game/types';
 import {
@@ -18,9 +20,12 @@ import {
   BELT_BY_ID,
   BOOTS_BY_ID,
   EGG_BY_ID,
+  GUARD_BY_ID,
   MASK_BY_ID,
   SPRINKLER_BY_ID,
+  STICKER_BY_ID,
   TOOL_BY_ID,
+  UNIFIED_ITEM_DEFS,
 } from '../game/catalog';
 
 const OUTLINE = '#2D1B0E';
@@ -186,6 +191,14 @@ export const BeeAvatarIcon: React.FC<{
             <rect x="24" y="18.5" width="3" height="2" fill="#38BDF8" />
             <rect x="28" y="18.5" width="3" height="2" fill="#38BDF8" />
           </>
+        ) : speciesId === 'digital' ? (
+          <>
+            <rect x="22" y="16.5" width="10.5" height="6" rx="1.5" fill="#0F172A" stroke="#22D3EE" strokeWidth="1.2" />
+            <rect x="24" y="18.5" width="2.5" height="2" fill="#22D3EE" />
+            <rect x="28" y="18.5" width="2.5" height="2" fill="#E879F9" />
+            <line x1="15" y1="13" x2="13" y2="7" stroke="#22D3EE" strokeWidth="1.5" strokeLinecap="round" />
+            <circle cx="13" cy="6.5" r="1.7" fill="#E879F9" />
+          </>
         ) : (
           <>
             <circle cx="25.5" cy="20" r="2.3" fill="#1C1917" />
@@ -345,6 +358,57 @@ export const ToolSvgIcon: React.FC<{
           strokeWidth="2"
         />
       )}
+      {toolId === 'pulsar' && (
+        <g>
+          <circle cx="27" cy="14" r="8" fill={tool.color} stroke={OUTLINE} strokeWidth="2" />
+          <circle cx="27" cy="14" r="4" fill="none" stroke="#FFFFFF" strokeWidth="1.8" />
+        </g>
+      )}
+      {toolId === 'electro_magnet' && (
+        <g>
+          <path d="M19 14A7 7 0 1 1 29 24" fill="none" stroke={tool.color} strokeWidth="5" strokeLinecap="round" />
+          <path d="M25 11L29 8L27 14L31 12" fill="none" stroke="#FEF08A" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      )}
+      {(toolId === 'honey_dipper' || toolId === 'porcelain_dipper') && (
+        <g>
+          <rect x="21" y="7" width="12" height="11" rx="5" transform="rotate(-35 27 12.5)" fill={tool.color} stroke={OUTLINE} strokeWidth="2" />
+          <line x1="22" y1="11" x2="31" y2="16" stroke={toolId === 'porcelain_dipper' ? '#CBD5E1' : '#92400E'} strokeWidth="2" />
+        </g>
+      )}
+      {toolId === 'bubble_wand' && (
+        <g>
+          <circle cx="27" cy="13" r="8" fill="#BAE6FD" fillOpacity="0.6" stroke={tool.color} strokeWidth="3.2" />
+          <circle cx="24" cy="10" r="2" fill="#FFFFFF" />
+        </g>
+      )}
+      {(toolId === 'scythe' || toolId === 'dark_scythe') && (
+        <path
+          d="M21 17C24 8 34 6 36 16C31 12 27 14 24 20Z"
+          fill={tool.color}
+          stroke={OUTLINE}
+          strokeWidth="2"
+        />
+      )}
+      {toolId === 'petal_wand' && (
+        <g>
+          <circle cx="27" cy="13" r="7.5" fill={tool.color} stroke={OUTLINE} strokeWidth="1.8" />
+          <circle cx="27" cy="13" r="3" fill="#FEF08A" stroke={OUTLINE} strokeWidth="1.2" />
+        </g>
+      )}
+      {toolId === 'tide_popper' && (
+        <g>
+          <path d="M19 18L30 7L35 15L23 22Z" fill={tool.color} stroke={OUTLINE} strokeWidth="2" />
+          <path d="M29 6L36 6L34 13Z" fill="#BAE6FD" stroke={OUTLINE} strokeWidth="1.4" />
+        </g>
+      )}
+      {toolId === 'gummyballer' && (
+        <g>
+          <circle cx="27" cy="13" r="8" fill={tool.color} stroke={OUTLINE} strokeWidth="2" />
+          <circle cx="24.5" cy="10.5" r="2.5" fill="#FDE047" />
+          <circle cx="30" cy="15" r="2" fill="#A855F7" />
+        </g>
+      )}
     </svg>
   );
 };
@@ -498,7 +562,7 @@ export const SprinklerSvgIcon: React.FC<{
 };
 
 export const HotbarItemSvgIcon: React.FC<{
-  itemId: HotbarItemId;
+  itemId: HotbarAssignableId | 'robo_pass';
   sprinklerId?: SprinklerId | null;
   className?: string;
 }> = ({ itemId, sprinklerId, className = 'w-7 h-7' }) => {
@@ -561,17 +625,94 @@ export const HotbarItemSvgIcon: React.FC<{
       </svg>
     );
   }
-  // stinger
+  if (itemId === 'stinger') {
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <path
+          d="M27 7L17 24L11 29L13 19L27 7Z"
+          fill="#FB7185"
+          stroke={OUTLINE}
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <path d="M14 21L19 25" stroke="#FEF08A" strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (itemId === 'field_dice' || itemId === 'smooth_dice' || itemId === 'loaded_dice') {
+    const diceCol = UNIFIED_ITEM_DEFS[itemId]?.color ?? '#F8FAFC';
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <rect x="7" y="7" width="22" height="22" rx="5" fill={diceCol} stroke={OUTLINE} strokeWidth="2" />
+        <circle cx="13" cy="13" r="2" fill={itemId === 'loaded_dice' ? '#FEF08A' : OUTLINE} />
+        <circle cx="23" cy="13" r="2" fill={itemId === 'loaded_dice' ? '#FEF08A' : OUTLINE} />
+        <circle cx="18" cy="18" r="2.2" fill={itemId === 'smooth_dice' ? '#10B981' : itemId === 'loaded_dice' ? '#FEF08A' : OUTLINE} />
+        <circle cx="13" cy="23" r="2" fill={itemId === 'loaded_dice' ? '#FEF08A' : OUTLINE} />
+        <circle cx="23" cy="23" r="2" fill={itemId === 'loaded_dice' ? '#FEF08A' : OUTLINE} />
+      </svg>
+    );
+  }
+  if (itemId === 'micro_converter') {
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <rect x="9" y="8" width="18" height="20" rx="5" fill="#38BDF8" stroke={OUTLINE} strokeWidth="2" />
+        <path d="M18 11V25M13 16L18 11L23 16" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (itemId === 'magic_bean') {
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <path d="M18 7C25 8 28 15 26 22C24 28 17 30 12 27C8 24 9 14 18 7Z" fill="#4ADE80" stroke={OUTLINE} strokeWidth="2" />
+        <circle cx="15" cy="16" r="2" fill="#FEF08A" />
+        <circle cx="21" cy="22" r="2" fill="#F472B6" />
+      </svg>
+    );
+  }
+  if (itemId === 'gumdrops' || itemId === 'glue') {
+    const col = UNIFIED_ITEM_DEFS[itemId]?.color ?? '#F472B6';
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <path d="M10 26C10 15 13 9 18 9C23 9 26 15 26 26H10Z" fill={col} stroke={OUTLINE} strokeWidth="2" />
+        <circle cx="15" cy="17" r="2" fill="#FFFFFF" opacity="0.7" />
+      </svg>
+    );
+  }
+  if (
+    itemId === 'red_drive' ||
+    itemId === 'blue_drive' ||
+    itemId === 'white_drive' ||
+    itemId === 'glitched_drive'
+  ) {
+    const col = UNIFIED_ITEM_DEFS[itemId]?.color ?? '#38BDF8';
+    const isGlitch = itemId === 'glitched_drive';
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <rect x="11" y="6" width="14" height="6" rx="1.5" fill="#CBD5E1" stroke={OUTLINE} strokeWidth="1.6" />
+        <rect x="8" y="11" width="20" height="19" rx="4" fill={col} stroke={OUTLINE} strokeWidth="2" />
+        <rect x="12" y="15" width="12" height="7" rx="1.5" fill="#0F172A" />
+        <line x1="14" y1="18.5" x2="22" y2="18.5" stroke={isGlitch ? '#22D3EE' : '#FEF08A'} strokeWidth="2" strokeLinecap="round" />
+        {isGlitch && <circle cx="23" cy="25" r="2" fill="#22D3EE" />}
+      </svg>
+    );
+  }
+  if (itemId === 'robo_pass') {
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <rect x="5" y="9" width="26" height="18" rx="4" fill="#1E293B" stroke={OUTLINE} strokeWidth="2" />
+        <rect x="8" y="13" width="8" height="10" rx="2" fill="#22D3EE" />
+        <line x1="19" y1="15" x2="28" y2="15" stroke="#FACC15" strokeWidth="2" strokeLinecap="round" />
+        <line x1="19" y1="20" x2="26" y2="20" stroke="#94A3B8" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  // Potions & vials (oil, enzymes, extracts, super_smoothie, cloud_vial, tropical_drink, glitter)
+  const itemColor = UNIFIED_ITEM_DEFS[itemId]?.color ?? '#FACC15';
   return (
     <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
-      <path
-        d="M27 7L17 24L11 29L13 19L27 7Z"
-        fill="#FB7185"
-        stroke={OUTLINE}
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path d="M14 21L19 25" stroke="#FEF08A" strokeWidth="1.8" strokeLinecap="round" />
+      <rect x="14" y="6" width="8" height="4" rx="1.5" fill="#B45309" stroke={OUTLINE} strokeWidth="1.5" />
+      <path d="M14 10H22L27 22C28 26 25.5 29 22 29H14C10.5 29 8 26 9 22L14 10Z" fill={itemColor} stroke={OUTLINE} strokeWidth="2" />
+      <path d="M12.5 21H23.5" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" opacity="0.75" />
     </svg>
   );
 };
@@ -583,6 +724,12 @@ export const MaskSvgIcon: React.FC<{
   const m = MASK_BY_ID[maskId];
   return (
     <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      {maskId === 'demon_mask' && (
+        <>
+          <path d="M11 10L6 3L15 8Z" fill={m.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
+          <path d="M29 10L34 3L25 8Z" fill={m.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
+        </>
+      )}
       <path
         d="M8 14C8 9.5 13 6 20 6C27 6 32 9.5 32 14V25C32 30.5 26.5 35 20 35C13.5 35 8 30.5 8 25V14Z"
         fill={m.color}
@@ -591,7 +738,11 @@ export const MaskSvgIcon: React.FC<{
       />
       <rect x="11" y="15" width="7" height="5" rx="2" fill={m.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
       <rect x="22" y="15" width="7" height="5" rx="2" fill={m.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
-      <circle cx="20" cy="9" r="3" fill={m.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
+      {maskId === 'diamond_mask' ? (
+        <polygon points="20,4 24,9 20,13 16,9" fill="#E0F2FE" stroke={OUTLINE} strokeWidth="1.3" />
+      ) : (
+        <circle cx="20" cy="9" r="3" fill={m.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
+      )}
       <path d="M16 26C18 28 22 28 24 26" stroke={m.accentColor} strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
@@ -627,6 +778,223 @@ export const BeltSvgIcon: React.FC<{
       <rect x="4" y="15" width="32" height="10" rx="3" fill={belt.color} stroke={OUTLINE} strokeWidth="2" />
       <rect x="14" y="12.5" width="12" height="15" rx="3" fill={belt.accentColor} stroke={OUTLINE} strokeWidth="2" />
       <rect x="17.5" y="16" width="5" height="8" rx="1.2" fill={belt.color} stroke={OUTLINE} strokeWidth="1.2" />
+    </svg>
+  );
+};
+
+export const GuardSvgIcon: React.FC<{
+  guardId: GuardId;
+  className?: string;
+}> = ({ guardId, className = 'w-10 h-10' }) => {
+  const g = GUARD_BY_ID[guardId];
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <path
+        d="M6 15C6 10 11 7 18 8V29C11 29 6 24 6 15Z"
+        fill={g.color}
+        stroke={OUTLINE}
+        strokeWidth="2"
+      />
+      <path
+        d="M34 15C34 10 29 7 22 8V29C29 29 34 24 34 15Z"
+        fill={g.color}
+        stroke={OUTLINE}
+        strokeWidth="2"
+      />
+      <rect x="9" y="12" width="6" height="9" rx="2" fill={g.accentColor} stroke={OUTLINE} strokeWidth="1.3" />
+      <rect x="25" y="12" width="6" height="9" rx="2" fill={g.accentColor} stroke={OUTLINE} strokeWidth="1.3" />
+    </svg>
+  );
+};
+
+export const ScienceBearAvatarIcon: React.FC<{ className?: string }> = ({
+  className = 'w-11 h-11',
+}) => (
+  <div
+    className={`rounded-2xl overflow-hidden border-[2.5px] border-[#0EA5E9] bg-gradient-to-b from-[#F0F9FF] to-[#E0F2FE] flex items-center justify-center shrink-0 shadow-sm ${className}`}
+  >
+    <svg viewBox="0 0 40 40" className="w-[90%] h-[90%]" aria-hidden="true">
+      <circle cx="11" cy="12" r="5" fill="#B45309" stroke={OUTLINE} strokeWidth="1.8" />
+      <circle cx="29" cy="12" r="5" fill="#B45309" stroke={OUTLINE} strokeWidth="1.8" />
+      <rect x="8" y="11" width="24" height="22" rx="9" fill="#D97706" stroke={OUTLINE} strokeWidth="2" />
+      <circle cx="14.5" cy="19.5" r="4" fill="#E0F2FE" stroke={OUTLINE} strokeWidth="1.5" />
+      <circle cx="25.5" cy="19.5" r="4" fill="#E0F2FE" stroke={OUTLINE} strokeWidth="1.5" />
+      <line x1="18.5" y1="19.5" x2="21.5" y2="19.5" stroke={OUTLINE} strokeWidth="1.6" />
+      <circle cx="14.5" cy="19.5" r="1.4" fill="#111827" />
+      <circle cx="25.5" cy="19.5" r="1.4" fill="#111827" />
+      <ellipse cx="20" cy="26.5" rx="6" ry="4.2" fill="#FDE68A" stroke={OUTLINE} strokeWidth="1.3" />
+      <ellipse cx="20" cy="25" rx="2.1" ry="1.4" fill="#111827" />
+      <path d="M12 33H28" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" />
+    </svg>
+  </div>
+);
+
+export const CogIcon: React.FC<{ className?: string }> = ({
+  className = 'w-5 h-5',
+}) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M12 2.5L13.8 4.8L16.7 4.2L17.4 7.1L20.2 8.2L19.4 11L21.5 13.1L19.5 15.2L20.2 18L17.4 19.1L16.7 21.8L13.8 21.1L12 23.2L10.2 21.1L7.3 21.8L6.6 19.1L3.8 18L4.5 15.2L2.5 13.1L4.6 11L3.8 8.2L6.6 7.1L7.3 4.2L10.2 4.8L12 2.5Z"
+      fill="#38BDF8"
+      stroke={OUTLINE}
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+    <circle cx="12" cy="13" r="4" fill="#0F172A" stroke="#E0F2FE" strokeWidth="1.5" />
+  </svg>
+);
+
+export const RoboBearAvatarIcon: React.FC<{ className?: string }> = ({
+  className = 'w-11 h-11',
+}) => (
+  <div
+    className={`rounded-2xl overflow-hidden border-[2.5px] border-[#06B6D4] bg-gradient-to-b from-[#0F172A] to-[#1E293B] flex items-center justify-center shrink-0 shadow-sm ${className}`}
+  >
+    <svg viewBox="0 0 40 40" className="w-[90%] h-[90%]" aria-hidden="true">
+      <line x1="20" y1="9" x2="20" y2="3.5" stroke="#22D3EE" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="20" cy="3" r="2" fill="#FACC15" />
+      <circle cx="10.5" cy="12" r="4.5" fill="#475569" stroke="#22D3EE" strokeWidth="1.5" />
+      <circle cx="29.5" cy="12" r="4.5" fill="#475569" stroke="#22D3EE" strokeWidth="1.5" />
+      <rect x="8" y="10" width="24" height="23" rx="6" fill="#64748B" stroke="#0F172A" strokeWidth="2" />
+      <rect x="11" y="15" width="18" height="7" rx="2.5" fill="#0F172A" stroke="#22D3EE" strokeWidth="1.2" />
+      <circle cx="15.5" cy="18.5" r="2" fill="#22D3EE" />
+      <circle cx="24.5" cy="18.5" r="2" fill="#22D3EE" />
+      <rect x="14" y="25" width="12" height="5" rx="2" fill="#CBD5E1" stroke="#0F172A" strokeWidth="1.2" />
+      <line x1="16" y1="27.5" x2="24" y2="27.5" stroke="#0F172A" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  </div>
+);
+
+export const StickerSvgIcon: React.FC<{
+  stickerId: StickerId;
+  className?: string;
+}> = ({ stickerId, className = 'w-10 h-10' }) => {
+  const def = STICKER_BY_ID[stickerId];
+  const col = def?.color ?? '#FACC15';
+  const acc = def?.accentColor ?? '#FEF08A';
+
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="#FFFFFF" stroke={col} strokeWidth="2.4" />
+      {stickerId === 'simple_sun' && (
+        <>
+          <circle cx="20" cy="20" r="7.5" fill={col} stroke={OUTLINE} strokeWidth="1.6" />
+          <path d="M20 7V10M20 30V33M7 20H10M30 20H33M11 11L13 13M27 27L29 29M29 11L27 13M13 27L11 29" stroke={col} strokeWidth="2.2" strokeLinecap="round" />
+        </>
+      )}
+      {stickerId === 'golden_flower' && (
+        <>
+          <circle cx="20" cy="12" r="4" fill={acc} stroke={OUTLINE} strokeWidth="1.4" />
+          <circle cx="27.5" cy="18" r="4" fill={acc} stroke={OUTLINE} strokeWidth="1.4" />
+          <circle cx="24.5" cy="27" r="4" fill={acc} stroke={OUTLINE} strokeWidth="1.4" />
+          <circle cx="15.5" cy="27" r="4" fill={acc} stroke={OUTLINE} strokeWidth="1.4" />
+          <circle cx="12.5" cy="18" r="4" fill={acc} stroke={OUTLINE} strokeWidth="1.4" />
+          <circle cx="20" cy="20" r="4.5" fill={col} stroke={OUTLINE} strokeWidth="1.5" />
+        </>
+      )}
+      {stickerId === 'honey_drop' && (
+        <path
+          d="M20 8C24 15 28 19.5 28 24.5C28 29 24.5 32 20 32C15.5 32 12 29 12 24.5C12 19.5 16 15 20 8Z"
+          fill={col}
+          stroke={OUTLINE}
+          strokeWidth="1.8"
+        />
+      )}
+      {stickerId === 'blue_hive' && (
+        <>
+          <polygon points="20,9 29,14 29,26 20,31 11,26 11,14" fill={col} stroke={OUTLINE} strokeWidth="1.8" />
+          <polygon points="20,14 24.5,16.8 24.5,23.2 20,26 15.5,23.2 15.5,16.8" fill={acc} />
+        </>
+      )}
+      {stickerId === 'crimson_flame' && (
+        <path
+          d="M20 8C24 13 28 17 27.5 23.5C27 28.5 23.8 32 20 32C16.2 32 12.5 28.5 12.5 23.5C12.5 19.5 15 16.5 16.5 14C17.5 16 19 16.5 20 8Z"
+          fill={col}
+          stroke={OUTLINE}
+          strokeWidth="1.8"
+        />
+      )}
+      {stickerId === 'cobalt_star' && (
+        <path
+          d="M20 7L23.5 15L32 16L25.5 22L27.2 31L20 26.8L12.8 31L14.5 22L8 16L16.5 15Z"
+          fill={col}
+          stroke={OUTLINE}
+          strokeWidth="1.7"
+          strokeLinejoin="round"
+        />
+      )}
+      {stickerId === 'rubber_duck' && (
+        <>
+          <ellipse cx="20" cy="25" rx="9" ry="6" fill={col} stroke={OUTLINE} strokeWidth="1.7" />
+          <circle cx="17" cy="15" r="5" fill={col} stroke={OUTLINE} strokeWidth="1.7" />
+          <polygon points="10,15 13,13.5 13,17.5" fill={acc} stroke={OUTLINE} strokeWidth="1.3" />
+          <circle cx="16" cy="14" r="1.2" fill="#0F172A" />
+        </>
+      )}
+      {stickerId === 'traffic_light' && (
+        <>
+          <rect x="14" y="7" width="12" height="26" rx="3" fill="#1E293B" stroke={OUTLINE} strokeWidth="1.7" />
+          <circle cx="20" cy="12.5" r="2.7" fill="#EF4444" />
+          <circle cx="20" cy="20" r="2.7" fill="#FACC15" />
+          <circle cx="20" cy="27.5" r="2.7" fill="#22C55E" />
+        </>
+      )}
+      {stickerId === 'tiny_house' && (
+        <>
+          <polygon points="20,8 31,18 9,18" fill={col} stroke={OUTLINE} strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="12" y="18" width="16" height="13" rx="1.5" fill={acc} stroke={OUTLINE} strokeWidth="1.8" />
+          <rect x="17.5" y="23" width="5" height="8" rx="1" fill="#92400E" />
+        </>
+      )}
+      {stickerId === 'cog_gear' && (
+        <>
+          <circle cx="20" cy="20" r="10" fill={col} stroke={OUTLINE} strokeWidth="2" />
+          <circle cx="20" cy="20" r="4.5" fill={acc} stroke={OUTLINE} strokeWidth="1.6" />
+        </>
+      )}
+      {stickerId === 'robot_bee' && (
+        <>
+          <rect x="10" y="13" width="20" height="15" rx="4" fill={col} stroke={OUTLINE} strokeWidth="1.8" />
+          <rect x="18" y="16.5" width="9" height="4.5" rx="1" fill="#0F172A" />
+          <circle cx="21" cy="18.8" r="1.3" fill="#22D3EE" />
+          <circle cx="25" cy="18.8" r="1.3" fill="#E879F9" />
+        </>
+      )}
+      {stickerId === 'rainbow_cloud' && (
+        <>
+          <path d="M12 27C9 27 7 24.5 7 21.5C7 18.8 9 16.5 11.8 16.2C13 12.5 16.5 10 20.5 10C25 10 28.8 13.2 29.4 17.5C31.5 18 33 20 33 22.3C33 25 30.8 27 28 27H12Z" fill={acc} stroke={OUTLINE} strokeWidth="1.7" />
+          <path d="M13 24H27" stroke={col} strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      )}
+      {stickerId === 'glitch_cube' && (
+        <>
+          <rect x="10" y="10" width="20" height="20" rx="3" fill="#0F172A" stroke={col} strokeWidth="2" />
+          <rect x="13" y="13" width="6" height="6" fill={acc} />
+          <rect x="21" y="21" width="6" height="6" fill={col} />
+          <rect x="21" y="13" width="5" height="3" fill="#FACC15" />
+        </>
+      )}
+      {stickerId === 'diamond_crown' && (
+        <path
+          d="M9 28L11 14L16.5 20L20 11L23.5 20L29 14L31 28H9Z"
+          fill={col}
+          stroke={OUTLINE}
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+      )}
+      {stickerId === 'mythic_egg_sticker' && (
+        <>
+          <path
+            d="M20 8C14.5 8 11 16 11 23C11 28.5 14.8 32 20 32C25.2 32 29 28.5 29 23C29 16 25.5 8 20 8Z"
+            fill={col}
+            stroke={OUTLINE}
+            strokeWidth="1.8"
+          />
+          <circle cx="17" cy="21" r="2.2" fill={acc} />
+          <circle cx="23" cy="24" r="2.5" fill={acc} />
+        </>
+      )}
     </svg>
   );
 };
