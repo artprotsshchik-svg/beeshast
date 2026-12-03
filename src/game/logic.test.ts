@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   addColoredPollenBatch,
+  addInventoryItem,
   addPollen,
   applyBuffStack,
   buyAndHatchEgg,
@@ -17,7 +18,10 @@ import {
   buyTreatsPack,
   claimBearQuest,
   claimDispenser,
+  clampNowMs,
+  computeOfflineElapsedSeconds,
   consumeHotbarItem,
+  consumeInventoryItem,
   convertPollenAmount,
   createInitialActiveBuffs,
   createInitialSaveState,
@@ -38,17 +42,22 @@ import {
   getCurrentSprinkler,
   getDispenserStatus,
   getEggPrice,
+  getElapsedSeconds,
   getEquipmentBonuses,
   getField,
   getFieldAt,
   getGatherCoefficient,
+  getGiftedBonuses,
   getHiveSlotCost,
+  getItemCount,
   getPlayerStatSummary,
+  getRemainingSeconds,
   getSwarmAttackMultiplier,
   getTabBadgeCounts,
   giveBeeStarTreat,
   hatchInventoryEgg,
   isBackpackFull,
+  isCooldownReady,
   isFieldGateOpen,
   isFieldUnlocked,
   isPointInToolZone,
@@ -594,9 +603,10 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
     pollenByColor: { white: 90 },
     mobKind: 'ladybug',
   });
-  const raw = serializeSaveState(s);
+  const raw = serializeSaveState(s, 1_700_000_000_000);
   const restored = deserializeSaveState(raw);
-  assert.equal(restored.saveVersion, 4);
+  assert.equal(restored.saveVersion, 5);
+  assert.equal(restored.lastSavedAtMs, 1_700_000_000_000);
   assert.equal(restored.honey, 900);
   assert.equal(restored.pollen, 120);
   assert.equal(restored.tickets, 14);
@@ -607,6 +617,8 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
   assert.equal(restored.eggInventory.silver_egg, 2);
   assert.equal(restored.items.strawberry, 5);
   assert.equal(restored.items.stinger, 3);
+  assert.equal(restored.inventory.silver_egg, 2);
+  assert.equal(restored.inventory.treat, 42);
   assert.equal(restored.fieldBoosterFieldId, 'clover');
   assert.equal(restored.bearQuests.black_bear.objectives.dand_pollen, 90);
   assert.deepEqual(restored.stats.pollenByColor, { white: 0, blue: 0, red: 0 });
@@ -629,7 +641,7 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
   });
 
   const migrated = deserializeSaveState(legacyV3);
-  assert.equal(migrated.saveVersion, 4);
+  assert.equal(migrated.saveVersion, 5);
   assert.equal(migrated.honey, 1200);
   assert.equal(migrated.pollen, 200);
   assert.equal(migrated.tickets, 5);
@@ -647,6 +659,10 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
   assert.equal(migrated.stats.toolSwings, 42);
   assert.equal(migrated.stats.pollenByColor.white, 8000);
   assert.equal(migrated.muted, true);
+  assert.deepEqual(migrated.planters, []);
+  assert.deepEqual(migrated.nectars, {});
+  assert.deepEqual(migrated.beequips, []);
+  assert.deepEqual(migrated.achievements, { unlockedIds: [], claimedIds: [] });
 });
 
 test('Phase 5 masks, boots, and belts apply bonuses, clamp defense, update stat summary, and persist in v4 saves', () => {
@@ -719,6 +735,7 @@ test('Phase 5 masks, boots, and belts apply bonuses, clamp defense, update stat 
 
   // Roundtrip save preserves equipped and unlocked gear
   const restored = deserializeSaveState(serializeSaveState(s));
+  assert.equal(restored.saveVersion, 5);
   assert.equal(restored.maskId, 'gummy_mask');
   assert.equal(restored.bootsId, 'coconut_clogs');
   assert.equal(restored.beltId, 'petal_belt');
@@ -727,4 +744,193 @@ test('Phase 5 masks, boots, and belts apply bonuses, clamp defense, update stat 
   assert.equal(restored.unlockedBoots.includes('coconut_clogs'), true);
   assert.equal(restored.unlockedBelts.includes('petal_belt'), true);
 });
+
+test('Phase 0 gifted bonuses cover all 18 species, do not stack duplicates, and integrate into formulas', () => {
+  assert.equal(BEE_SPECIES_LIST.length, 18);
+
+  // Non-gifted bees contribute zero gifted bonuses
+  const nonGifted = BEE_SPECIES_LIST.map((sp, i) => ({
+    uid: `ng-${i}`,
+    speciesId: sp.id,
+    level: 3,
+    gifted: false,
+  }));
+  const noneSummary = getGiftedBonuses(nonGifted);
+  assert.equal(noneSummary.uniqueGiftedSpeciesCount, 0);
+  assert.equal(noneSummary.pollenBonus, 0);
+  assert.equal(noneSummary.capacityBonus, 0);
+
+  // Each individual species grants at least one gifted bonus and matches uniqueGiftedSpeciesCount === 1
+  for (const sp of BEE_SPECIES_LIST) {
+    const single = [{ uid: `g-${sp.id}`, speciesId: sp.id, level: 1, gifted: true }];
+    const singleBonuses = getGiftedBonuses(single);
+    assert.equal(singleBonuses.uniqueGiftedSpeciesCount, 1);
+
+    const numericBonusSum =
+      singleBonuses.pollenBonus +
+      singleBonuses.whitePollenBonus +
+      singleBonuses.bluePollenBonus +
+      singleBonuses.redPollenBonus +
+      singleBonuses.capacityBonus +
+      singleBonuses.blueCapacityBonus +
+      singleBonuses.convertRateBonus +
+      singleBonuses.playerSpeedBonus +
+      singleBonuses.swarmGatherSpeedBonus +
+      singleBonuses.beeAttackBonus +
+      singleBonuses.critChanceBonus +
+      singleBonuses.critPowerBonus +
+      singleBonuses.bombPollenBonus +
+      singleBonuses.redBombPollenBonus +
+      singleBonuses.blueAbilityPollenBonus +
+      singleBonuses.markPowerBonus +
+      singleBonuses.shockedChainBonus;
+    assert.ok(numericBonusSum > 0, `${sp.id} gifted hive bonus must be non-zero`);
+
+    // Duplicate gifted of the same species does not stack
+    const duplicate = [
+      { uid: `g1-${sp.id}`, speciesId: sp.id, level: 1, gifted: true },
+      { uid: `g2-${sp.id}`, speciesId: sp.id, level: 2, gifted: true },
+    ];
+    const dupBonuses = getGiftedBonuses(duplicate);
+    assert.equal(dupBonuses.uniqueGiftedSpeciesCount, 1);
+    assert.deepEqual(dupBonuses, singleBonuses);
+  }
+
+  // All 18 unique gifted species integrate into formulas
+  const all18Gifted = BEE_SPECIES_LIST.map((sp, i) => ({
+    uid: `all-${i}`,
+    speciesId: sp.id,
+    level: 1,
+    gifted: true,
+  }));
+  const fullBonuses = getGiftedBonuses(all18Gifted);
+  assert.equal(fullBonuses.uniqueGiftedSpeciesCount, 18);
+  assert.ok(Math.abs(fullBonuses.swarmUniqueGatherBonus - 18 * 0.04) < 1e-6);
+
+  const baseState = createInitialSaveState();
+  const giftedState = { ...baseState, bees: all18Gifted, hiveSlots: 18 };
+  assert.ok(getBackpackCapacity(giftedState) > getBackpackCapacity(baseState));
+  assert.ok(getGatherCoefficient(giftedState) > getGatherCoefficient(baseState));
+  assert.ok(getConvertRatePerSec(giftedState) > getConvertRatePerSec(baseState));
+  assert.ok(getSwarmAttackMultiplier(undefined, all18Gifted, 0) > 1.0);
+  const crit = getCritStats(undefined, all18Gifted, 0);
+  assert.ok(crit.critChance > 0.03);
+  assert.ok(crit.critMultiplier > 1.5);
+
+  const summary = getPlayerStatSummary(giftedState);
+  assert.ok(summary.speedMult > getPlayerStatSummary(baseState).speedMult);
+  assert.ok(summary.whiteMult > 1.0);
+  assert.ok(summary.blueMult > 1.0);
+  assert.ok(summary.redMult > 1.0);
+});
+
+test('Phase 0 unified ItemId inventory syncs legacy containers and handles realtime helpers', () => {
+  let s = createInitialSaveState(10_000);
+  assert.equal(getItemCount(s, 'treat'), 5);
+  assert.equal(getItemCount(s, 'strawberry'), 2);
+  assert.equal(getItemCount(s, 'silver_egg'), 0);
+
+  s = addInventoryItem(s, 'silver_egg', 2);
+  s = addInventoryItem(s, 'treat', 10);
+  s = addInventoryItem(s, 'strawberry', 3);
+  assert.equal(s.eggInventory.silver_egg, 2);
+  assert.equal(s.treats, 15);
+  assert.equal(s.items.strawberry, 5);
+  assert.equal(s.inventory.silver_egg, 2);
+  assert.equal(s.inventory.treat, 15);
+  assert.equal(s.inventory.strawberry, 5);
+
+  const failConsume = consumeInventoryItem(s, 'silver_egg', 5);
+  assert.equal(failConsume.ok, false);
+  assert.equal(failConsume.state.eggInventory.silver_egg, 2);
+
+  const okConsume = consumeInventoryItem(s, 'silver_egg', 2);
+  assert.equal(okConsume.ok, true);
+  assert.equal(getItemCount(okConsume.state, 'silver_egg'), 0);
+  assert.equal(okConsume.state.eggInventory.silver_egg, undefined);
+  assert.equal(okConsume.state.inventory.silver_egg, undefined);
+
+  assert.equal(clampNowMs(-5, 100), 100);
+  assert.equal(clampNowMs(1234.9), 1234);
+  assert.equal(getElapsedSeconds(1000, 6000), 5);
+  assert.equal(getElapsedSeconds(6000, 1000), 0);
+  assert.equal(getRemainingSeconds(1000, 30, 11_000), 20);
+  assert.equal(isCooldownReady(1000, 30, 31_000), true);
+  assert.equal(computeOfflineElapsedSeconds(1_000, 100_000_000, 3600), 3600);
+});
+
+test('Phase 0 v4->v5 migration and malformed save sanitization preserve data safely', () => {
+  const legacyV4 = JSON.stringify({
+    saveVersion: 4,
+    honey: 42_500,
+    pollen: 190,
+    tickets: 28,
+    backpackId: 'jar',
+    unlockedBackpacks: ['pouch', 'jar'],
+    toolId: 'rake',
+    unlockedTools: ['scoop', 'rake'],
+    maskId: 'honey_mask',
+    unlockedMasks: ['honey_mask'],
+    treats: 17,
+    starTreats: 1,
+    eggInventory: { gold_egg: 2 },
+    items: { strawberry: 4, blueberry: 1, pineapple: 0, sunflower_seed: 2, stinger: 3 },
+    bees: [
+      { uid: 'b-1', speciesId: 'basic', level: 3, xp: 12, gifted: true },
+      { uid: 'b-2', speciesId: 'honey', level: 2, xp: 5 },
+    ],
+    hiveSlots: 7,
+    fieldId: 'clover',
+    bearQuests: {
+      black_bear: { questIndex: 2, objectives: { clover_pollen: 150 }, completedCount: 2 },
+    },
+    dispenserLastClaim: { honey_dispenser: 1_700_000_000_000 },
+  });
+
+  const migratedV4 = deserializeSaveState(legacyV4);
+  assert.equal(migratedV4.saveVersion, 5);
+  assert.equal(migratedV4.honey, 42_500);
+  assert.equal(migratedV4.pollen, 190);
+  assert.equal(migratedV4.tickets, 28);
+  assert.equal(migratedV4.backpackId, 'jar');
+  assert.equal(migratedV4.maskId, 'honey_mask');
+  assert.equal(migratedV4.treats, 17);
+  assert.equal(migratedV4.starTreats, 1);
+  assert.equal(migratedV4.eggInventory.gold_egg, 2);
+  assert.equal(migratedV4.inventory.gold_egg, 2);
+  assert.equal(migratedV4.inventory.star_treat, 1);
+  assert.equal(migratedV4.items.stinger, 3);
+  assert.equal(migratedV4.bees[0].gifted, true);
+  assert.equal(migratedV4.bearQuests.black_bear.questIndex, 2);
+  assert.equal(migratedV4.dispenserLastClaim.honey_dispenser, 1_700_000_000_000);
+  assert.deepEqual(migratedV4.planters, []);
+  assert.deepEqual(migratedV4.nectars, {});
+  assert.deepEqual(migratedV4.events, {});
+  assert.deepEqual(migratedV4.beequips, []);
+  assert.deepEqual(migratedV4.achievements, { unlockedIds: [], claimedIds: [] });
+
+  // Malformed/partial JSON sanitization
+  const corrupt = deserializeSaveState('{not valid json');
+  assert.equal(corrupt.saveVersion, 5);
+  assert.equal(corrupt.backpackId, 'pouch');
+
+  const dirtyV5 = deserializeSaveState(
+    JSON.stringify({
+      saveVersion: 5,
+      planters: [null, { slot: 0, planterId: 'paper', fieldId: 'clover', durationSec: 60, progressSec: 10 }, { slot: 1, planterId: 'bad', fieldId: 'unknown_field' }],
+      nectars: { comforting: 120, invalid_nectar: 50, satisfying: -10 },
+      beequips: [{ uid: 'bq-1', beequipId: 'thimble', equippedBeeUid: 'b-1', level: 2 }, { bad: true }],
+      achievements: { unlockedIds: ['first_honey', 123], claimedIds: ['first_honey'] },
+    }),
+  );
+  assert.equal(dirtyV5.planters?.length, 1);
+  assert.equal(dirtyV5.planters?.[0]?.fieldId, 'clover');
+  assert.deepEqual(dirtyV5.nectars, { comforting: 120 });
+  assert.equal(dirtyV5.beequips?.length, 1);
+  assert.deepEqual(dirtyV5.achievements, {
+    unlockedIds: ['first_honey'],
+    claimedIds: ['first_honey'],
+  });
+});
+
 

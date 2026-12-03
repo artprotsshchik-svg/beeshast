@@ -3,20 +3,14 @@ import {
   BEARS,
   BEE_SPECIES,
   BOSS_BY_ID,
-  BOSSES,
   BUFF_META,
   DISPENSER_BY_ID,
   DISPENSERS,
-  FIELD_BY_ID,
-  FIELD_GATES,
-  FIELD_MOB_SPAWNS,
   FIELDS,
   HIVE_PLAZA,
   HOTBAR_ITEMS,
   MAX_BEE_LEVEL,
-  MOBS,
   POLLEN_COLOR_META,
-  SPRINKLER_BY_ID,
   TOKEN_META,
   WORLD_HALF_SIZE,
 } from './catalog';
@@ -32,11 +26,9 @@ import {
   feedBeeTreats,
   getActiveBuffStacks,
   getActiveQuestTrackers,
-  getActiveSynergies,
   getBackpack,
+  getBackpackCapacity,
   getBearQuestView,
-  getBeeFlowerColorMultiplier,
-  getBeePowerMultiplier,
   getBuffHudEntries,
   getColorPollenBuffMultiplier,
   getConvertRatePerSec,
@@ -48,7 +40,6 @@ import {
   getEquipmentBonuses,
   getFieldAt,
   getGatherCoefficient,
-  getNearestField,
   getSwarmAttackMultiplier,
   isBackpackFull,
   isFieldGateOpen,
@@ -58,6 +49,11 @@ import {
   sampleFlowerSpecialType,
 } from './logic';
 import { soundEngine } from './audio';
+import { BeeSwarmController } from './engine/BeeSwarmController';
+import type { EngineRuntimeContext } from './engine/EngineContext';
+import { MobBossController } from './engine/MobBossController';
+import { SprinklerController } from './engine/SprinklerController';
+import { TokenController } from './engine/TokenController';
 import {
   drawBee,
   drawBosses,
@@ -83,9 +79,6 @@ import {
   drawVisibleFlowersAndPlayer,
 } from './render/flowers';
 import type {
-  AbilityTokenEntity,
-  BeeActor,
-  BossEntity,
   Butterfly,
   FloatGroupKey,
   FloatingText,
@@ -93,7 +86,6 @@ import type {
   FlyingOrb,
   HiveFlowOrb,
   LightningArc,
-  MobEntity,
   Particle,
   Shockwave,
   SwingArc,
@@ -116,6 +108,7 @@ import type {
   ActiveBuffs,
   BannerMessage,
   BearId,
+  ConsumableItemId,
   DispenserId,
   FieldDef,
   FieldId,
@@ -123,9 +116,7 @@ import type {
   GameSaveState,
   HotbarItemId,
   HudSnapshot,
-  PlacedSprinkler,
   PollenByColor,
-  ConsumableItemId,
 } from './types';
 
 function hash2D(ix: number, iy: number): number {
@@ -192,7 +183,6 @@ export class SwarmCanvasEngine {
   private trauma = 0;
   private electricFlash = 0;
   private backpackPollenColors: PollenByColor = { white: 0, blue: 0, red: 0 };
-  private prevBeeCount = 0;
 
   private keys = new Set<string>();
 
@@ -201,10 +191,6 @@ export class SwarmCanvasEngine {
   private convertSoundTimer = 0;
   private convertRemainder = 0;
   private hiveFlowTimer = 0;
-
-  private chainExplosionCooldown = 2.0;
-  private stormHasteCooldown = 3.0;
-  private goldenAlchemyCooldown = 5.0;
 
   private nextEntityId = 1;
   private chunks = new Map<string, WorldChunk>();
@@ -215,18 +201,13 @@ export class SwarmCanvasEngine {
   private lastChunkRangeKey = '';
   private pruneCooldownAccum = 0;
 
-  private tokens: AbilityTokenEntity[] = [];
-  private beeActors: BeeActor[] = [];
+  private readonly swarmCtrl = new BeeSwarmController();
+  private readonly mobBossCtrl = new MobBossController();
+  private readonly tokenCtrl = new TokenController();
+  private readonly sprinklerCtrl = new SprinklerController();
+  private readonly runtimeCtx: EngineRuntimeContext;
+
   private butterflies: Butterfly[] = [];
-
-  private playerHp = 100;
-  private playerInvuln = 0;
-
-  private mobs: MobEntity[] = [];
-  private bosses: BossEntity[] = [];
-  private placedSprinklers: PlacedSprinkler[] = [];
-  private sprinklerHarvestAccum = 0;
-  private sprinklerAnimPhase = 0;
   private nearBearId: BearId | null = null;
   private nearDispenserId: DispenserId | null = null;
 
@@ -271,8 +252,73 @@ export class SwarmCanvasEngine {
     this.flowerSprites = buildFlowerSpriteCache();
     this.initPools();
 
+    this.runtimeCtx = {
+      getPhase: () => this.phase,
+      getElapsedSec: () => this.elapsedSec,
+      getPlayerPos: () => ({ x: this.playerX, y: this.playerY }),
+      setPlayerPos: (x, y) => {
+        this.playerX = x;
+        this.playerY = y;
+      },
+      getLastMoveDir: () => ({ x: this.lastMoveDirX, y: this.lastMoveDirY }),
+      isPlayerWalking: () => this.isWalking,
+      getSaveState: () => this.callbacks.getSaveState(),
+      setSaveState: (updater) => this.callbacks.setSaveState(updater),
+      getBuffs: () => this.buffs,
+      applyBuff: (id) => {
+        this.buffs = applyBuffStack(this.buffs, id, this.elapsedSec);
+      },
+      getMaxPlayerHp: (s) => this.getMaxPlayerHp(s),
+      forEachFlowerInBox: (minX, maxX, minY, maxY, cb) =>
+        this.forEachFlowerInBox(minX, maxX, minY, maxY, cb),
+      getActiveFlowerByKey: (key) => this.activeFlowerByKey.get(key),
+      isFlowerAccessible: (f, s) => this.isFlowerAccessible(f, s),
+      markFlowerHarvested: (f, dur) => this.markFlowerHarvested(f, dur),
+      getFieldBoostMultiplier: (s, fieldId) => this.getFieldBoostMultiplier(s, fieldId),
+      addBackpackColors: (added) => this.addBackpackColors(added),
+      pulseBackpack: (amount) => {
+        this.backpackPulse = amount;
+      },
+      notifyBackpackFull: () => this.notifyBackpackFull(),
+      emitColoredPollenNumbers: (added, x, y) => this.emitColoredPollenNumbers(added, x, y),
+      spawnParticles: (x, y, color, count, speed) =>
+        this.spawnParticles(x, y, color, count, speed),
+      spawnShockwave: (x, y, maxR, color) => this.spawnShockwave(x, y, maxR, color),
+      spawnLightning: (pts, color) => this.spawnLightning(pts, color),
+      spawnHoneyOrbToCounter: (wx, wy) => this.spawnHoneyOrbToCounter(wx, wy),
+      spawnCritText: (x, y, text, color) => this.spawnCritText(x, y, text, color),
+      spawnRoutineGroupedText: (x, y, amount, key, color) =>
+        this.spawnRoutineGroupedText(x, y, amount, key, color),
+      showBanner: (text, sub, color, dur) => this.showBanner(text, sub, color, dur),
+      addTrauma: (amount) => {
+        this.trauma = Math.min(1, this.trauma + amount);
+      },
+      triggerElectricFlash: (alpha) => {
+        this.electricFlash = alpha;
+      },
+      nextId: () => this.nextEntityId++,
+      emitHudSnapshot: () => this.emitHudSnapshot(),
+      onPlayerDefeated: () => {
+        this.playerX = 0;
+        this.playerY = HIVE_PLAZA.padY + 24;
+        this.pointerTargetActive = false;
+        this.converting = false;
+        this.backpackPollenColors = { white: 0, blue: 0, red: 0 };
+        this.callbacks.setSaveState((prev) => ({ ...prev, pollen: 0 }));
+      },
+      getMobs: () => this.mobBossCtrl.mobs,
+      getBosses: () => this.mobBossCtrl.bosses,
+      damageMob: (mob, dmg) => this.mobBossCtrl.damageMob(mob, dmg, this.runtimeCtx),
+      damageBoss: (boss, dmg) => this.mobBossCtrl.damageBoss(boss, dmg, this.runtimeCtx),
+      spawnAbilityTokenNearPlayer: (bee) =>
+        this.tokenCtrl.spawnNearPlayer(bee, this.runtimeCtx),
+      getTokens: () => this.tokenCtrl.tokens,
+      activateToken: (token) => this.tokenCtrl.activateToken(token, this.runtimeCtx),
+      getActiveField: (s) => getFieldAt(this.playerX, this.playerY) ?? getCurrentField(s),
+    };
+
     const save = this.callbacks.getSaveState();
-    this.prevBeeCount = save.bees.length;
+    this.swarmCtrl.initFromSave(save);
     if (save.pollen > 0) {
       this.backpackPollenColors = { white: save.pollen, blue: 0, red: 0 };
     }
@@ -287,7 +333,8 @@ export class SwarmCanvasEngine {
     this.syncBees(save);
     this.syncVisibleChunks(true);
     this.seedViewportAmbient();
-    this.initMobsAndBosses(save);
+    this.mobBossCtrl.init(save);
+    this.mobBossCtrl.resetPlayerHp(this.getMaxPlayerHp(save));
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
@@ -792,73 +839,23 @@ export class SwarmCanvasEngine {
     this.targetWorldX = 0;
     this.targetWorldY = HIVE_PLAZA.padY + 24;
     this.pointerTargetActive = false;
-    this.playerHp = this.getMaxPlayerHp(save);
+    this.mobBossCtrl.resetPlayerHp(this.getMaxPlayerHp(save));
     this.backpackPollenColors =
       save.pollen > 0 ? { white: save.pollen, blue: 0, red: 0 } : { white: 0, blue: 0, red: 0 };
-    this.placedSprinklers = [];
+    this.sprinklerCtrl.clear();
     this.cameraX = this.playerX - (this.width / this.cameraZoom) * 0.5;
     this.cameraY = this.playerY - (this.height / this.cameraZoom) * 0.5;
     this.lastAnnouncedFieldId = save.fieldId;
 
-    this.tokens = [];
+    this.tokenCtrl.clear();
     this.chunks.clear();
     this.harvestedCooldowns.clear();
     this.syncVisibleChunks(true);
     this.seedViewportAmbient();
-    this.initMobsAndBosses(save);
+    this.mobBossCtrl.init(save);
     this.syncBees(save);
-    for (let i = 0; i < this.beeActors.length; i++) {
-      const b = this.beeActors[i];
-      const ang = (i / Math.max(1, this.beeActors.length)) * Math.PI * 2;
-      b.x = this.playerX + Math.cos(ang) * 44;
-      b.y = this.playerY - 22 + Math.sin(ang) * 28;
-      b.targetFlowerKey = null;
-      b.state = 'patrol';
-    }
+    this.swarmCtrl.resetPositionsNear(this.playerX, this.playerY);
     this.emitHudSnapshot();
-  }
-
-  private initMobsAndBosses(save: GameSaveState) {
-    this.mobs = FIELD_MOB_SPAWNS.map((sp) => {
-      const f = FIELD_BY_ID[sp.fieldId];
-      const def = MOBS[sp.kind];
-      const x = f.cx + sp.offsetX;
-      const y = f.cy + sp.offsetY;
-      return {
-        id: sp.id,
-        kind: sp.kind,
-        fieldId: sp.fieldId,
-        homeX: x,
-        homeY: y,
-        x,
-        y,
-        hp: def.maxHp,
-        maxHp: def.maxHp,
-        attackTimer: 0,
-        respawnTimer: 0,
-        hitFlash: 0,
-        bobPhase: Math.random() * Math.PI * 2,
-      };
-    });
-
-    this.bosses = BOSSES.map((b) => {
-      const level = 1 + (save.stats.bossesByKind?.[b.kind] ?? 0);
-      const maxHp = Math.round(b.baseHp * Math.pow(1.45, level - 1));
-      return {
-        kind: b.kind,
-        homeX: b.x,
-        homeY: b.y,
-        x: b.x,
-        y: b.y,
-        hp: maxHp,
-        maxHp,
-        level,
-        attackTimer: 0,
-        respawnTimer: 0,
-        hitFlash: 0,
-        bobPhase: Math.random() * Math.PI * 2,
-      };
-    });
   }
 
   private getFieldBoostMultiplier(save: GameSaveState, fieldId: FieldId): number {
@@ -991,8 +988,8 @@ export class SwarmCanvasEngine {
     const activeTool = getCurrentTool(save);
 
     if (
-      this.beeActors.length !== save.bees.length ||
-      this.beeActors.some((b, i) => b.uid !== save.bees[i]?.uid)
+      this.swarmCtrl.beeActors.length !== save.bees.length ||
+      this.swarmCtrl.beeActors.some((b, i) => b.uid !== save.bees[i]?.uid)
     ) {
       this.syncBees(save);
     }
@@ -1121,15 +1118,7 @@ export class SwarmCanvasEngine {
         f.bounce = Math.max(0, f.bounce - dt * 5.2);
       }
       if (f.pollen <= 0 && f.regrowTimer > 0) {
-        let regrowBoost = 1;
-        for (let sIdx = 0; sIdx < this.placedSprinklers.length; sIdx++) {
-          const sp = this.placedSprinklers[sIdx];
-          if (sp.fieldId !== f.fieldId) continue;
-          const sDef = SPRINKLER_BY_ID[sp.sprinklerId];
-          if (sDef && Math.hypot(f.x - sp.x, f.y - sp.y) <= sDef.radius) {
-            regrowBoost = Math.max(regrowBoost, sDef.regrowBoost);
-          }
-        }
+        const regrowBoost = this.sprinklerCtrl.getRegrowBoostAt(f.fieldId, f.x, f.y);
         f.regrowTimer -= dt * regrowBoost;
         if (f.regrowTimer <= 0) {
           f.regrowTimer = 0;
@@ -1177,14 +1166,14 @@ export class SwarmCanvasEngine {
 
       let hasEnemyTarget = false;
       const hitEnemyRange = gatherRange * 1.25;
-      for (const m of this.mobs) {
+      for (const m of this.mobBossCtrl.mobs) {
         if (m.hp > 0 && Math.hypot(m.x - originX, m.y - originY) <= hitEnemyRange) {
           hasEnemyTarget = true;
           break;
         }
       }
       if (!hasEnemyTarget) {
-        for (const b of this.bosses) {
+        for (const b of this.mobBossCtrl.bosses) {
           if (b.hp > 0 && Math.hypot(b.x - originX, b.y - originY) <= hitEnemyRange + 16) {
             hasEnemyTarget = true;
             break;
@@ -1200,29 +1189,7 @@ export class SwarmCanvasEngine {
     }
 
     if (this.phase === 'playing') {
-      const tokenMagnetRange = 88;
-      const tokenMagnetSpeed = 210;
-      for (let i = this.tokens.length - 1; i >= 0; i--) {
-        const token = this.tokens[i];
-        token.life -= dt;
-        token.pulse += dt * 5;
-        const dx = this.playerX - token.x;
-        const dy = this.playerY - token.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist > 44 && dist <= tokenMagnetRange) {
-          const pull = Math.min(dist, tokenMagnetSpeed * dt);
-          token.x += (dx / dist) * pull;
-          token.y += (dy / dist) * pull;
-        }
-        if (dist <= 46) {
-          this.activateAbilityToken(token);
-          this.tokens.splice(i, 1);
-          continue;
-        }
-        if (token.life <= 0) {
-          this.tokens.splice(i, 1);
-        }
-      }
+      this.tokenCtrl.update(dt, this.runtimeCtx);
 
       let closestBear: BearId | null = null;
       let closestBearDist = 96;
@@ -1246,12 +1213,19 @@ export class SwarmCanvasEngine {
       }
       this.nearDispenserId = closestDisp;
 
-      this.updateMobsAndBosses(dt, save);
-      this.updateSprinklers(dt, save, backpackFull);
+      this.mobBossCtrl.update(dt, save, this.runtimeCtx);
+      this.sprinklerCtrl.update(dt, save, backpackFull, this.runtimeCtx);
     }
 
     const activeField = getFieldAt(this.playerX, this.playerY) ?? getCurrentField(save);
-    this.updateBees(dt, save, activeField, 1 + hasteStacks * 0.15, backpackFull);
+    this.swarmCtrl.update(
+      dt,
+      save,
+      activeField,
+      1 + hasteStacks * 0.15,
+      backpackFull,
+      this.runtimeCtx,
+    );
 
     if (this.phase === 'playing' && this.converting) {
       if (!this.isInHiveZone() || save.pollen <= 0) {
@@ -1476,34 +1450,31 @@ export class SwarmCanvasEngine {
     let hitEnemy = false;
     const attackMult = getSwarmAttackMultiplier(this.buffs, state.bees, this.elapsedSec, state);
     const swingDmg = Math.max(12, swingPower * 0.52 * critMult * attackMult);
-    for (const mob of this.mobs) {
+    for (const mob of this.mobBossCtrl.mobs) {
       if (
         mob.hp > 0 &&
         Math.hypot(mob.x - originX, mob.y - originY) <= tool.range * 1.25
       ) {
         hitEnemy = true;
-        this.damageMob(mob, swingDmg);
+        this.mobBossCtrl.damageMob(mob, swingDmg, this.runtimeCtx);
       }
     }
-    for (const boss of this.bosses) {
+    for (const boss of this.mobBossCtrl.bosses) {
       if (
         boss.hp > 0 &&
         Math.hypot(boss.x - originX, boss.y - originY) <= tool.range * 1.35 + 16
       ) {
         hitEnemy = true;
-        this.damageBoss(boss, swingDmg);
+        this.mobBossCtrl.damageBoss(boss, swingDmg, this.runtimeCtx);
       }
     }
 
-    let grabbedToken = false;
-    for (let i = this.tokens.length - 1; i >= 0; i--) {
-      const t = this.tokens[i];
-      if (Math.hypot(t.x - originX, t.y - originY) <= tool.range * 1.05) {
-        this.activateAbilityToken(t);
-        this.tokens.splice(i, 1);
-        grabbedToken = true;
-      }
-    }
+    const grabbedToken = this.tokenCtrl.collectTokensInRadius(
+      originX,
+      originY,
+      tool.range * 1.05,
+      this.runtimeCtx,
+    );
 
     const totalGathered =
       gatheredByColor.white + gatheredByColor.blue + gatheredByColor.red;
@@ -1587,381 +1558,8 @@ export class SwarmCanvasEngine {
     this.emitHudSnapshot();
   }
 
-  private updateMobsAndBosses(dt: number, save: GameSaveState) {
-    const maxHp = this.getMaxPlayerHp(save);
-    this.playerInvuln = Math.max(0, this.playerInvuln - dt);
-    if (this.playerInvuln <= 0 && this.playerHp < maxHp) {
-      this.playerHp = Math.min(maxHp, this.playerHp + 4.5 * dt);
-    }
-
-    for (const mob of this.mobs) {
-      mob.bobPhase += dt * 4.5;
-      mob.hitFlash = Math.max(0, mob.hitFlash - dt);
-      mob.attackTimer = Math.max(0, mob.attackTimer - dt);
-
-      const def = MOBS[mob.kind];
-      if (mob.hp <= 0) {
-        mob.respawnTimer -= dt;
-        if (mob.respawnTimer <= 0) {
-          mob.hp = def.maxHp;
-          mob.maxHp = def.maxHp;
-          mob.x = mob.homeX;
-          mob.y = mob.homeY;
-        }
-        continue;
-      }
-
-      const field = FIELD_BY_ID[mob.fieldId];
-      if (!isFieldGateOpen(save, field.requiredBees)) continue;
-
-      const dx = this.playerX - mob.x;
-      const dy = this.playerY - mob.y;
-      const dist = Math.hypot(dx, dy);
-      const playerNearField =
-        Math.abs(this.playerX - field.cx) <= field.halfW + 90 &&
-        Math.abs(this.playerY - field.cy) <= field.halfH + 90;
-
-      if (playerNearField && dist <= def.aggroRadius) {
-        if (dist > 22) {
-          const step = Math.min(dist, def.speed * dt);
-          mob.x += (dx / dist) * step;
-          mob.y += (dy / dist) * step;
-          mob.x = Math.max(
-            field.cx - field.halfW - 40,
-            Math.min(field.cx + field.halfW + 40, mob.x),
-          );
-          mob.y = Math.max(
-            field.cy - field.halfH - 40,
-            Math.min(field.cy + field.halfH + 40, mob.y),
-          );
-        }
-        if (dist <= 30 && mob.attackTimer <= 0) {
-          mob.attackTimer = def.attackCooldown;
-          this.damagePlayer(def.damage, def.name);
-        }
-      } else {
-        const patrolX = mob.homeX + Math.cos(this.elapsedSec * 0.9 + mob.bobPhase * 0.2) * 34;
-        const patrolY = mob.homeY + Math.sin(this.elapsedSec * 0.8 + mob.bobPhase * 0.2) * 26;
-        const pdx = patrolX - mob.x;
-        const pdy = patrolY - mob.y;
-        const pDist = Math.hypot(pdx, pdy);
-        if (pDist > 2) {
-          const step = Math.min(pDist, def.speed * 0.45 * dt);
-          mob.x += (pdx / pDist) * step;
-          mob.y += (pdy / pDist) * step;
-        }
-      }
-    }
-
-    for (const boss of this.bosses) {
-      boss.bobPhase += dt * 2.6;
-      boss.hitFlash = Math.max(0, boss.hitFlash - dt);
-      boss.attackTimer = Math.max(0, boss.attackTimer - dt);
-
-      const def = BOSS_BY_ID[boss.kind];
-      if (boss.hp <= 0) {
-        boss.respawnTimer -= dt;
-        if (boss.respawnTimer <= 0) {
-          const lvl = 1 + (save.stats.bossesByKind?.[boss.kind] ?? 0);
-          boss.level = lvl;
-          boss.maxHp = Math.round(def.baseHp * Math.pow(1.45, lvl - 1));
-          boss.hp = boss.maxHp;
-          boss.x = boss.homeX;
-          boss.y = boss.homeY;
-        }
-        continue;
-      }
-
-      const dx = this.playerX - boss.x;
-      const dy = this.playerY - boss.y;
-      const dist = Math.hypot(dx, dy);
-      const fromHome = Math.hypot(this.playerX - boss.homeX, this.playerY - boss.homeY);
-
-      if (dist <= def.aggroRadius && fromHome <= 440) {
-        if (dist > 34) {
-          const step = Math.min(dist, def.speed * dt);
-          boss.x += (dx / dist) * step;
-          boss.y += (dy / dist) * step;
-        }
-        if (dist <= 44 && boss.attackTimer <= 0) {
-          boss.attackTimer = def.attackCooldown;
-          this.damagePlayer(def.damage, def.name);
-        }
-      } else {
-        const hdx = boss.homeX - boss.x;
-        const hdy = boss.homeY - boss.y;
-        const hDist = Math.hypot(hdx, hdy);
-        if (hDist > 4) {
-          const step = Math.min(hDist, def.speed * 0.7 * dt);
-          boss.x += (hdx / hDist) * step;
-          boss.y += (hdy / hDist) * step;
-        }
-      }
-    }
-  }
-
-  private damagePlayer(dmg: number, attackerName: string) {
-    if (this.playerInvuln > 0 || this.phase !== 'playing') return;
-    const save = this.callbacks.getSaveState();
-    const bonuses = getEquipmentBonuses(save);
-    const mitigated = Math.max(1, Math.round(dmg * (1 - bonuses.defenseBonus)));
-    this.playerHp = Math.max(0, this.playerHp - mitigated);
-    this.playerInvuln = 0.75;
-    this.trauma = Math.min(1, this.trauma + 0.22);
-    soundEngine.playHurt();
-    this.spawnCritText(this.playerX, this.playerY - 76, `-${mitigated} HP`, '#F87171');
-    this.spawnParticles(this.playerX, this.playerY - 12, '#EF4444', 5, 130);
-
-    if (this.playerHp <= 0) {
-      this.playerHp = this.getMaxPlayerHp(save);
-      this.playerX = 0;
-      this.playerY = HIVE_PLAZA.padY + 24;
-      this.pointerTargetActive = false;
-      this.converting = false;
-      this.backpackPollenColors = { white: 0, blue: 0, red: 0 };
-      this.callbacks.setSaveState((prev) => ({ ...prev, pollen: 0 }));
-      this.showBanner(
-        `Вас одолел: ${attackerName}!`,
-        'Пыльца из рюкзака потеряна, вы возвращены к улью',
-        '#EF4444',
-        3.0,
-      );
-    }
-  }
-
-  private damageMob(mob: MobEntity, dmg: number) {
-    if (mob.hp <= 0) return;
-    const def = MOBS[mob.kind];
-    mob.hp = Math.max(0, mob.hp - dmg);
-    mob.hitFlash = 0.16;
-    if (mob.hp > 0) soundEngine.playHit();
-    this.spawnParticles(mob.x, mob.y - 10, def.accentColor, 3, 110);
-
-    if (mob.hp <= 0) {
-      mob.respawnTimer = def.respawnSec;
-      const gotTicket = Math.random() < def.ticketChance ? 1 : 0;
-      const gotBerry = def.berryDrop && Math.random() < 0.45 ? def.berryDrop : null;
-      this.spawnShockwave(mob.x, mob.y, 70, def.bodyColor);
-      this.spawnParticles(mob.x, mob.y - 10, '#FBBF24', 8, 150);
-      this.spawnHoneyOrbToCounter(mob.x, mob.y - 12);
-
-      this.callbacks.setSaveState((prev) => {
-        let next = addDirectHoney(prev, def.rewardHoney);
-        const nextItems = { ...next.items };
-        if (gotBerry) {
-          nextItems[gotBerry] = (nextItems[gotBerry] ?? 0) + 1;
-        }
-        next = {
-          ...next,
-          treats: next.treats + def.rewardTreats,
-          tickets: next.tickets + gotTicket,
-          items: nextItems,
-          stats: {
-            ...next.stats,
-            mobsDefeated: (next.stats.mobsDefeated ?? 0) + 1,
-            mobsByKind: {
-              ...(next.stats.mobsByKind ?? {}),
-              [mob.kind]: ((next.stats.mobsByKind ?? {})[mob.kind] ?? 0) + 1,
-            },
-          },
-        };
-        return recordQuestProgress(next, { mobKind: mob.kind });
-      });
-
-      soundEngine.playSuccess();
-      const extraParts = [
-        `+${def.rewardHoney} мёда`,
-        `+${def.rewardTreats} угощ.`,
-        gotTicket > 0 ? '+1 билет' : null,
-      ]
-        .filter(Boolean)
-        .join(' · ');
-      this.spawnCritText(mob.x, mob.y - 36, `${def.name}: победа!`, '#FDE047');
-      this.showBanner(`${def.name} побеждён!`, extraParts, '#86EFAC', 2.0);
-    }
-  }
-
-  private damageBoss(boss: BossEntity, dmg: number) {
-    if (boss.hp <= 0) return;
-    const def = BOSS_BY_ID[boss.kind];
-    boss.hp = Math.max(0, boss.hp - dmg);
-    boss.hitFlash = 0.18;
-    if (boss.hp > 0) soundEngine.playHit();
-    this.spawnParticles(boss.x, boss.y - 18, def.accentColor, 4, 130);
-
-    if (boss.hp <= 0) {
-      boss.respawnTimer = def.respawnSec;
-      const scale = Math.pow(1.35, boss.level - 1);
-      const rewardHoney = Math.round(def.rewardHoney * scale);
-      const rewardTreats = Math.round(def.rewardTreats * scale);
-      const rewardTickets = def.rewardTickets + Math.floor((boss.level - 1) * 1.5);
-      this.trauma = Math.min(1, this.trauma + 0.32);
-      this.spawnShockwave(boss.x, boss.y - 16, 210, def.accentColor);
-      this.spawnParticles(boss.x, boss.y - 20, '#FBBF24', 14, 210);
-      for (let i = 0; i < 6; i++) {
-        this.spawnHoneyOrbToCounter(
-          boss.x + (Math.random() - 0.5) * 44,
-          boss.y - 24,
-        );
-      }
-
-      this.callbacks.setSaveState((prev) => {
-        const withHoney = addDirectHoney(prev, rewardHoney);
-        const next: GameSaveState = {
-          ...withHoney,
-          treats: withHoney.treats + rewardTreats,
-          tickets: withHoney.tickets + rewardTickets,
-          stats: {
-            ...withHoney.stats,
-            bearBossDefeats: (withHoney.stats.bearBossDefeats ?? 0) + 1,
-            bossesDefeated: (withHoney.stats.bossesDefeated ?? 0) + 1,
-            bossesByKind: {
-              ...(withHoney.stats.bossesByKind ?? {}),
-              [boss.kind]: ((withHoney.stats.bossesByKind ?? {})[boss.kind] ?? 0) + 1,
-            },
-          },
-        };
-        return recordQuestProgress(next, { bossKind: boss.kind });
-      });
-
-      soundEngine.playQuestComplete();
-      this.showBanner(
-        `${def.name} (Ур. ${boss.level}) побеждён!`,
-        `+${rewardHoney} мёда · +${rewardTreats} угощ. · +${rewardTickets} билетов`,
-        def.accentColor,
-        3.2,
-      );
-    }
-  }
-
   public placeSprinkler() {
-    if (this.phase !== 'playing') return;
-    const save = this.callbacks.getSaveState();
-    const def = getCurrentSprinkler(save);
-    if (!def) {
-      this.showBanner(
-        'Нет спринклера!',
-        'Купите Спринклер в Магазине',
-        '#38BDF8',
-        2.1,
-      );
-      return;
-    }
-    const field = getFieldAt(this.playerX, this.playerY);
-    if (!field) {
-      this.showBanner(
-        'Встаньте на поле!',
-        'Спринклер устанавливается только на цветочном поле',
-        '#FBBF24',
-        2.0,
-      );
-      return;
-    }
-    if (!isFieldGateOpen(save, field.requiredBees)) return;
-
-    const existingNearIdx = this.placedSprinklers.findIndex(
-      (s) => Math.hypot(s.x - this.playerX, s.y - this.playerY) <= 44,
-    );
-    if (existingNearIdx >= 0) {
-      this.placedSprinklers.splice(existingNearIdx, 1);
-    } else if (this.placedSprinklers.length >= def.maxPlaced) {
-      this.placedSprinklers.shift();
-    }
-
-    this.placedSprinklers.push({
-      id: `sp-${Date.now()}-${Math.random()}`,
-      sprinklerId: def.id,
-      fieldId: field.id,
-      x: this.playerX,
-      y: this.playerY,
-    });
-    this.spawnShockwave(this.playerX, this.playerY, def.radius * 0.65, def.accentColor);
-    this.spawnParticles(this.playerX, this.playerY, def.accentColor, 8, 120);
-    soundEngine.playSprinklerPlace();
-    this.showBanner(
-      `${def.name} установлен!`,
-      `${this.placedSprinklers.length}/${def.maxPlaced} на полях`,
-      def.accentColor,
-      1.8,
-    );
-    this.emitHudSnapshot();
-  }
-
-  private updateSprinklers(dt: number, save: GameSaveState, backpackFull: boolean) {
-    if (this.placedSprinklers.length === 0) return;
-    this.sprinklerAnimPhase += dt * 4.2;
-    this.sprinklerHarvestAccum += dt;
-    if (this.sprinklerHarvestAccum < 0.5) return;
-    const stepSec = this.sprinklerHarvestAccum;
-    this.sprinklerHarvestAccum = 0;
-
-    if (backpackFull) return;
-
-    const coeff = getGatherCoefficient(save);
-    for (const sp of this.placedSprinklers) {
-      const def = SPRINKLER_BY_ID[sp.sprinklerId];
-      const field = FIELD_BY_ID[sp.fieldId];
-      if (!def || !field) continue;
-
-      const batch: PollenByColor = { white: 0, blue: 0, red: 0 };
-      const r = def.radius;
-      const rSq = r * r;
-      let hits = 0;
-      const fieldBoost = this.getFieldBoostMultiplier(save, field.id);
-
-      this.forEachFlowerInBox(sp.x - r, sp.x + r, sp.y - r, sp.y + r, (f) => {
-        if (f.pollen <= 0.5 || hits >= 6 || !this.isFlowerAccessible(f, save)) {
-          return true;
-        }
-        const dx = f.x - sp.x;
-        const dy = f.y - sp.y;
-        if (dx * dx + dy * dy <= rSq) {
-          const colorBuff = getColorPollenBuffMultiplier(
-            this.buffs,
-            f.pollenColor,
-            this.elapsedSec,
-            save,
-          );
-          const want =
-            def.powerPerSec *
-            stepSec *
-            0.35 *
-            coeff *
-            field.pollenMult *
-            colorBuff *
-            fieldBoost;
-          const take = Math.min(f.pollen, want);
-          f.pollen -= take;
-          f.bounce = 0.75;
-          if (f.pollen <= 0.5) {
-            this.markFlowerHarvested(f, f.regrowDuration);
-          }
-          batch[f.pollenColor] += take;
-          hits++;
-        }
-        return true;
-      });
-
-      const total = batch.white + batch.blue + batch.red;
-      if (total > 0) {
-        let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
-        let added = 0;
-        this.callbacks.setSaveState((prev) => {
-          const res = addColoredPollenBatch(prev, batch);
-          added = res.added;
-          addedByColor = res.addedByColor;
-          return recordQuestProgress(res.state, {
-            fieldId: field.id,
-            pollenByColor: res.addedByColor,
-          });
-        });
-        if (added > 0) {
-          this.addBackpackColors(addedByColor);
-          this.spawnParticles(sp.x, sp.y - 6, def.accentColor, 2, 70);
-          this.emitColoredPollenNumbers(addedByColor, sp.x, sp.y - 26);
-        }
-      }
-    }
+    this.sprinklerCtrl.placeSprinkler(this.runtimeCtx);
   }
 
   public claimDispenserById(dispenserId: DispenserId) {
@@ -2090,7 +1688,7 @@ export class SwarmCanvasEngine {
     this.buffs = applyBuffStack(this.buffs, res.buffId, this.elapsedSec);
     if (res.healHp > 0) {
       const maxHp = this.getMaxPlayerHp(this.callbacks.getSaveState());
-      this.playerHp = Math.min(maxHp, this.playerHp + res.healHp);
+      this.mobBossCtrl.playerHp = Math.min(maxHp, this.mobBossCtrl.playerHp + res.healHp);
     }
     const bMeta = BUFF_META[res.buffId];
     soundEngine.playAbility('buff');
@@ -2133,871 +1731,7 @@ export class SwarmCanvasEngine {
   }
 
   public syncBees(state: GameSaveState) {
-    const newCount = state.bees.length;
-    if (newCount > this.prevBeeCount) {
-      const unlockedGate = FIELD_GATES.find(
-        (g) => this.prevBeeCount < g && newCount >= g,
-      );
-      if (unlockedGate) {
-        soundEngine.playGateOpen();
-        this.showBanner(
-          `Открыты ворота ${unlockedGate} пчёл!`,
-          'Новые поля доступны на карте',
-          '#86EFAC',
-          2.6,
-        );
-      }
-    }
-    this.prevBeeCount = newCount;
-
-    const existingMap = new Map(this.beeActors.map((b) => [b.uid, b]));
-    const nextActors: BeeActor[] = state.bees.map((owned, idx) => {
-      const existing = existingMap.get(owned.uid);
-      if (existing) {
-        existing.speciesId = owned.speciesId;
-        existing.level = owned.level;
-        existing.gifted = owned.gifted;
-        return existing;
-      }
-      const angle = (idx / Math.max(1, state.bees.length)) * Math.PI * 2;
-      return {
-        uid: owned.uid,
-        speciesId: owned.speciesId,
-        level: owned.level,
-        gifted: owned.gifted,
-        x: this.playerX - 24 + Math.cos(angle) * 44,
-        y: this.playerY - 18 + Math.sin(angle) * 36,
-        vx: 0,
-        vy: 0,
-        altitude: owned.speciesId === 'royal' ? 30 : 18,
-        state: 'patrol',
-        targetFlowerKey: null,
-        harvestTimer: 0,
-        abilityTimer: idx === 0 ? 1.5 : 2.2 + idx * 0.75 + Math.random() * 1.4,
-        wingPhase: Math.random() * Math.PI * 2,
-        orbitAngle: angle,
-        zigPhase: Math.random() * Math.PI * 2,
-        dashCooldown: 0,
-        chainRemaining: 0,
-        staticCharge: 0,
-        divePhase: 0,
-        attackTimer: 0.4 + Math.random() * 0.6,
-      };
-    });
-    this.beeActors = nextActors;
-  }
-
-  private updateBees(
-    dt: number,
-    save: GameSaveState,
-    activeField: FieldDef,
-    hasteMult: number,
-    backpackFull: boolean,
-  ) {
-    const activeSynergies = getActiveSynergies(save.bees);
-    const coeff = getGatherCoefficient(save);
-    const { critChance, critMultiplier } = getCritStats(
-      this.buffs,
-      save.bees,
-      this.elapsedSec,
-    );
-    const giftedRoyal = save.bees.some((b) => b.gifted && b.speciesId === 'royal');
-    const royalSwarmSpeedMult = giftedRoyal ? 1.2 : 1.0;
-
-    this.chainExplosionCooldown = Math.max(0, this.chainExplosionCooldown - dt);
-    this.stormHasteCooldown = Math.max(0, this.stormHasteCooldown - dt);
-    this.goldenAlchemyCooldown = Math.max(0, this.goldenAlchemyCooldown - dt);
-
-    const beeBatch: PollenByColor = { white: 0, blue: 0, red: 0 };
-    let directHoneyFromBees = 0;
-
-    const royalPositions: Array<{ x: number; y: number }> = [];
-    for (let i = 0; i < this.beeActors.length; i++) {
-      if (this.beeActors[i].speciesId === 'royal') {
-        royalPositions.push({ x: this.beeActors[i].x, y: this.beeActors[i].y });
-      }
-    }
-
-    const claimedFlowers = new Set<string>();
-    for (let i = 0; i < this.beeActors.length; i++) {
-      const k = this.beeActors[i].targetFlowerKey;
-      if (k !== null) claimedFlowers.add(k);
-    }
-
-    for (let i = 0; i < this.beeActors.length; i++) {
-      const bee = this.beeActors[i];
-      const species = BEE_SPECIES[bee.speciesId];
-      bee.wingPhase += dt * (bee.speciesId === 'shocked' ? 46 : 34);
-      bee.orbitAngle += dt * (bee.speciesId === 'royal' ? 1.5 : 2.1);
-      bee.zigPhase += dt * 9.5;
-      bee.dashCooldown = Math.max(0, bee.dashCooldown - dt);
-      bee.attackTimer = Math.max(0, bee.attackTimer - dt);
-
-      if (this.phase === 'playing' && bee.attackTimer <= 0) {
-        const owned = save.bees[i];
-        const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
-        const attackMult = getSwarmAttackMultiplier(this.buffs, save.bees, this.elapsedSec, save);
-        const braveMult = bee.speciesId === 'brave' ? 2.0 : 1.0;
-        const beeDmg = Math.max(
-          5,
-          species.gatherAmount * 0.65 * beePowerMult * attackMult * braveMult,
-        );
-        let attacked = false;
-        for (const boss of this.bosses) {
-          if (
-            boss.hp > 0 &&
-            Math.hypot(boss.x - this.playerX, boss.y - this.playerY) <= 320 &&
-            Math.hypot(boss.x - bee.x, boss.y - bee.y) <= 280
-          ) {
-            bee.attackTimer = 0.85 / species.gatherSpeed;
-            this.damageBoss(boss, beeDmg);
-            attacked = true;
-            break;
-          }
-        }
-        if (!attacked) {
-          for (const mob of this.mobs) {
-            if (
-              mob.hp > 0 &&
-              Math.hypot(mob.x - this.playerX, mob.y - this.playerY) <= 260 &&
-              Math.hypot(mob.x - bee.x, mob.y - bee.y) <= 240
-            ) {
-              bee.attackTimer = 0.85 / species.gatherSpeed;
-              this.damageMob(mob, beeDmg);
-              break;
-            }
-          }
-        }
-      }
-
-      if (bee.gifted && Math.random() < dt * 2.4) {
-        this.spawnParticles(bee.x, bee.y - bee.altitude, '#FDE047', 1, 35);
-      }
-
-      let commanderBoost = royalSwarmSpeedMult;
-      for (const rp of royalPositions) {
-        if (Math.hypot(bee.x - rp.x, bee.y - rp.y) <= 145) {
-          commanderBoost = Math.max(commanderBoost, 1.32);
-          break;
-        }
-      }
-
-      const moveSpeed = 290 * species.gatherSpeed * hasteMult * commanderBoost;
-
-      if (this.phase === 'playing') {
-        const giftedCdFactor = bee.gifted ? 1.15 : 1.0;
-        bee.abilityTimer -= dt * (hasteMult > 1 ? 1.15 : 1) * giftedCdFactor;
-        if (bee.abilityTimer <= 0) {
-          bee.abilityTimer = species.abilityCooldown * (0.85 + Math.random() * 0.3);
-          this.spawnAbilityTokenNearPlayer(bee);
-        }
-      }
-
-      if (this.phase === 'title' || backpackFull) {
-        const targetX = this.playerX + Math.cos(bee.orbitAngle + i) * 72;
-        const targetY = this.playerY - 12 + Math.sin(bee.orbitAngle * 1.3 + i) * 44;
-        bee.altitude += (22 - bee.altitude) * Math.min(1, dt * 6);
-        this.steerBeeBySpecies(bee, targetX, targetY, moveSpeed * 0.85, dt);
-        bee.state = 'patrol';
-        bee.targetFlowerKey = null;
-        continue;
-      }
-
-      if (bee.state === 'patrol' || bee.state === 'seeking') {
-        let target =
-          bee.targetFlowerKey !== null
-            ? this.activeFlowerByKey.get(bee.targetFlowerKey)
-            : undefined;
-
-        const maxSearchDist =
-          bee.speciesId === 'royal' || bee.speciesId === 'looker' ? 560 : 440;
-        if (
-          !target ||
-          target.pollen <= 0.5 ||
-          !this.isFlowerAccessible(target, save) ||
-          Math.hypot(target.x - this.playerX, target.y - this.playerY) > maxSearchDist
-        ) {
-          if (bee.targetFlowerKey) claimedFlowers.delete(bee.targetFlowerKey);
-          target = this.pickFlowerForBee(bee, claimedFlowers, save);
-          bee.targetFlowerKey = target ? target.key : null;
-          if (target) claimedFlowers.add(target.key);
-        }
-
-        if (!target) {
-          const side = i % 2 === 0 ? 1 : -1;
-          const rank = Math.floor(i / 2) + 1;
-          const forwardLead = this.isWalking ? 44 : 0;
-          const formX =
-            this.playerX +
-            this.lastMoveDirX * forwardLead -
-            this.lastMoveDirX * rank * 22 +
-            -this.lastMoveDirY * side * (28 + rank * 18) +
-            Math.cos(bee.orbitAngle) * 14;
-          const formY =
-            this.playerY +
-            this.lastMoveDirY * forwardLead -
-            this.lastMoveDirY * rank * 16 +
-            this.lastMoveDirX * side * (22 + rank * 14) +
-            Math.sin(bee.orbitAngle) * 12;
-          const targetAlt = bee.speciesId === 'royal' ? 30 : 20;
-          bee.altitude += (targetAlt - bee.altitude) * Math.min(1, dt * 6);
-          this.steerBeeBySpecies(bee, formX, formY, moveSpeed, dt);
-          bee.state = 'patrol';
-        } else {
-          bee.state = 'seeking';
-          const wantAlt =
-            bee.speciesId === 'bomber' || bee.speciesId === 'rascal'
-              ? 34
-              : bee.speciesId === 'royal'
-                ? 30
-                : 20;
-          bee.altitude += (wantAlt - bee.altitude) * Math.min(1, dt * 7);
-
-          const horizDist = Math.hypot(target.x - bee.x, target.y - bee.y);
-          if (
-            bee.speciesId === 'shocked' &&
-            bee.dashCooldown <= 0 &&
-            horizDist > 140
-          ) {
-            const oldX = bee.x;
-            const oldY = bee.y;
-            bee.x = target.x - 10;
-            bee.y = target.y - 6;
-            bee.dashCooldown = 1.45;
-            this.spawnLightning(
-              [
-                { x: oldX, y: oldY - bee.altitude },
-                { x: bee.x, y: bee.y - bee.altitude },
-              ],
-              '#38BDF8',
-            );
-          } else {
-            this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed, dt);
-          }
-
-          if (
-            (bee.speciesId === 'bomber' || bee.speciesId === 'rascal') &&
-            horizDist < 38
-          ) {
-            bee.state = 'dive';
-            bee.divePhase = 0;
-          } else if (horizDist < 20) {
-            bee.state = 'harvesting';
-            bee.harvestTimer = 0.24 / (species.gatherSpeed * hasteMult * commanderBoost);
-          }
-        }
-      } else if (bee.state === 'dive') {
-        const target =
-          bee.targetFlowerKey !== null
-            ? this.activeFlowerByKey.get(bee.targetFlowerKey)
-            : undefined;
-        if (!target || target.pollen <= 0.5) {
-          bee.state = 'patrol';
-          bee.targetFlowerKey = null;
-          continue;
-        }
-        bee.divePhase += dt * 4.8;
-        bee.altitude = Math.max(6, 36 * (1 - bee.divePhase));
-        this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed * 1.45, dt);
-
-        if (bee.divePhase >= 1) {
-          const owned = save.bees[i];
-          const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
-          const flowerField =
-            FIELDS.find((fld) => fld.id === target.fieldId) ?? activeField;
-          const baseSplash =
-            species.gatherAmount *
-            0.85 *
-            beePowerMult *
-            coeff *
-            flowerField.pollenMult *
-            flowerField.bomberMult;
-
-          let splashHits = 0;
-          this.forEachFlowerInBox(
-            target.x - 75,
-            target.x + 75,
-            target.y - 75,
-            target.y + 75,
-            (f) => {
-              if (f.pollen <= 0.5 || splashHits >= 4 || !this.isFlowerAccessible(f, save)) {
-                return true;
-              }
-              if (Math.hypot(f.x - target.x, f.y - target.y) <= 78) {
-                const colorMatch = getBeeFlowerColorMultiplier(species.color, f.pollenColor);
-                const colorBuff = getColorPollenBuffMultiplier(
-                  this.buffs,
-                  f.pollenColor,
-                  this.elapsedSec,
-                  save,
-                );
-                const fieldBoost = this.getFieldBoostMultiplier(save, f.fieldId);
-                const take = Math.min(
-                  f.pollen,
-                  baseSplash * colorMatch * colorBuff * fieldBoost,
-                );
-                f.pollen -= take;
-                f.bounce = 1.0;
-                if (f.pollen <= 0.5) {
-                  this.markFlowerHarvested(f, f.regrowDuration);
-                }
-                beeBatch[f.pollenColor] += take;
-                splashHits++;
-              }
-              return true;
-            },
-          );
-
-          const splashColor = species.color === 'red' ? '#FB7185' : '#FB923C';
-          this.spawnShockwave(target.x, target.y, 60, splashColor);
-          this.spawnParticles(target.x, target.y - 8, splashColor, 4, 130);
-
-          const attackMult = getSwarmAttackMultiplier(this.buffs, save.bees, this.elapsedSec, save);
-          for (const mob of this.mobs) {
-            if (mob.hp > 0 && Math.hypot(mob.x - target.x, mob.y - target.y) <= 130) {
-              this.damageMob(mob, baseSplash * 0.8 * attackMult);
-            }
-          }
-          for (const boss of this.bosses) {
-            if (boss.hp > 0 && Math.hypot(boss.x - target.x, boss.y - target.y) <= 160) {
-              this.damageBoss(boss, baseSplash * 0.9 * attackMult);
-            }
-          }
-
-          bee.altitude = 24;
-          bee.targetFlowerKey = null;
-          bee.state = 'seeking';
-        }
-      } else if (bee.state === 'harvesting') {
-        const target =
-          bee.targetFlowerKey !== null
-            ? this.activeFlowerByKey.get(bee.targetFlowerKey)
-            : undefined;
-        if (!target || target.pollen <= 0.5) {
-          bee.state = 'patrol';
-          bee.targetFlowerKey = null;
-          continue;
-        }
-        bee.altitude += (11 - bee.altitude) * Math.min(1, dt * 10);
-        this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed * 0.35, dt);
-        bee.harvestTimer -= dt;
-        if (bee.harvestTimer <= 0) {
-          const owned = save.bees[i];
-          const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
-          const flowerField =
-            FIELDS.find((fld) => fld.id === target.fieldId) ?? activeField;
-          const colorMatch = getBeeFlowerColorMultiplier(
-            species.color,
-            target.pollenColor,
-          );
-          const colorBuff = getColorPollenBuffMultiplier(
-            this.buffs,
-            target.pollenColor,
-            this.elapsedSec,
-            save,
-          );
-          const critMult = Math.random() < critChance ? critMultiplier : 1;
-          const fieldBoost = this.getFieldBoostMultiplier(save, flowerField.id);
-
-          const want =
-            species.gatherAmount *
-            beePowerMult *
-            coeff *
-            flowerField.pollenMult *
-            colorMatch *
-            colorBuff *
-            fieldBoost *
-            critMult;
-
-          const taken = Math.min(target.pollen, want);
-          target.pollen -= taken;
-          target.bounce = 0.85;
-          if (target.pollen <= 0.5) {
-            this.markFlowerHarvested(target, target.regrowDuration);
-          }
-          beeBatch[target.pollenColor] += taken;
-
-          if (bee.speciesId === 'honey') {
-            const directHoney = Math.max(
-              1,
-              Math.round(taken * 0.2 * flowerField.honeyMult),
-            );
-            directHoneyFromBees += directHoney;
-            this.spawnParticles(target.x, target.y - 10, '#F59E0B', 3, 95);
-          }
-
-          if (bee.speciesId === 'bubble' || bee.speciesId === 'tadpole') {
-            this.spawnShockwave(target.x, target.y, 44, '#60A5FA');
-          } else if (bee.speciesId === 'fuzzy' || bee.speciesId === 'spicy') {
-            const burstColor = bee.speciesId === 'spicy' ? '#FB7185' : '#E879F9';
-            this.spawnShockwave(target.x, target.y, 52, burstColor);
-          }
-
-          if (bee.speciesId === 'shocked') {
-            bee.staticCharge += 1;
-            if (bee.staticCharge >= 3) {
-              bee.staticCharge = 0;
-              const chainPts: Array<{ x: number; y: number }> = [
-                { x: target.x, y: target.y - 10 },
-              ];
-              let chainHits = 0;
-              this.forEachFlowerInBox(
-                target.x - 120,
-                target.x + 120,
-                target.y - 120,
-                target.y + 120,
-                (f) => {
-                  if (
-                    f.key === target.key ||
-                    f.pollen <= 0.5 ||
-                    chainHits >= 3 ||
-                    !this.isFlowerAccessible(f, save)
-                  ) {
-                    return true;
-                  }
-                  const extra = Math.min(f.pollen, want * 0.75);
-                  f.pollen -= extra;
-                  f.bounce = 0.9;
-                  if (f.pollen <= 0.5) {
-                    this.markFlowerHarvested(f, f.regrowDuration);
-                  }
-                  beeBatch[f.pollenColor] += extra;
-                  chainHits++;
-                  chainPts.push({ x: f.x, y: f.y - 10 });
-                  this.spawnParticles(f.x, f.y - 8, '#38BDF8', 2, 110);
-                  return true;
-                },
-              );
-              if (chainPts.length >= 2) {
-                this.spawnLightning(chainPts, '#38BDF8');
-              }
-            }
-          }
-
-          this.spawnParticles(
-            target.x,
-            target.y - 10,
-            POLLEN_COLOR_META[target.pollenColor].hex,
-            2,
-            85,
-          );
-
-          if (bee.speciesId === 'basic') {
-            bee.chainRemaining = (bee.chainRemaining + 1) % 3;
-          }
-          claimedFlowers.delete(target.key);
-          bee.targetFlowerKey = null;
-          bee.state = 'seeking';
-        }
-      }
-    }
-
-    if (this.phase === 'playing') {
-      if (
-        this.chainExplosionCooldown <= 0 &&
-        activeSynergies.some((s) => s.id === 'chain_explosion')
-      ) {
-        const bombers = this.beeActors.filter((b) => b.speciesId === 'bomber');
-        const shockeds = this.beeActors.filter((b) => b.speciesId === 'shocked');
-        let pairMid: { x: number; y: number } | null = null;
-        for (const b of bombers) {
-          for (const s of shockeds) {
-            if (Math.hypot(b.x - s.x, b.y - s.y) <= 145) {
-              pairMid = { x: (b.x + s.x) * 0.5, y: (b.y + s.y) * 0.5 };
-              break;
-            }
-          }
-          if (pairMid) break;
-        }
-        if (pairMid) {
-          this.chainExplosionCooldown = 6.2;
-          this.triggerChainExplosionSynergy(pairMid.x, pairMid.y, save, activeField);
-        }
-      }
-
-      if (
-        this.stormHasteCooldown <= 0 &&
-        hasteMult > 1 &&
-        activeSynergies.some((s) => s.id === 'storm_haste')
-      ) {
-        this.stormHasteCooldown = 2.6;
-        let sparkTarget: FlowerEntity | undefined;
-        this.forEachFlowerInBox(
-          this.playerX - 300,
-          this.playerX + 300,
-          this.playerY - 300,
-          this.playerY + 300,
-          (f) => {
-            if (f.pollen > 0.5 && this.isFlowerAccessible(f, save)) {
-              sparkTarget = f;
-              return false;
-            }
-            return true;
-          },
-        );
-        if (sparkTarget) {
-          const take = Math.min(
-            sparkTarget.pollen,
-            15 * coeff * activeField.pollenMult,
-          );
-          sparkTarget.pollen -= take;
-          sparkTarget.bounce = 0.9;
-          if (sparkTarget.pollen <= 0.5) {
-            this.markFlowerHarvested(sparkTarget, sparkTarget.regrowDuration);
-          }
-          this.spawnLightning(
-            [
-              { x: this.playerX, y: this.playerY - 12 },
-              { x: sparkTarget.x, y: sparkTarget.y },
-            ],
-            '#38BDF8',
-          );
-          beeBatch[sparkTarget.pollenColor] += take;
-        }
-      }
-
-      if (
-        this.goldenAlchemyCooldown <= 0 &&
-        activeSynergies.some((s) => s.id === 'golden_alchemy')
-      ) {
-        this.goldenAlchemyCooldown = 7.5;
-        const bonus = Math.max(5, Math.round(9 * activeField.honeyMult));
-        directHoneyFromBees += bonus;
-        this.spawnHoneyOrbToCounter(this.playerX, this.playerY - 22);
-      }
-    }
-
-    const totalBeePollen = beeBatch.white + beeBatch.blue + beeBatch.red;
-    if (totalBeePollen > 0 || directHoneyFromBees > 0) {
-      let addedPollen = 0;
-      let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
-      let filledNow = false;
-      this.callbacks.setSaveState((prev) => {
-        let next = prev;
-        if (totalBeePollen > 0) {
-          const res = addColoredPollenBatch(next, beeBatch);
-          addedPollen = res.added;
-          addedByColor = res.addedByColor;
-          filledNow = res.isFull;
-          next = recordQuestProgress(res.state, {
-            fieldId: activeField.id,
-            pollenByColor: res.addedByColor,
-          });
-        }
-        if (directHoneyFromBees > 0) {
-          next = addDirectHoney(next, directHoneyFromBees);
-        }
-        return next;
-      });
-      if (addedPollen > 0) {
-        this.addBackpackColors(addedByColor);
-        this.backpackPulse = 0.55;
-        soundEngine.playGather(0.95);
-        this.emitColoredPollenNumbers(
-          addedByColor,
-          this.playerX - 10,
-          this.playerY - 68,
-        );
-      }
-      if (filledNow) {
-        this.notifyBackpackFull();
-      }
-      if (directHoneyFromBees > 0) {
-        this.spawnRoutineGroupedText(
-          this.playerX + 12,
-          this.playerY - 82,
-          directHoneyFromBees,
-          'honey',
-          '#F59E0B',
-        );
-      }
-    }
-  }
-
-  private triggerChainExplosionSynergy(
-    cx: number,
-    cy: number,
-    save: GameSaveState,
-    activeField: FieldDef,
-  ) {
-    const coeff = getGatherCoefficient(save);
-    const nearby: FlowerEntity[] = [];
-    this.forEachFlowerInBox(cx - 220, cx + 220, cy - 220, cy + 220, (f) => {
-      if (f.pollen > 0.5 && this.isFlowerAccessible(f, save)) nearby.push(f);
-      return true;
-    });
-    const candidates = nearby
-      .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))
-      .slice(0, 5);
-
-    if (candidates.length === 0) return;
-
-    const points: Array<{ x: number; y: number }> = [{ x: cx, y: cy }];
-    const batch: PollenByColor = { white: 0, blue: 0, red: 0 };
-    const hitAmount = 26 * coeff * activeField.pollenMult * activeField.bomberMult;
-
-    for (const f of candidates) {
-      points.push({ x: f.x, y: f.y });
-      const take = Math.min(f.pollen, hitAmount);
-      f.pollen -= take;
-      f.bounce = 1.0;
-      if (f.pollen <= 0.5) {
-        this.markFlowerHarvested(f, f.regrowDuration);
-      }
-      batch[f.pollenColor] += take;
-      this.spawnShockwave(f.x, f.y, 64, '#FB923C');
-      this.spawnParticles(f.x, f.y, '#FB923C', 3, 130);
-    }
-
-    this.spawnLightning(points, '#38BDF8');
-    this.electricFlash = 0.25;
-    this.trauma = Math.min(1, this.trauma + 0.28);
-    soundEngine.playAbility('bomb');
-    soundEngine.playAbility('bolt');
-
-    let added = 0;
-    let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
-    this.callbacks.setSaveState((prev) => {
-      const res = addColoredPollenBatch(prev, batch);
-      added = res.added;
-      addedByColor = res.addedByColor;
-      const withStats = {
-        ...res.state,
-        stats: {
-          ...res.state.stats,
-          synergiesTriggered: (res.state.stats.synergiesTriggered ?? 0) + 1,
-        },
-      };
-      return recordQuestProgress(withStats, {
-        fieldId: activeField.id,
-        pollenByColor: res.addedByColor,
-      });
-    });
-
-    if (added > 0) {
-      this.addBackpackColors(addedByColor);
-    }
-    this.spawnCritText(cx, cy - 34, `ЦЕПНОЙ ВЗРЫВ! +${Math.round(added)}`, '#FB923C');
-  }
-
-  private steerBeeBySpecies(
-    bee: BeeActor,
-    tx: number,
-    ty: number,
-    speed: number,
-    dt: number,
-  ) {
-    const dx = tx - bee.x;
-    const dy = ty - bee.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist <= 1) return;
-
-    let nx = dx / dist;
-    let ny = dy / dist;
-
-    if (bee.speciesId === 'shocked' || bee.speciesId === 'hasty') {
-      const zig = Math.sin(bee.zigPhase * 2.1) * 0.48;
-      nx += -ny * zig;
-      ny += nx * zig;
-    } else if (bee.speciesId === 'bomber' || bee.speciesId === 'rascal') {
-      ny += dist > 45 ? -0.22 : 0.22;
-    } else if (bee.speciesId === 'honey' || bee.speciesId === 'music') {
-      ny += Math.sin(bee.zigPhase * 0.55) * 0.28;
-    } else if (bee.speciesId === 'royal' || bee.speciesId === 'fuzzy') {
-      const swoop = Math.cos(bee.orbitAngle * 1.6) * 0.3;
-      nx += -ny * swoop;
-      ny += nx * swoop;
-    }
-
-    const normLen = Math.hypot(nx, ny) || 1;
-    nx /= normLen;
-    ny /= normLen;
-
-    const step = Math.min(dist, speed * dt);
-    bee.vx = nx * speed;
-    bee.vy = ny * speed;
-    bee.x += nx * step;
-    bee.y += ny * step;
-  }
-
-  private pickFlowerForBee(
-    bee: BeeActor,
-    claimedFlowers: Set<string>,
-    save: GameSaveState,
-  ): FlowerEntity | undefined {
-    let best: FlowerEntity | undefined;
-    let bestScore = Infinity;
-    const species = BEE_SPECIES[bee.speciesId];
-    const maxR = bee.speciesId === 'royal' || bee.speciesId === 'looker' ? 500 : 400;
-    const maxDistSq = maxR * maxR;
-    const anchorX =
-      bee.speciesId === 'basic' && bee.chainRemaining > 0 ? bee.x : this.playerX;
-    const anchorY =
-      bee.speciesId === 'basic' && bee.chainRemaining > 0 ? bee.y : this.playerY;
-
-    this.forEachFlowerInBox(
-      anchorX - maxR,
-      anchorX + maxR,
-      anchorY - maxR,
-      anchorY + maxR,
-      (f) => {
-        if (f.pollen <= 0.5 || !this.isFlowerAccessible(f, save)) return true;
-        const pdx = f.x - this.playerX;
-        const pdy = f.y - this.playerY;
-        if (pdx * pdx + pdy * pdy > maxDistSq) return true;
-        const dx = f.x - bee.x;
-        const dy = f.y - bee.y;
-        let score = dx * dx + dy * dy;
-
-        if (claimedFlowers.has(f.key)) {
-          score *= 4.5;
-        }
-        if (species.color !== 'neutral' && f.pollenColor === species.color) {
-          score *= 0.62;
-        }
-        if (bee.speciesId === 'royal' || bee.speciesId === 'fuzzy') {
-          if (f.specialType === 'golden') score *= 0.14;
-          else if (f.specialType !== 'normal') score *= 0.42;
-        } else if (bee.speciesId === 'honey') {
-          if (f.specialType === 'rich' || f.specialType === 'golden') score *= 0.48;
-        }
-        if (score < bestScore) {
-          bestScore = score;
-          best = f;
-        }
-        return true;
-      },
-    );
-    return best;
-  }
-
-  private spawnAbilityTokenNearPlayer(bee: BeeActor) {
-    if (this.tokens.length >= 8) return;
-    const species = BEE_SPECIES[bee.speciesId];
-    const pool = species.tokenPool;
-    const kind = pool[Math.floor(Math.random() * pool.length)] ?? 'pollen_mark';
-    const meta = TOKEN_META[kind];
-
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 80 + Math.random() * 130;
-    const x = this.playerX + Math.cos(angle) * dist;
-    const y = this.playerY + Math.sin(angle) * dist;
-
-    this.tokens.push({
-      id: this.nextEntityId++,
-      kind,
-      speciesId: species.id,
-      x,
-      y,
-      label: meta.label,
-      color: meta.color,
-      life: 10.5,
-      pulse: 0,
-    });
-
-    this.spawnParticles(x, y, meta.color, 4, 80);
-  }
-
-  private activateAbilityToken(token: AbilityTokenEntity) {
-    const save = this.callbacks.getSaveState();
-    const field = getFieldAt(token.x, token.y) ?? getNearestField(token.x, token.y);
-
-    this.callbacks.setSaveState((prev) => ({
-      ...prev,
-      stats: {
-        ...prev.stats,
-        abilitiesTriggered: prev.stats.abilitiesTriggered + 1,
-      },
-    }));
-
-    if (token.kind === 'bomb') {
-      soundEngine.playAbility('bomb');
-      this.trauma = Math.min(1, this.trauma + 0.3);
-      this.spawnShockwave(token.x, token.y, 195, '#FB923C');
-      this.spawnParticles(token.x, token.y, '#FB923C', 10, 190);
-
-      const batch: PollenByColor = { white: 0, blue: 0, red: 0 };
-      const coeff = getGatherCoefficient(save);
-      const giftedBomber = save.bees.some(
-        (b) => b.gifted && (b.speciesId === 'bomber' || b.speciesId === 'rascal'),
-      );
-      const bombBonus = giftedBomber ? 1.2 : 1.0;
-      const rSq = 195 * 195;
-      const burstAmount =
-        30 * coeff * field.pollenMult * field.bomberMult * bombBonus;
-
-      if (!isBackpackFull(save)) {
-        this.forEachFlowerInBox(
-          token.x - 195,
-          token.x + 195,
-          token.y - 195,
-          token.y + 195,
-          (f) => {
-            if (f.pollen <= 0.5 || !this.isFlowerAccessible(f, save)) return true;
-            const dx = f.x - token.x;
-            const dy = f.y - token.y;
-            if (dx * dx + dy * dy <= rSq) {
-              const colorBuff = getColorPollenBuffMultiplier(
-                this.buffs,
-                f.pollenColor,
-                this.elapsedSec,
-                save,
-              );
-              const fieldBoost = this.getFieldBoostMultiplier(save, f.fieldId);
-              const take = Math.min(f.pollen, burstAmount * colorBuff * fieldBoost);
-              f.pollen -= take;
-              f.bounce = 1.0;
-              if (f.pollen <= 0.5) {
-                this.markFlowerHarvested(f, f.regrowDuration);
-              }
-              batch[f.pollenColor] += take;
-            }
-            return true;
-          },
-        );
-      }
-      const attackMult = getSwarmAttackMultiplier(this.buffs, save.bees, this.elapsedSec, save);
-      for (const mob of this.mobs) {
-        if (mob.hp > 0 && Math.hypot(mob.x - token.x, mob.y - token.y) <= 210) {
-          this.damageMob(mob, burstAmount * 1.3 * attackMult);
-        }
-      }
-      for (const boss of this.bosses) {
-        if (boss.hp > 0 && Math.hypot(boss.x - token.x, boss.y - token.y) <= 230) {
-          this.damageBoss(boss, burstAmount * 1.45 * attackMult);
-        }
-      }
-      const totalBurst = batch.white + batch.blue + batch.red;
-      if (totalBurst > 0) {
-        let added = 0;
-        let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
-        this.callbacks.setSaveState((prev) => {
-          const res = addColoredPollenBatch(prev, batch);
-          added = res.added;
-          addedByColor = res.addedByColor;
-          return recordQuestProgress(res.state, {
-            fieldId: field.id,
-            pollenByColor: res.addedByColor,
-          });
-        });
-        if (added > 0) {
-          this.addBackpackColors(addedByColor);
-          this.backpackPulse = 1;
-          this.emitColoredPollenNumbers(addedByColor, token.x, token.y - 24);
-        }
-      }
-      return;
-    }
-
-    const meta = TOKEN_META[token.kind];
-    this.buffs = applyBuffStack(this.buffs, token.kind, this.elapsedSec);
-    soundEngine.playTokenPickup();
-    this.spawnShockwave(token.x, token.y, 64, meta.color);
-    this.spawnParticles(token.x, token.y, meta.color, 9, 145);
-    if (token.kind === 'inspire') {
-      this.spawnShockwave(token.x, token.y, 175, meta.color);
-    }
-    this.emitHudSnapshot();
+    this.swarmCtrl.syncBees(state, this.runtimeCtx);
   }
 
   private wrapCoord(val: number, min: number, span: number): number {
@@ -3257,7 +1991,7 @@ export class SwarmCanvasEngine {
     const backpack = getBackpack(save.backpackId);
     const tool = getCurrentTool(save);
     const sprinkler = getCurrentSprinkler(save);
-    const capacity = backpack.capacity;
+    const capacity = getBackpackCapacity(save);
     const full = isBackpackFull(save);
     const inHiveZone = this.isInHiveZone();
     const convertRate = getConvertRatePerSec(save, this.buffs, this.elapsedSec);
@@ -3268,16 +2002,11 @@ export class SwarmCanvasEngine {
 
     const bannerKey = this.activeBanner ? `${this.activeBanner.id}` : 'none';
 
-    let nearestAliveBoss: BossEntity | null = null;
-    let nearestBossDist = 660;
-    for (const b of this.bosses) {
-      if (b.hp <= 0) continue;
-      const d = Math.hypot(this.playerX - b.x, this.playerY - b.y);
-      if (d < nearestBossDist) {
-        nearestBossDist = d;
-        nearestAliveBoss = b;
-      }
-    }
+    const nearestAliveBoss = this.mobBossCtrl.getNearestAliveBoss(
+      this.playerX,
+      this.playerY,
+      660,
+    );
     const bossKey = nearestAliveBoss
       ? `${nearestAliveBoss.kind}:${Math.round(nearestAliveBoss.hp)}/${nearestAliveBoss.level}`
       : 'no';
@@ -3343,7 +2072,7 @@ export class SwarmCanvasEngine {
 
     const pColor = this.backpackPollenColors;
     const hotbarKey = HOTBAR_ITEMS.map((h) => hotbarCounts[h.id]).join(',');
-    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${save.tickets}|${tool.id}|${save.sprinklerId ?? 'none'}:${this.placedSprinklers.length}|${Math.round(this.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|${buffKey}|${bannerKey}|${bossKey}|${hotbarKey}|${nearBear?.id ?? ''}:${nearDispenser?.id ?? ''}:${nearDispenser?.remainingSec ?? 0}|${questKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}`;
+    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${save.tickets}|${tool.id}|${save.sprinklerId ?? 'none'}:${this.sprinklerCtrl.placedSprinklers.length}|${Math.round(this.mobBossCtrl.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|${buffKey}|${bannerKey}|${bossKey}|${hotbarKey}|${nearBear?.id ?? ''}:${nearDispenser?.id ?? ''}:${nearDispenser?.remainingSec ?? 0}|${questKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}`;
     if (key === this.lastHudKey) return;
     this.lastHudKey = key;
 
@@ -3359,12 +2088,12 @@ export class SwarmCanvasEngine {
       toolId: tool.id,
       toolName: tool.name,
       sprinklerId: save.sprinklerId,
-      placedSprinklersCount: this.placedSprinklers.length,
+      placedSprinklersCount: this.sprinklerCtrl.placedSprinklers.length,
       maxSprinklers: sprinkler?.maxPlaced ?? 0,
       beeCount: save.bees.length,
       hiveSlots: save.hiveSlots,
       treats: save.treats,
-      playerHp: Math.round(this.playerHp),
+      playerHp: Math.round(this.mobBossCtrl.playerHp),
       playerMaxHp: this.getMaxPlayerHp(save),
       fieldId: curField?.id ?? null,
       locationName,
@@ -3452,8 +2181,8 @@ export class SwarmCanvasEngine {
 
     drawSprinklers(
       ctx,
-      this.placedSprinklers,
-      this.sprinklerAnimPhase,
+      this.sprinklerCtrl.placedSprinklers,
+      this.sprinklerCtrl.animPhase,
       this.elapsedSec,
       viewMinX,
       viewMaxX,
@@ -3496,10 +2225,10 @@ export class SwarmCanvasEngine {
         ),
     );
 
-    drawMobs(ctx, this.mobs, viewMinX, viewMaxX, viewMinY, viewMaxY);
-    drawBosses(ctx, this.bosses, viewMinX, viewMaxX, viewMinY, viewMaxY);
+    drawMobs(ctx, this.mobBossCtrl.mobs, viewMinX, viewMaxX, viewMinY, viewMaxY);
+    drawBosses(ctx, this.mobBossCtrl.bosses, viewMinX, viewMaxX, viewMinY, viewMaxY);
 
-    for (const token of this.tokens) {
+    for (const token of this.tokenCtrl.tokens) {
       if (
         token.x < viewMinX ||
         token.x > viewMaxX ||
@@ -3511,7 +2240,7 @@ export class SwarmCanvasEngine {
       drawAbilityToken(ctx, token);
     }
 
-    for (const bee of this.beeActors) {
+    for (const bee of this.swarmCtrl.beeActors) {
       drawBee(ctx, bee, this.activeFlowerByKey, this.elapsedSec);
     }
 

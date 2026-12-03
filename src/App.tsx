@@ -38,6 +38,7 @@ import {
   hatchInventoryEgg,
   isBackpackFull,
   LEGACY_SAVE_STORAGE_KEY_V3,
+  LEGACY_SAVE_STORAGE_KEY_V4,
   markAllUnlockedFieldsSeen,
   SAVE_STORAGE_KEY,
   serializeSaveState,
@@ -68,8 +69,9 @@ function loadInitialState(): { save: GameSaveState; hasSaved: boolean } {
   if (typeof window === 'undefined') {
     return { save: createInitialSaveState(), hasSaved: false };
   }
-  const rawV4 = window.localStorage.getItem(SAVE_STORAGE_KEY);
-  const raw = rawV4 ?? window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V3);
+  const rawV5 = window.localStorage.getItem(SAVE_STORAGE_KEY);
+  const rawV4 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V4);
+  const raw = rawV5 ?? rawV4 ?? window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V3);
   const parsed = deserializeSaveState(raw);
   const hasSaved = Boolean(
     raw && (parsed.stats.totalPollen > 0 || parsed.honey > 0),

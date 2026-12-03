@@ -1,0 +1,810 @@
+import {
+  BEE_SPECIES,
+  FIELD_GATES,
+  FIELDS,
+  POLLEN_COLOR_META,
+} from '../catalog';
+import {
+  addColoredPollenBatch,
+  addDirectHoney,
+  getActiveSynergies,
+  getBeeFlowerColorMultiplier,
+  getBeePowerMultiplier,
+  getColorPollenBuffMultiplier,
+  getCritStats,
+  getGatherCoefficient,
+  getGiftedBonuses,
+  getSwarmAttackMultiplier,
+  recordQuestProgress,
+} from '../logic';
+import { soundEngine } from '../audio';
+import type { BeeActor, FlowerEntity } from '../render/types';
+import type { FieldDef, GameSaveState, PollenByColor } from '../types';
+import type { EngineRuntimeContext } from './EngineContext';
+
+export class BeeSwarmController {
+  public beeActors: BeeActor[] = [];
+  private prevBeeCount = 0;
+  private chainExplosionCooldown = 2.0;
+  private stormHasteCooldown = 3.0;
+  private goldenAlchemyCooldown = 5.0;
+
+  public initFromSave(save: GameSaveState) {
+    this.prevBeeCount = save.bees.length;
+  }
+
+  public syncBees(save: GameSaveState, ctx: EngineRuntimeContext) {
+    const newCount = save.bees.length;
+    if (newCount > this.prevBeeCount) {
+      const unlockedGate = FIELD_GATES.find(
+        (g) => this.prevBeeCount < g && newCount >= g,
+      );
+      if (unlockedGate) {
+        soundEngine.playGateOpen();
+        ctx.showBanner(
+          `Открыты ворота ${unlockedGate} пчёл!`,
+          'Новые поля доступны на карте',
+          '#86EFAC',
+          2.6,
+        );
+      }
+    }
+    this.prevBeeCount = newCount;
+
+    const pos = ctx.getPlayerPos();
+    const existingMap = new Map(this.beeActors.map((b) => [b.uid, b]));
+    const nextActors: BeeActor[] = save.bees.map((owned, idx) => {
+      const existing = existingMap.get(owned.uid);
+      if (existing) {
+        existing.speciesId = owned.speciesId;
+        existing.level = owned.level;
+        existing.gifted = owned.gifted;
+        return existing;
+      }
+      const angle = (idx / Math.max(1, save.bees.length)) * Math.PI * 2;
+      return {
+        uid: owned.uid,
+        speciesId: owned.speciesId,
+        level: owned.level,
+        gifted: owned.gifted,
+        x: pos.x - 24 + Math.cos(angle) * 44,
+        y: pos.y - 18 + Math.sin(angle) * 36,
+        vx: 0,
+        vy: 0,
+        altitude: owned.speciesId === 'royal' ? 30 : 18,
+        state: 'patrol',
+        targetFlowerKey: null,
+        harvestTimer: 0,
+        abilityTimer: idx === 0 ? 1.5 : 2.2 + idx * 0.75 + Math.random() * 1.4,
+        wingPhase: Math.random() * Math.PI * 2,
+        orbitAngle: angle,
+        zigPhase: Math.random() * Math.PI * 2,
+        dashCooldown: 0,
+        chainRemaining: 0,
+        staticCharge: 0,
+        divePhase: 0,
+        attackTimer: 0.4 + Math.random() * 0.6,
+      };
+    });
+    this.beeActors = nextActors;
+  }
+
+  public resetPositionsNear(x: number, y: number) {
+    for (let i = 0; i < this.beeActors.length; i++) {
+      const b = this.beeActors[i];
+      const ang = (i / Math.max(1, this.beeActors.length)) * Math.PI * 2;
+      b.x = x + Math.cos(ang) * 44;
+      b.y = y - 22 + Math.sin(ang) * 28;
+      b.targetFlowerKey = null;
+      b.state = 'patrol';
+    }
+  }
+
+  public update(
+    dt: number,
+    save: GameSaveState,
+    activeField: FieldDef,
+    hasteMult: number,
+    backpackFull: boolean,
+    ctx: EngineRuntimeContext,
+  ) {
+    const pos = ctx.getPlayerPos();
+    const moveDir = ctx.getLastMoveDir();
+    const walking = ctx.isPlayerWalking();
+    const phase = ctx.getPhase();
+    const buffs = ctx.getBuffs();
+    const elapsedSec = ctx.getElapsedSec();
+
+    const activeSynergies = getActiveSynergies(save.bees);
+    const coeff = getGatherCoefficient(save);
+    const { critChance, critMultiplier } = getCritStats(
+      buffs,
+      save.bees,
+      elapsedSec,
+    );
+    const gifted = getGiftedBonuses(save.bees);
+    const royalSwarmSpeedMult = 1 + gifted.swarmGatherSpeedBonus;
+
+    this.chainExplosionCooldown = Math.max(0, this.chainExplosionCooldown - dt);
+    this.stormHasteCooldown = Math.max(0, this.stormHasteCooldown - dt);
+    this.goldenAlchemyCooldown = Math.max(0, this.goldenAlchemyCooldown - dt);
+
+    const beeBatch: PollenByColor = { white: 0, blue: 0, red: 0 };
+    let directHoneyFromBees = 0;
+
+    const royalPositions: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i < this.beeActors.length; i++) {
+      if (this.beeActors[i].speciesId === 'royal') {
+        royalPositions.push({ x: this.beeActors[i].x, y: this.beeActors[i].y });
+      }
+    }
+
+    const claimedFlowers = new Set<string>();
+    for (let i = 0; i < this.beeActors.length; i++) {
+      const k = this.beeActors[i].targetFlowerKey;
+      if (k !== null) claimedFlowers.add(k);
+    }
+
+    const mobs = ctx.getMobs();
+    const bosses = ctx.getBosses();
+
+    for (let i = 0; i < this.beeActors.length; i++) {
+      const bee = this.beeActors[i];
+      const species = BEE_SPECIES[bee.speciesId];
+      bee.wingPhase += dt * (bee.speciesId === 'shocked' ? 46 : 34);
+      bee.orbitAngle += dt * (bee.speciesId === 'royal' ? 1.5 : 2.1);
+      bee.zigPhase += dt * 9.5;
+      bee.dashCooldown = Math.max(0, bee.dashCooldown - dt);
+      bee.attackTimer = Math.max(0, bee.attackTimer - dt);
+
+      if (phase === 'playing' && bee.attackTimer <= 0) {
+        const owned = save.bees[i];
+        const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
+        const attackMult = getSwarmAttackMultiplier(buffs, save.bees, elapsedSec, save);
+        const braveMult = bee.speciesId === 'brave' ? 2.0 : 1.0;
+        const beeDmg = Math.max(
+          5,
+          species.gatherAmount * 0.65 * beePowerMult * attackMult * braveMult,
+        );
+        let attacked = false;
+        for (const boss of bosses) {
+          if (
+            boss.hp > 0 &&
+            Math.hypot(boss.x - pos.x, boss.y - pos.y) <= 320 &&
+            Math.hypot(boss.x - bee.x, boss.y - bee.y) <= 280
+          ) {
+            bee.attackTimer = 0.85 / species.gatherSpeed;
+            ctx.damageBoss(boss, beeDmg);
+            attacked = true;
+            break;
+          }
+        }
+        if (!attacked) {
+          for (const mob of mobs) {
+            if (
+              mob.hp > 0 &&
+              Math.hypot(mob.x - pos.x, mob.y - pos.y) <= 260 &&
+              Math.hypot(mob.x - bee.x, mob.y - bee.y) <= 240
+            ) {
+              bee.attackTimer = 0.85 / species.gatherSpeed;
+              ctx.damageMob(mob, beeDmg);
+              break;
+            }
+          }
+        }
+      }
+
+      if (bee.gifted && Math.random() < dt * 2.4) {
+        ctx.spawnParticles(bee.x, bee.y - bee.altitude, '#FDE047', 1, 35);
+      }
+
+      let commanderBoost = royalSwarmSpeedMult;
+      for (const rp of royalPositions) {
+        if (Math.hypot(bee.x - rp.x, bee.y - rp.y) <= 145) {
+          commanderBoost = Math.max(commanderBoost, 1.32);
+          break;
+        }
+      }
+
+      const moveSpeed = 290 * species.gatherSpeed * hasteMult * commanderBoost;
+
+      if (phase === 'playing') {
+        const giftedCdFactor = bee.gifted ? 1.15 : 1.0;
+        bee.abilityTimer -= dt * (hasteMult > 1 ? 1.15 : 1) * giftedCdFactor;
+        if (bee.abilityTimer <= 0) {
+          bee.abilityTimer = species.abilityCooldown * (0.85 + Math.random() * 0.3);
+          ctx.spawnAbilityTokenNearPlayer(bee);
+        }
+      }
+
+      if (phase === 'title' || backpackFull) {
+        const targetX = pos.x + Math.cos(bee.orbitAngle + i) * 72;
+        const targetY = pos.y - 12 + Math.sin(bee.orbitAngle * 1.3 + i) * 44;
+        bee.altitude += (22 - bee.altitude) * Math.min(1, dt * 6);
+        this.steerBeeBySpecies(bee, targetX, targetY, moveSpeed * 0.85, dt);
+        bee.state = 'patrol';
+        bee.targetFlowerKey = null;
+        continue;
+      }
+
+      if (bee.state === 'patrol' || bee.state === 'seeking') {
+        let target =
+          bee.targetFlowerKey !== null
+            ? ctx.getActiveFlowerByKey(bee.targetFlowerKey)
+            : undefined;
+
+        const maxSearchDist =
+          bee.speciesId === 'royal' || bee.speciesId === 'looker' ? 560 : 440;
+        if (
+          !target ||
+          target.pollen <= 0.5 ||
+          !ctx.isFlowerAccessible(target, save) ||
+          Math.hypot(target.x - pos.x, target.y - pos.y) > maxSearchDist
+        ) {
+          if (bee.targetFlowerKey) claimedFlowers.delete(bee.targetFlowerKey);
+          target = this.pickFlowerForBee(bee, claimedFlowers, save, ctx);
+          bee.targetFlowerKey = target ? target.key : null;
+          if (target) claimedFlowers.add(target.key);
+        }
+
+        if (!target) {
+          const side = i % 2 === 0 ? 1 : -1;
+          const rank = Math.floor(i / 2) + 1;
+          const forwardLead = walking ? 44 : 0;
+          const formX =
+            pos.x +
+            moveDir.x * forwardLead -
+            moveDir.x * rank * 22 +
+            -moveDir.y * side * (28 + rank * 18) +
+            Math.cos(bee.orbitAngle) * 14;
+          const formY =
+            pos.y +
+            moveDir.y * forwardLead -
+            moveDir.y * rank * 16 +
+            moveDir.x * side * (22 + rank * 14) +
+            Math.sin(bee.orbitAngle) * 12;
+          const targetAlt = bee.speciesId === 'royal' ? 30 : 20;
+          bee.altitude += (targetAlt - bee.altitude) * Math.min(1, dt * 6);
+          this.steerBeeBySpecies(bee, formX, formY, moveSpeed, dt);
+          bee.state = 'patrol';
+        } else {
+          bee.state = 'seeking';
+          const wantAlt =
+            bee.speciesId === 'bomber' || bee.speciesId === 'rascal'
+              ? 34
+              : bee.speciesId === 'royal'
+                ? 30
+                : 20;
+          bee.altitude += (wantAlt - bee.altitude) * Math.min(1, dt * 7);
+
+          const horizDist = Math.hypot(target.x - bee.x, target.y - bee.y);
+          if (
+            bee.speciesId === 'shocked' &&
+            bee.dashCooldown <= 0 &&
+            horizDist > 140
+          ) {
+            const oldX = bee.x;
+            const oldY = bee.y;
+            bee.x = target.x - 10;
+            bee.y = target.y - 6;
+            bee.dashCooldown = 1.45;
+            ctx.spawnLightning(
+              [
+                { x: oldX, y: oldY - bee.altitude },
+                { x: bee.x, y: bee.y - bee.altitude },
+              ],
+              '#38BDF8',
+            );
+          } else {
+            this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed, dt);
+          }
+
+          if (
+            (bee.speciesId === 'bomber' || bee.speciesId === 'rascal') &&
+            horizDist < 38
+          ) {
+            bee.state = 'dive';
+            bee.divePhase = 0;
+          } else if (horizDist < 20) {
+            bee.state = 'harvesting';
+            bee.harvestTimer = 0.24 / (species.gatherSpeed * hasteMult * commanderBoost);
+          }
+        }
+      } else if (bee.state === 'dive') {
+        const target =
+          bee.targetFlowerKey !== null
+            ? ctx.getActiveFlowerByKey(bee.targetFlowerKey)
+            : undefined;
+        if (!target || target.pollen <= 0.5) {
+          bee.state = 'patrol';
+          bee.targetFlowerKey = null;
+          continue;
+        }
+        bee.divePhase += dt * 4.8;
+        bee.altitude = Math.max(6, 36 * (1 - bee.divePhase));
+        this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed * 1.45, dt);
+
+        if (bee.divePhase >= 1) {
+          const owned = save.bees[i];
+          const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
+          const flowerField =
+            FIELDS.find((fld) => fld.id === target.fieldId) ?? activeField;
+          const bombBonus = 1 + gifted.bombPollenBonus;
+          const baseSplash =
+            species.gatherAmount *
+            0.85 *
+            beePowerMult *
+            coeff *
+            flowerField.pollenMult *
+            flowerField.bomberMult *
+            bombBonus;
+
+          let splashHits = 0;
+          ctx.forEachFlowerInBox(
+            target.x - 75,
+            target.x + 75,
+            target.y - 75,
+            target.y + 75,
+            (f) => {
+              if (f.pollen <= 0.5 || splashHits >= 4 || !ctx.isFlowerAccessible(f, save)) {
+                return true;
+              }
+              if (Math.hypot(f.x - target.x, f.y - target.y) <= 78) {
+                const colorMatch = getBeeFlowerColorMultiplier(species.color, f.pollenColor);
+                const colorBuff = getColorPollenBuffMultiplier(
+                  buffs,
+                  f.pollenColor,
+                  elapsedSec,
+                  save,
+                );
+                const fieldBoost = ctx.getFieldBoostMultiplier(save, f.fieldId);
+                const redBombBonus =
+                  f.pollenColor === 'red' ? 1 + gifted.redBombPollenBonus : 1;
+                const take = Math.min(
+                  f.pollen,
+                  baseSplash * colorMatch * colorBuff * fieldBoost * redBombBonus,
+                );
+                f.pollen -= take;
+                f.bounce = 1.0;
+                if (f.pollen <= 0.5) {
+                  ctx.markFlowerHarvested(f, f.regrowDuration);
+                }
+                beeBatch[f.pollenColor] += take;
+                splashHits++;
+              }
+              return true;
+            },
+          );
+
+          const splashColor = species.color === 'red' ? '#FB7185' : '#FB923C';
+          ctx.spawnShockwave(target.x, target.y, 60, splashColor);
+          ctx.spawnParticles(target.x, target.y - 8, splashColor, 4, 130);
+
+          const attackMult = getSwarmAttackMultiplier(buffs, save.bees, elapsedSec, save);
+          for (const mob of mobs) {
+            if (mob.hp > 0 && Math.hypot(mob.x - target.x, mob.y - target.y) <= 130) {
+              ctx.damageMob(mob, baseSplash * 0.8 * attackMult);
+            }
+          }
+          for (const boss of bosses) {
+            if (boss.hp > 0 && Math.hypot(boss.x - target.x, boss.y - target.y) <= 160) {
+              ctx.damageBoss(boss, baseSplash * 0.9 * attackMult);
+            }
+          }
+
+          bee.altitude = 24;
+          bee.targetFlowerKey = null;
+          bee.state = 'seeking';
+        }
+      } else if (bee.state === 'harvesting') {
+        const target =
+          bee.targetFlowerKey !== null
+            ? ctx.getActiveFlowerByKey(bee.targetFlowerKey)
+            : undefined;
+        if (!target || target.pollen <= 0.5) {
+          bee.state = 'patrol';
+          bee.targetFlowerKey = null;
+          continue;
+        }
+        bee.altitude += (11 - bee.altitude) * Math.min(1, dt * 10);
+        this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed * 0.35, dt);
+        bee.harvestTimer -= dt;
+        if (bee.harvestTimer <= 0) {
+          const owned = save.bees[i];
+          const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
+          const flowerField =
+            FIELDS.find((fld) => fld.id === target.fieldId) ?? activeField;
+          const colorMatch = getBeeFlowerColorMultiplier(
+            species.color,
+            target.pollenColor,
+          );
+          const colorBuff = getColorPollenBuffMultiplier(
+            buffs,
+            target.pollenColor,
+            elapsedSec,
+            save,
+          );
+          const critMult = Math.random() < critChance ? critMultiplier : 1;
+          const fieldBoost = ctx.getFieldBoostMultiplier(save, flowerField.id);
+          const blueAbilityMult =
+            (bee.speciesId === 'bubble' || bee.speciesId === 'tadpole') &&
+            target.pollenColor === 'blue'
+              ? 1 + gifted.blueAbilityPollenBonus
+              : 1;
+
+          const want =
+            species.gatherAmount *
+            beePowerMult *
+            coeff *
+            flowerField.pollenMult *
+            colorMatch *
+            colorBuff *
+            fieldBoost *
+            blueAbilityMult *
+            critMult;
+
+          const taken = Math.min(target.pollen, want);
+          target.pollen -= taken;
+          target.bounce = 0.85;
+          if (target.pollen <= 0.5) {
+            ctx.markFlowerHarvested(target, target.regrowDuration);
+          }
+          beeBatch[target.pollenColor] += taken;
+
+          if (bee.speciesId === 'honey') {
+            const directHoney = Math.max(
+              1,
+              Math.round(taken * 0.2 * flowerField.honeyMult),
+            );
+            directHoneyFromBees += directHoney;
+            ctx.spawnParticles(target.x, target.y - 10, '#F59E0B', 3, 95);
+          }
+
+          if (bee.speciesId === 'bubble' || bee.speciesId === 'tadpole') {
+            ctx.spawnShockwave(target.x, target.y, 44, '#60A5FA');
+          } else if (bee.speciesId === 'fuzzy' || bee.speciesId === 'spicy') {
+            const burstColor = bee.speciesId === 'spicy' ? '#FB7185' : '#E879F9';
+            ctx.spawnShockwave(target.x, target.y, 52, burstColor);
+          }
+
+          if (bee.speciesId === 'shocked') {
+            bee.staticCharge += 1;
+            if (bee.staticCharge >= 3) {
+              bee.staticCharge = 0;
+              const chainPts: Array<{ x: number; y: number }> = [
+                { x: target.x, y: target.y - 10 },
+              ];
+              let chainHits = 0;
+              const maxChainHits = gifted.shockedChainBonus > 0 ? 4 : 3;
+              ctx.forEachFlowerInBox(
+                target.x - 120,
+                target.x + 120,
+                target.y - 120,
+                target.y + 120,
+                (f) => {
+                  if (
+                    f.key === target.key ||
+                    f.pollen <= 0.5 ||
+                    chainHits >= maxChainHits ||
+                    !ctx.isFlowerAccessible(f, save)
+                  ) {
+                    return true;
+                  }
+                  const extra = Math.min(
+                    f.pollen,
+                    want * (0.75 + gifted.shockedChainBonus),
+                  );
+                  f.pollen -= extra;
+                  f.bounce = 0.9;
+                  if (f.pollen <= 0.5) {
+                    ctx.markFlowerHarvested(f, f.regrowDuration);
+                  }
+                  beeBatch[f.pollenColor] += extra;
+                  chainHits++;
+                  chainPts.push({ x: f.x, y: f.y - 10 });
+                  ctx.spawnParticles(f.x, f.y - 8, '#38BDF8', 2, 110);
+                  return true;
+                },
+              );
+              if (chainPts.length >= 2) {
+                ctx.spawnLightning(chainPts, '#38BDF8');
+              }
+            }
+          }
+
+          ctx.spawnParticles(
+            target.x,
+            target.y - 10,
+            POLLEN_COLOR_META[target.pollenColor].hex,
+            2,
+            85,
+          );
+
+          if (bee.speciesId === 'basic') {
+            bee.chainRemaining = (bee.chainRemaining + 1) % 3;
+          }
+          claimedFlowers.delete(target.key);
+          bee.targetFlowerKey = null;
+          bee.state = 'seeking';
+        }
+      }
+    }
+
+    if (phase === 'playing') {
+      if (
+        this.chainExplosionCooldown <= 0 &&
+        activeSynergies.some((s) => s.id === 'chain_explosion')
+      ) {
+        const bombers = this.beeActors.filter((b) => b.speciesId === 'bomber');
+        const shockeds = this.beeActors.filter((b) => b.speciesId === 'shocked');
+        let pairMid: { x: number; y: number } | null = null;
+        for (const b of bombers) {
+          for (const s of shockeds) {
+            if (Math.hypot(b.x - s.x, b.y - s.y) <= 145) {
+              pairMid = { x: (b.x + s.x) * 0.5, y: (b.y + s.y) * 0.5 };
+              break;
+            }
+          }
+          if (pairMid) break;
+        }
+        if (pairMid) {
+          this.chainExplosionCooldown = 6.2;
+          this.triggerChainExplosionSynergy(pairMid.x, pairMid.y, save, activeField, ctx);
+        }
+      }
+
+      if (
+        this.stormHasteCooldown <= 0 &&
+        hasteMult > 1 &&
+        activeSynergies.some((s) => s.id === 'storm_haste')
+      ) {
+        this.stormHasteCooldown = 2.6;
+        let sparkTarget: FlowerEntity | undefined;
+        ctx.forEachFlowerInBox(
+          pos.x - 300,
+          pos.x + 300,
+          pos.y - 300,
+          pos.y + 300,
+          (f) => {
+            if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) {
+              sparkTarget = f;
+              return false;
+            }
+            return true;
+          },
+        );
+        if (sparkTarget) {
+          const take = Math.min(
+            sparkTarget.pollen,
+            15 * coeff * activeField.pollenMult,
+          );
+          sparkTarget.pollen -= take;
+          sparkTarget.bounce = 0.9;
+          if (sparkTarget.pollen <= 0.5) {
+            ctx.markFlowerHarvested(sparkTarget, sparkTarget.regrowDuration);
+          }
+          ctx.spawnLightning(
+            [
+              { x: pos.x, y: pos.y - 12 },
+              { x: sparkTarget.x, y: sparkTarget.y },
+            ],
+            '#38BDF8',
+          );
+          beeBatch[sparkTarget.pollenColor] += take;
+        }
+      }
+
+      if (
+        this.goldenAlchemyCooldown <= 0 &&
+        activeSynergies.some((s) => s.id === 'golden_alchemy')
+      ) {
+        this.goldenAlchemyCooldown = 7.5;
+        const bonus = Math.max(5, Math.round(9 * activeField.honeyMult));
+        directHoneyFromBees += bonus;
+        ctx.spawnHoneyOrbToCounter(pos.x, pos.y - 22);
+      }
+    }
+
+    const totalBeePollen = beeBatch.white + beeBatch.blue + beeBatch.red;
+    if (totalBeePollen > 0 || directHoneyFromBees > 0) {
+      let addedPollen = 0;
+      let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
+      let filledNow = false;
+      ctx.setSaveState((prev) => {
+        let next = prev;
+        if (totalBeePollen > 0) {
+          const res = addColoredPollenBatch(next, beeBatch);
+          addedPollen = res.added;
+          addedByColor = res.addedByColor;
+          filledNow = res.isFull;
+          next = recordQuestProgress(res.state, {
+            fieldId: activeField.id,
+            pollenByColor: res.addedByColor,
+          });
+        }
+        if (directHoneyFromBees > 0) {
+          next = addDirectHoney(next, directHoneyFromBees);
+        }
+        return next;
+      });
+      if (addedPollen > 0) {
+        ctx.addBackpackColors(addedByColor);
+        ctx.pulseBackpack(0.55);
+        soundEngine.playGather(0.95);
+        ctx.emitColoredPollenNumbers(addedByColor, pos.x - 10, pos.y - 68);
+      }
+      if (filledNow) {
+        ctx.notifyBackpackFull();
+      }
+      if (directHoneyFromBees > 0) {
+        ctx.spawnRoutineGroupedText(
+          pos.x + 12,
+          pos.y - 82,
+          directHoneyFromBees,
+          'honey',
+          '#F59E0B',
+        );
+      }
+    }
+  }
+
+  private triggerChainExplosionSynergy(
+    cx: number,
+    cy: number,
+    save: GameSaveState,
+    activeField: FieldDef,
+    ctx: EngineRuntimeContext,
+  ) {
+    const coeff = getGatherCoefficient(save);
+    const nearby: FlowerEntity[] = [];
+    ctx.forEachFlowerInBox(cx - 220, cx + 220, cy - 220, cy + 220, (f) => {
+      if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) nearby.push(f);
+      return true;
+    });
+    const candidates = nearby
+      .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))
+      .slice(0, 5);
+
+    if (candidates.length === 0) return;
+
+    const points: Array<{ x: number; y: number }> = [{ x: cx, y: cy }];
+    const batch: PollenByColor = { white: 0, blue: 0, red: 0 };
+    const hitAmount = 26 * coeff * activeField.pollenMult * activeField.bomberMult;
+
+    for (const f of candidates) {
+      points.push({ x: f.x, y: f.y });
+      const take = Math.min(f.pollen, hitAmount);
+      f.pollen -= take;
+      f.bounce = 1.0;
+      if (f.pollen <= 0.5) {
+        ctx.markFlowerHarvested(f, f.regrowDuration);
+      }
+      batch[f.pollenColor] += take;
+      ctx.spawnShockwave(f.x, f.y, 64, '#FB923C');
+      ctx.spawnParticles(f.x, f.y, '#FB923C', 3, 130);
+    }
+
+    ctx.spawnLightning(points, '#38BDF8');
+    ctx.triggerElectricFlash(0.25);
+    ctx.addTrauma(0.28);
+    soundEngine.playAbility('bomb');
+    soundEngine.playAbility('bolt');
+
+    let added = 0;
+    let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
+    ctx.setSaveState((prev) => {
+      const res = addColoredPollenBatch(prev, batch);
+      added = res.added;
+      addedByColor = res.addedByColor;
+      const withStats = {
+        ...res.state,
+        stats: {
+          ...res.state.stats,
+          synergiesTriggered: (res.state.stats.synergiesTriggered ?? 0) + 1,
+        },
+      };
+      return recordQuestProgress(withStats, {
+        fieldId: activeField.id,
+        pollenByColor: res.addedByColor,
+      });
+    });
+
+    if (added > 0) {
+      ctx.addBackpackColors(addedByColor);
+    }
+    ctx.spawnCritText(cx, cy - 34, `ЦЕПНОЙ ВЗРЫВ! +${Math.round(added)}`, '#FB923C');
+  }
+
+  private steerBeeBySpecies(
+    bee: BeeActor,
+    tx: number,
+    ty: number,
+    speed: number,
+    dt: number,
+  ) {
+    const dx = tx - bee.x;
+    const dy = ty - bee.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= 1) return;
+
+    let nx = dx / dist;
+    let ny = dy / dist;
+
+    if (bee.speciesId === 'shocked' || bee.speciesId === 'hasty') {
+      const zig = Math.sin(bee.zigPhase * 2.1) * 0.48;
+      nx += -ny * zig;
+      ny += nx * zig;
+    } else if (bee.speciesId === 'bomber' || bee.speciesId === 'rascal') {
+      ny += dist > 45 ? -0.22 : 0.22;
+    } else if (bee.speciesId === 'honey' || bee.speciesId === 'music') {
+      ny += Math.sin(bee.zigPhase * 0.55) * 0.28;
+    } else if (bee.speciesId === 'royal' || bee.speciesId === 'fuzzy') {
+      const swoop = Math.cos(bee.orbitAngle * 1.6) * 0.3;
+      nx += -ny * swoop;
+      ny += nx * swoop;
+    }
+
+    const normLen = Math.hypot(nx, ny) || 1;
+    nx /= normLen;
+    ny /= normLen;
+
+    const step = Math.min(dist, speed * dt);
+    bee.vx = nx * speed;
+    bee.vy = ny * speed;
+    bee.x += nx * step;
+    bee.y += ny * step;
+  }
+
+  private pickFlowerForBee(
+    bee: BeeActor,
+    claimedFlowers: Set<string>,
+    save: GameSaveState,
+    ctx: EngineRuntimeContext,
+  ): FlowerEntity | undefined {
+    let best: FlowerEntity | undefined;
+    let bestScore = Infinity;
+    const pos = ctx.getPlayerPos();
+    const species = BEE_SPECIES[bee.speciesId];
+    const maxR = bee.speciesId === 'royal' || bee.speciesId === 'looker' ? 500 : 400;
+    const maxDistSq = maxR * maxR;
+    const anchorX =
+      bee.speciesId === 'basic' && bee.chainRemaining > 0 ? bee.x : pos.x;
+    const anchorY =
+      bee.speciesId === 'basic' && bee.chainRemaining > 0 ? bee.y : pos.y;
+
+    ctx.forEachFlowerInBox(
+      anchorX - maxR,
+      anchorX + maxR,
+      anchorY - maxR,
+      anchorY + maxR,
+      (f) => {
+        if (f.pollen <= 0.5 || !ctx.isFlowerAccessible(f, save)) return true;
+        const pdx = f.x - pos.x;
+        const pdy = f.y - pos.y;
+        if (pdx * pdx + pdy * pdy > maxDistSq) return true;
+        const dx = f.x - bee.x;
+        const dy = f.y - bee.y;
+        let score = dx * dx + dy * dy;
+
+        if (claimedFlowers.has(f.key)) {
+          score *= 4.5;
+        }
+        if (species.color !== 'neutral' && f.pollenColor === species.color) {
+          score *= 0.62;
+        }
+        if (bee.speciesId === 'royal' || bee.speciesId === 'fuzzy') {
+          if (f.specialType === 'golden') score *= 0.14;
+          else if (f.specialType !== 'normal') score *= 0.42;
+        } else if (bee.speciesId === 'honey') {
+          if (f.specialType === 'rich' || f.specialType === 'golden') score *= 0.48;
+        }
+        if (score < bestScore) {
+          bestScore = score;
+          best = f;
+        }
+        return true;
+      },
+    );
+    return best;
+  }
+}

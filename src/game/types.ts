@@ -508,8 +508,106 @@ export interface PlayerStatSummary {
   critMultiplier: number;
 }
 
+export type ItemId =
+  | ConsumableItemId
+  | 'treat'
+  | 'star_treat'
+  | EggId
+  | 'royal_jelly'
+  | 'star_jelly'
+  | 'bitterberry'
+  | 'neonberry'
+  | 'moon_charm'
+  | 'gumdrops'
+  | 'magic_bean'
+  | 'cloud_vial'
+  | 'tropical_drink'
+  | 'micro_converter'
+  | 'field_dice'
+  | 'oil'
+  | 'enzymes'
+  | 'red_extract'
+  | 'blue_extract'
+  | 'glue'
+  | 'glitter'
+  | 'soft_wax'
+  | 'hard_wax'
+  | 'swirled_wax'
+  | 'caustic_wax'
+  | 'turpentine';
+
+export interface ItemDef {
+  id: ItemId;
+  name: string;
+  shortName: string;
+  category: 'consumable' | 'treat' | 'egg' | 'material' | 'boost';
+  color: string;
+  description: string;
+}
+
+export interface GiftedBonuses {
+  uniqueGiftedSpeciesCount: number;
+  swarmUniqueGatherBonus: number;
+  pollenBonus: number;
+  whitePollenBonus: number;
+  bluePollenBonus: number;
+  redPollenBonus: number;
+  capacityBonus: number;
+  blueCapacityBonus: number;
+  convertRateBonus: number;
+  playerSpeedBonus: number;
+  swarmGatherSpeedBonus: number;
+  beeAttackBonus: number;
+  critChanceBonus: number;
+  critPowerBonus: number;
+  bombPollenBonus: number;
+  redBombPollenBonus: number;
+  blueAbilityPollenBonus: number;
+  markPowerBonus: number;
+  shockedChainBonus: number;
+  unlockedSpecies: BeeSpeciesId[];
+}
+
+export interface PlanterSaveEntry {
+  slot: number;
+  planterId: string;
+  fieldId: FieldId;
+  plantedAtMs: number;
+  durationSec: number;
+  progressSec: number;
+}
+
+export type NectarKind =
+  | 'comforting'
+  | 'refreshing'
+  | 'satisfying'
+  | 'motivating'
+  | 'invigorating';
+
+export type NectarLevelsSave = Partial<Record<NectarKind, number>>;
+
+export interface WorldEventsSaveState {
+  lastSproutAtMs?: number;
+  lastStickBugAtMs?: number;
+  lastViciousAtMs?: number;
+  lastWindyAtMs?: number;
+}
+
+export interface BeequipSaveEntry {
+  uid: string;
+  beequipId: string;
+  equippedBeeUid: string | null;
+  level: number;
+}
+
+export interface AchievementSaveState {
+  unlockedIds: string[];
+  claimedIds: string[];
+}
+
 export interface GameSaveState {
   saveVersion: number;
+  lastSavedAtMs?: number;
   honey: number;
   pollen: number;
   tickets: number;
@@ -530,6 +628,7 @@ export interface GameSaveState {
   starTreats: number;
   eggInventory: Partial<Record<EggId, number>>;
   items: Record<ConsumableItemId, number>;
+  inventory: Record<string, number>;
   bees: OwnedBee[];
   fieldId: FieldId;
   discoveredFields: FieldId[];
@@ -537,6 +636,11 @@ export interface GameSaveState {
   bearQuests: Record<BearId, BearQuestProgress>;
   dispenserLastClaim: Record<DispenserId, number>;
   fieldBoosterFieldId: FieldId | null;
+  planters?: PlanterSaveEntry[];
+  nectars?: NectarLevelsSave;
+  events?: WorldEventsSaveState;
+  beequips?: BeequipSaveEntry[];
+  achievements?: AchievementSaveState;
   stats: GameStats;
   muted: boolean;
   screenShake?: boolean;

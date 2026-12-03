@@ -1,0 +1,89 @@
+import type {
+  ActiveBuffs,
+  BuffId,
+  FieldDef,
+  FieldId,
+  GamePhase,
+  GameSaveState,
+  PollenByColor,
+} from '../types';
+import type {
+  AbilityTokenEntity,
+  BeeActor,
+  BossEntity,
+  FloatGroupKey,
+  FlowerEntity,
+  MobEntity,
+} from '../render/types';
+
+export interface EngineRuntimeContext {
+  getPhase(): GamePhase;
+  getElapsedSec(): number;
+  getPlayerPos(): { x: number; y: number };
+  setPlayerPos(x: number, y: number): void;
+  getLastMoveDir(): { x: number; y: number };
+  isPlayerWalking(): boolean;
+
+  getSaveState(): GameSaveState;
+  setSaveState(updater: (prev: GameSaveState) => GameSaveState): void;
+  getBuffs(): ActiveBuffs;
+  applyBuff(id: BuffId): void;
+  getMaxPlayerHp(save: GameSaveState): number;
+
+  forEachFlowerInBox(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    cb: (f: FlowerEntity) => boolean | void,
+  ): void;
+  getActiveFlowerByKey(key: string): FlowerEntity | undefined;
+  isFlowerAccessible(f: FlowerEntity, save: GameSaveState): boolean;
+  markFlowerHarvested(f: FlowerEntity, regrowDur: number): void;
+  getFieldBoostMultiplier(save: GameSaveState, fieldId: FieldId): number;
+
+  addBackpackColors(addedByColor: PollenByColor): void;
+  pulseBackpack(amount: number): void;
+  notifyBackpackFull(): void;
+  emitColoredPollenNumbers(addedByColor: PollenByColor, x: number, y: number): void;
+
+  spawnParticles(
+    x: number,
+    y: number,
+    color: string,
+    count: number,
+    speed: number,
+  ): void;
+  spawnShockwave(x: number, y: number, maxRadius: number, color: string): void;
+  spawnLightning(points: Array<{ x: number; y: number }>, color: string): void;
+  spawnHoneyOrbToCounter(worldX: number, worldY: number): void;
+  spawnCritText(x: number, y: number, text: string, color: string): void;
+  spawnRoutineGroupedText(
+    x: number,
+    y: number,
+    amount: number,
+    groupKey: FloatGroupKey,
+    color: string,
+  ): void;
+  showBanner(
+    text: string,
+    subtext: string | undefined,
+    color: string,
+    duration?: number,
+  ): void;
+  addTrauma(amount: number): void;
+  triggerElectricFlash(alpha: number): void;
+  nextId(): number;
+  emitHudSnapshot(): void;
+  onPlayerDefeated(): void;
+
+  // Cross-subsystem queries/actions
+  getMobs(): MobEntity[];
+  getBosses(): BossEntity[];
+  damageMob(mob: MobEntity, dmg: number): void;
+  damageBoss(boss: BossEntity, dmg: number): void;
+  spawnAbilityTokenNearPlayer(bee: BeeActor): void;
+  getTokens(): AbilityTokenEntity[];
+  activateToken(token: AbilityTokenEntity): void;
+  getActiveField(save: GameSaveState): FieldDef;
+}
