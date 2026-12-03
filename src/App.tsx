@@ -1,24 +1,41 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from './game/audio';
+import {
+  BEAR_BY_ID,
+  BELT_BY_ID,
+  BOOTS_BY_ID,
+  HOTBAR_ITEMS,
+  MASK_BY_ID,
+} from './game/catalog';
 import { SwarmCanvasEngine } from './game/engine';
 import {
   buyAndHatchEgg,
+  buyConsumableWithTickets,
   buyHiveSlot,
   buyOrEquipBackpack,
+  buyOrEquipBelt,
+  buyOrEquipBoots,
+  buyOrEquipMask,
+  buyOrEquipSprinkler,
   buyOrEquipTool,
   buyStarTreat,
   buyTreatsPack,
+  claimBearQuest,
   createInitialSaveState,
   deserializeSaveState,
   feedBeeTreats,
+  getActiveQuestTrackers,
   getBackpackCapacity,
   getConvertRatePerSec,
   getCurrentBackpack,
   getCurrentField,
+  getCurrentSprinkler,
   getCurrentTool,
+  getEquipmentBonuses,
   getGatherCoefficient,
   getTabBadgeCounts,
   giveBeeStarTreat,
+  hatchInventoryEgg,
   isBackpackFull,
   LEGACY_SAVE_STORAGE_KEY_V3,
   markAllUnlockedFieldsSeen,
@@ -27,13 +44,20 @@ import {
 } from './game/logic';
 import type {
   BackpackId,
+  BearId,
+  BeltId,
+  BootsId,
+  ConsumableItemId,
   EggHatchResult,
   EggId,
   GamePhase,
   GameSaveState,
   HudSnapshot,
+  MaskId,
+  SprinklerId,
   ToolId,
 } from './game/types';
+import { BearDialogModal } from './components/BearDialogModal';
 import { EggHatchModal } from './components/EggHatchModal';
 import { HudOverlay, type WorkshopTab } from './components/HudOverlay';
 import { PauseModal } from './components/PauseModal';
@@ -66,15 +90,19 @@ export default function App() {
   const phaseRef = useRef<GamePhase>(phase);
   const [activeTab, setActiveTab] = useState<WorkshopTab | null>(null);
   const [hatchResult, setHatchResult] = useState<EggHatchResult | null>(null);
+  const [dialogBearId, setDialogBearId] = useState<BearId | null>(null);
+  const dialogBearIdRef = useRef<BearId | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(() => {
     const s = initialRef.current.save;
     const field = getCurrentField(s);
     const backpack = getCurrentBackpack(s);
     const tool = getCurrentTool(s);
+    const sprinkler = getCurrentSprinkler(s);
     return {
       honey: s.honey,
       pollen: s.pollen,
+      tickets: s.tickets,
       capacity: getBackpackCapacity(s),
       backpackName: backpack.name,
       isBackpackFull: isBackpackFull(s),
@@ -82,9 +110,14 @@ export default function App() {
       convertRate: getConvertRatePerSec(s),
       toolId: tool.id,
       toolName: tool.name,
+      sprinklerId: s.sprinklerId,
+      placedSprinklersCount: 0,
+      maxSprinklers: sprinkler?.maxPlaced ?? 0,
       beeCount: s.bees.length,
       hiveSlots: s.hiveSlots,
       treats: s.treats,
+      playerHp: 100 + getEquipmentBonuses(s).maxHpBonus,
+      playerMaxHp: 100 + getEquipmentBonuses(s).maxHpBonus,
       fieldId: null,
       locationName: 'Улей (база)',
       fieldColorLabel: field.colorLabel,
@@ -94,9 +127,21 @@ export default function App() {
       pollenMultiplier: getGatherCoefficient(s),
       pollenByColor: s.stats.pollenByColor,
       buffs: [],
+      hotbarCounts: {
+        sprinkler: sprinkler?.maxPlaced ?? 0,
+        treat: s.treats,
+        strawberry: s.items.strawberry ?? 0,
+        blueberry: s.items.blueberry ?? 0,
+        pineapple: s.items.pineapple ?? 0,
+        sunflower_seed: s.items.sunflower_seed ?? 0,
+        stinger: s.items.stinger ?? 0,
+      },
+      activeQuests: getActiveQuestTrackers(s),
+      nearBear: null,
+      nearDispenser: null,
       converting: false,
       banner: null,
-      bearBoss: null,
+      bossBar: null,
     };
   });
 
@@ -120,6 +165,10 @@ export default function App() {
     document.body.dataset.state = phase;
     engineRef.current?.setPhase(phase);
   }, [phase]);
+
+  useEffect(() => {
+    dialogBearIdRef.current = dialogBearId;
+  }, [dialogBearId]);
 
   useEffect(() => {
     soundEngine.setMuted(save.muted);
@@ -155,6 +204,10 @@ export default function App() {
       getSaveState: () => saveRef.current,
       setSaveState: updateSave,
       onHudUpdate: (snapshot) => setHud(snapshot),
+      onOpenBearDialog: (bearId) => {
+        engineRef.current?.clearInputs();
+        setDialogBearId(bearId);
+      },
     });
     engine.setPhase(phaseRef.current);
     engine.start();
@@ -184,6 +237,12 @@ export default function App() {
         return;
       }
 
+      if (e.code === 'Escape' && dialogBearIdRef.current) {
+        e.preventDefault();
+        setDialogBearId(null);
+        return;
+      }
+
       if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
         setPhase((p) => (p === 'playing' ? 'paused' : 'playing'));
@@ -196,11 +255,28 @@ export default function App() {
         updateSave((prev) => ({ ...prev, muted: !prev.muted }));
         return;
       }
-      if (e.code === 'KeyE') {
+      if (e.code === 'KeyF') {
         e.preventDefault();
-        engineRef.current?.startConversion();
+        engineRef.current?.interactNearby();
         return;
       }
+      if (e.code === 'KeyE') {
+        e.preventDefault();
+        if (engineRef.current?.isInHiveZone()) {
+          engineRef.current.startConversion();
+        } else {
+          engineRef.current?.interactNearby();
+        }
+        return;
+      }
+
+      const digitMatch = /^(?:Digit|Numpad)([1-7])$/.exec(e.code);
+      if (digitMatch) {
+        e.preventDefault();
+        engineRef.current?.useHotbarSlot(Number(digitMatch[1]));
+        return;
+      }
+
       if (e.code === 'Space') {
         e.preventDefault();
         if (!e.repeat) {
@@ -276,6 +352,18 @@ export default function App() {
 
   const handleBuyAndHatchEgg = (eggId: EggId, replaceUid?: string) => {
     const res = buyAndHatchEgg(saveRef.current, eggId, replaceUid);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    if (res.hatchResult) {
+      setHatchResult(res.hatchResult);
+    }
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
+  const handleHatchInventoryEgg = (eggId: EggId, replaceUid?: string) => {
+    const res = hatchInventoryEgg(saveRef.current, eggId, replaceUid);
     if (!res.ok) return;
     saveRef.current = res.state;
     setSave(res.state);
@@ -366,11 +454,104 @@ export default function App() {
     });
   };
 
+  const handleBuyOrEquipSprinkler = (sprinklerId: SprinklerId) => {
+    updateSave((prev) => {
+      const res = buyOrEquipSprinkler(prev, sprinklerId);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        const sp = getCurrentSprinkler(res.state);
+        if (sp && res.bought) {
+          engineRef.current?.announceBanner(
+            `Куплен: ${sp.name}! Жмите [1] на поле`,
+            sp.accentColor,
+          );
+        }
+      }
+      return res.state;
+    });
+  };
+
+  const handleBuyOrEquipMask = (maskId: MaskId) => {
+    updateSave((prev) => {
+      const res = buyOrEquipMask(prev, maskId);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        const def = MASK_BY_ID[maskId];
+        engineRef.current?.announceBanner(
+          res.bought ? `Куплена маска: ${def.name}!` : `Маска: ${def.name}`,
+          def.accentColor,
+        );
+      }
+      return res.state;
+    });
+  };
+
+  const handleBuyOrEquipBoots = (bootsId: BootsId) => {
+    updateSave((prev) => {
+      const res = buyOrEquipBoots(prev, bootsId);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        const def = BOOTS_BY_ID[bootsId];
+        engineRef.current?.announceBanner(
+          res.bought ? `Куплены: ${def.name}!` : `Ботинки: ${def.name}`,
+          def.accentColor,
+        );
+      }
+      return res.state;
+    });
+  };
+
+  const handleBuyOrEquipBelt = (beltId: BeltId) => {
+    updateSave((prev) => {
+      const res = buyOrEquipBelt(prev, beltId);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        const def = BELT_BY_ID[beltId];
+        engineRef.current?.announceBanner(
+          res.bought ? `Куплен пояс: ${def.name}!` : `Пояс: ${def.name}`,
+          def.accentColor,
+        );
+      }
+      return res.state;
+    });
+  };
+
+  const handleBuyConsumable = (itemId: ConsumableItemId, amount = 1) => {
+    updateSave((prev) => {
+      const res = buyConsumableWithTickets(prev, itemId, amount);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        const meta = HOTBAR_ITEMS.find((h) => h.id === itemId);
+        if (meta) {
+          engineRef.current?.announceBanner(
+            `${meta.name} ×${amount} добавлен в панель`,
+            meta.color,
+          );
+        }
+      }
+      return res.state;
+    });
+  };
+
+  const handleClaimBearQuest = (bearId: BearId) => {
+    const res = claimBearQuest(saveRef.current, bearId);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playQuestComplete();
+    const bear = BEAR_BY_ID[bearId];
+    engineRef.current?.announceBanner(
+      `${bear.name}: «${res.questTitle}» сдан!`,
+      bear.accentColor,
+    );
+  };
+
   const handleResetProgress = () => {
     const fresh = createInitialSaveState();
     saveRef.current = fresh;
     setSave(fresh);
     setActiveTab(null);
+    setDialogBearId(null);
     engineRef.current?.syncBees(fresh);
     engineRef.current?.notifyLocationChanged();
     setPhase('playing');
@@ -423,6 +604,12 @@ export default function App() {
           onToggleMute={() =>
             updateSave((prev) => ({ ...prev, muted: !prev.muted }))
           }
+          onUseHotbarSlot={(slot) => engineRef.current?.useHotbarSlot(slot)}
+          onInteractNearby={() => engineRef.current?.interactNearby()}
+          onOpenBearDialog={(bearId) => {
+            engineRef.current?.clearInputs();
+            setDialogBearId(bearId);
+          }}
         />
       )}
 
@@ -436,6 +623,7 @@ export default function App() {
           onClose={() => setActiveTab(null)}
           onSwitchTab={handleSwitchTab}
           onBuyAndHatchEgg={handleBuyAndHatchEgg}
+          onHatchInventoryEgg={handleHatchInventoryEgg}
           onBuyHiveSlot={handleBuyHiveSlot}
           onBuyTreats={handleBuyTreats}
           onBuyStarTreat={handleBuyStarTreat}
@@ -443,6 +631,25 @@ export default function App() {
           onGiveStarTreat={handleGiveStarTreat}
           onBuyOrEquipTool={handleBuyOrEquipTool}
           onBuyOrEquipBackpack={handleBuyOrEquipBackpack}
+          onBuyOrEquipSprinkler={handleBuyOrEquipSprinkler}
+          onBuyOrEquipMask={handleBuyOrEquipMask}
+          onBuyOrEquipBoots={handleBuyOrEquipBoots}
+          onBuyOrEquipBelt={handleBuyOrEquipBelt}
+          onBuyConsumable={handleBuyConsumable}
+          onOpenBearDialog={(bearId) => {
+            engineRef.current?.clearInputs();
+            setDialogBearId(bearId);
+          }}
+          onClaimBearQuest={handleClaimBearQuest}
+        />
+      )}
+
+      {phase === 'playing' && dialogBearId && (
+        <BearDialogModal
+          bearId={dialogBearId}
+          save={save}
+          onClaimQuest={handleClaimBearQuest}
+          onClose={() => setDialogBearId(null)}
         />
       )}
 
@@ -459,6 +666,7 @@ export default function App() {
           onResume={() => setPhase('playing')}
           onTitle={() => {
             setActiveTab(null);
+            setDialogBearId(null);
             setPhase('title');
           }}
           onReset={handleResetProgress}

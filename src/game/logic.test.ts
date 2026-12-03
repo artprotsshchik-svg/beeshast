@@ -5,11 +5,19 @@ import {
   addPollen,
   applyBuffStack,
   buyAndHatchEgg,
+  buyConsumableWithTickets,
   buyHiveSlot,
   buyOrEquipBackpack,
+  buyOrEquipBelt,
+  buyOrEquipBoots,
+  buyOrEquipMask,
+  buyOrEquipSprinkler,
   buyOrEquipTool,
   buyStarTreat,
   buyTreatsPack,
+  claimBearQuest,
+  claimDispenser,
+  consumeHotbarItem,
   convertPollenAmount,
   createInitialActiveBuffs,
   createInitialSaveState,
@@ -17,27 +25,36 @@ import {
   discoverField,
   feedBeeTreats,
   getActiveBuffStacks,
+  getActiveQuestTrackers,
   getActiveSynergies,
   getBackpackCapacity,
+  getBearQuestView,
   getBeeFlowerColorMultiplier,
   getBeePowerMultiplier,
   getBuffHudEntries,
   getColorPollenBuffMultiplier,
   getConvertRatePerSec,
   getCritStats,
+  getCurrentSprinkler,
+  getDispenserStatus,
   getEggPrice,
+  getEquipmentBonuses,
   getField,
   getFieldAt,
   getGatherCoefficient,
   getHiveSlotCost,
+  getPlayerStatSummary,
+  getSwarmAttackMultiplier,
   getTabBadgeCounts,
   giveBeeStarTreat,
+  hatchInventoryEgg,
   isBackpackFull,
   isFieldGateOpen,
   isFieldUnlocked,
   isPointInToolZone,
   markAllUnlockedFieldsSeen,
   pickFlowerPollenColor,
+  recordQuestProgress,
   rollBeeFromEgg,
   sampleFlowerSpecialType,
   serializeSaveState,
@@ -46,12 +63,16 @@ import {
   BACKPACKS,
   BEE_SPECIES,
   BEE_SPECIES_LIST,
+  BELTS,
+  BOOTS,
   EGGS,
   FIELD_GATES,
   FIELDS,
   INITIAL_HIVE_SLOTS,
+  MASKS,
   MAX_BEE_LEVEL,
   MAX_HIVE_SLOTS,
+  SPRINKLERS,
   TOOLS,
   WORLD_HALF_SIZE,
 } from './catalog';
@@ -395,25 +416,199 @@ test('field discovery, synergies, and special flowers behave consistently', () =
   assert.equal(sampleFlowerSpecialType(0.95, 1), 'normal');
 });
 
+test('sprinklers buy, equip, and increase placed limit across 4 tiers', () => {
+  let s = { ...createInitialSaveState(), honey: 500_000 };
+  assert.equal(getCurrentSprinkler(s), null);
+
+  for (const sp of SPRINKLERS) {
+    const res = buyOrEquipSprinkler(s, sp.id);
+    assert.equal(res.ok, true);
+    assert.equal(res.bought, true);
+    s = res.state;
+    assert.equal(getCurrentSprinkler(s)?.id, sp.id);
+  }
+
+  const equipBasic = buyOrEquipSprinkler(s, 'basic_sprinkler');
+  assert.equal(equipBasic.ok, true);
+  assert.equal(equipBasic.bought, false);
+  assert.equal(getCurrentSprinkler(equipBasic.state)?.maxPlaced, 1);
+});
+
+test('ticket consumables buy, consume, and boost color pollen, conversion, and swarm attack', () => {
+  let s = { ...createInitialSaveState(), tickets: 20 };
+  s = {
+    ...s,
+    bees: [
+      ...s.bees,
+      { uid: 'b-brave', speciesId: 'brave', level: 1, gifted: true },
+    ],
+  };
+
+  const buyBerry = buyConsumableWithTickets(s, 'strawberry', 2);
+  assert.equal(buyBerry.ok, true);
+  assert.equal(buyBerry.state.tickets, 16);
+  s = buyBerry.state;
+
+  const buySeed = buyConsumableWithTickets(s, 'sunflower_seed', 1);
+  assert.equal(buySeed.ok, true);
+  s = buySeed.state;
+
+  const buyStinger = buyConsumableWithTickets(s, 'stinger', 1);
+  assert.equal(buyStinger.ok, true);
+  s = buyStinger.state;
+
+  let buffs = createInitialActiveBuffs();
+  const useBerry = consumeHotbarItem(s, 'strawberry');
+  assert.equal(useBerry.ok, true);
+  assert.equal(useBerry.healHp, 20);
+  buffs = applyBuffStack(buffs, useBerry.buffId, 10);
+  s = useBerry.state;
+
+  const useSeed = consumeHotbarItem(s, 'sunflower_seed');
+  assert.equal(useSeed.ok, true);
+  buffs = applyBuffStack(buffs, useSeed.buffId, 10);
+  s = useSeed.state;
+
+  const useStinger = consumeHotbarItem(s, 'stinger');
+  assert.equal(useStinger.ok, true);
+  buffs = applyBuffStack(buffs, useStinger.buffId, 10);
+  s = useStinger.state;
+
+  assert.ok(getColorPollenBuffMultiplier(buffs, 'red', 12) > 1.25);
+  assert.ok(getConvertRatePerSec(s, buffs, 12) > getConvertRatePerSec(s));
+  assert.ok(getSwarmAttackMultiplier(buffs, s.bees, 12) >= 1.7);
+});
+
+test('bear quests track field/color/honey/mobs/bosses, grant egg inventory, and scale repeatable brown bear', () => {
+  let s = createInitialSaveState();
+
+  // Black Bear Quest 1: 180 pollen on Dandelion
+  const qView0 = getBearQuestView(s, 'black_bear');
+  assert.equal(qView0.quest?.id, 'bb_1');
+  assert.equal(qView0.isComplete, false);
+
+  s = recordQuestProgress(s, {
+    fieldId: 'dandelion',
+    pollenByColor: { white: 200 },
+  });
+  const qView1 = getBearQuestView(s, 'black_bear');
+  assert.equal(qView1.isComplete, true);
+  assert.equal(getActiveQuestTrackers(s).some((q) => q.bearId === 'black_bear' && q.canComplete), true);
+
+  const claim1 = claimBearQuest(s, 'black_bear');
+  assert.equal(claim1.ok, true);
+  s = claim1.state;
+  assert.ok(s.honey >= 160);
+  assert.ok(s.tickets >= 2);
+  assert.equal(getBearQuestView(s, 'black_bear').quest?.id, 'bb_2');
+
+  // Panda Bear mob & boss tracking
+  for (let i = 0; i < 4; i++) {
+    s = recordQuestProgress(s, { mobKind: 'ladybug' });
+  }
+  const pb1 = claimBearQuest(s, 'panda_bear');
+  assert.equal(pb1.ok, true);
+  s = pb1.state;
+  assert.ok((s.items.stinger ?? 0) >= 3);
+
+  // Mother Bear Quest 1 -> rewards free Basic Egg in eggInventory
+  s = { ...s, treats: 20 };
+  s = feedBeeTreats(s, s.bees[0].uid, 5).state;
+  s = {
+    ...s,
+    bees: [
+      ...s.bees,
+      { uid: 'b2', speciesId: 'basic', level: 1 },
+      { uid: 'b3', speciesId: 'cool', level: 1 },
+    ],
+  };
+  const mb1 = claimBearQuest(s, 'mother_bear');
+  assert.equal(mb1.ok, true);
+  s = mb1.state;
+  assert.equal(s.eggInventory.basic_egg, 1);
+
+  const honeyBeforeInvHatch = s.honey;
+  const invHatch = hatchInventoryEgg(s, 'basic_egg', undefined, 0.2, 0.1, 0.99);
+  assert.equal(invHatch.ok, true);
+  assert.equal(invHatch.state.honey, honeyBeforeInvHatch);
+  assert.equal(invHatch.state.bees.length, 4);
+  assert.equal(invHatch.state.eggInventory.basic_egg ?? 0, 0);
+
+  // Brown Bear repeatable quests after completing chain (3 quests)
+  let brState = createInitialSaveState();
+  for (let q = 0; q < 3; q++) {
+    brState = recordQuestProgress(brState, {
+      fieldId: 'clover',
+      pollenByColor: { white: 5000, blue: 5000, red: 5000 },
+      convertedHoney: 10000,
+    });
+    const res = claimBearQuest(brState, 'brown_bear');
+    assert.equal(res.ok, true);
+    brState = res.state;
+  }
+  const repeatView = getBearQuestView(brState, 'brown_bear');
+  assert.ok(repeatView.quest);
+  assert.ok(repeatView.objectives[0].target > 500);
+});
+
+test('dispensers honor cooldowns and grant honey, treats, field boost, and tickets', () => {
+  const s = createInitialSaveState();
+  const now = 1_000_000_000;
+
+  assert.equal(getDispenserStatus(s, 'honey_dispenser', now).ready, true);
+  const c1 = claimDispenser(s, 'honey_dispenser', now);
+  assert.equal(c1.ok, true);
+  assert.ok(c1.state.honey > 0);
+  assert.equal(getDispenserStatus(c1.state, 'honey_dispenser', now + 10_000).ready, false);
+
+  const c2 = claimDispenser(c1.state, 'field_booster', now);
+  assert.equal(c2.ok, true);
+  assert.ok(c2.boostedFieldId);
+  assert.equal(c2.state.fieldBoosterFieldId, c2.boostedFieldId);
+
+  const c3 = claimDispenser(c2.state, 'ticket_clock', now);
+  assert.equal(c3.ok, true);
+  assert.equal(c3.grantHaste, true);
+  assert.ok(c3.state.tickets >= 2);
+});
+
 test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing progress', () => {
   let s = createInitialSaveState();
   s = {
     ...s,
     honey: 900,
     pollen: 120,
+    tickets: 14,
     hiveSlots: 8,
     treats: 42,
     toolId: 'rake',
     unlockedTools: ['scoop', 'rake'],
+    sprinklerId: 'silver_sprinkler',
+    unlockedSprinklers: ['basic_sprinkler', 'silver_sprinkler'],
+    eggInventory: { silver_egg: 2 },
+    items: { ...s.items, strawberry: 5, stinger: 3 },
+    fieldBoosterFieldId: 'clover',
   };
+  s = recordQuestProgress(s, {
+    fieldId: 'dandelion',
+    pollenByColor: { white: 90 },
+    mobKind: 'ladybug',
+  });
   const raw = serializeSaveState(s);
   const restored = deserializeSaveState(raw);
   assert.equal(restored.saveVersion, 4);
   assert.equal(restored.honey, 900);
   assert.equal(restored.pollen, 120);
+  assert.equal(restored.tickets, 14);
   assert.equal(restored.hiveSlots, 8);
   assert.equal(restored.treats, 42);
   assert.equal(restored.toolId, 'rake');
+  assert.equal(restored.sprinklerId, 'silver_sprinkler');
+  assert.equal(restored.eggInventory.silver_egg, 2);
+  assert.equal(restored.items.strawberry, 5);
+  assert.equal(restored.items.stinger, 3);
+  assert.equal(restored.fieldBoosterFieldId, 'clover');
+  assert.equal(restored.bearQuests.black_bear.objectives.dand_pollen, 90);
   assert.deepEqual(restored.stats.pollenByColor, { white: 0, blue: 0, red: 0 });
 
   const legacyV3 = JSON.stringify({
@@ -437,12 +632,99 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
   assert.equal(migrated.saveVersion, 4);
   assert.equal(migrated.honey, 1200);
   assert.equal(migrated.pollen, 200);
+  assert.equal(migrated.tickets, 5);
   assert.equal(migrated.hiveSlots, 5);
   assert.equal(migrated.backpackId, 'pouch');
   assert.equal(migrated.toolId, 'scoop');
+  assert.equal(migrated.maskId, null);
+  assert.equal(migrated.bootsId, null);
+  assert.equal(migrated.beltId, null);
+  assert.deepEqual(migrated.unlockedMasks, []);
+  assert.deepEqual(migrated.unlockedBoots, []);
+  assert.deepEqual(migrated.unlockedBelts, []);
   assert.equal(migrated.fieldId, 'dandelion');
   assert.equal(migrated.bees[0].level, 6);
   assert.equal(migrated.stats.toolSwings, 42);
   assert.equal(migrated.stats.pollenByColor.white, 8000);
   assert.equal(migrated.muted, true);
 });
+
+test('Phase 5 masks, boots, and belts apply bonuses, clamp defense, update stat summary, and persist in v4 saves', () => {
+  assert.equal(MASKS.length, 4);
+  assert.equal(BOOTS.length, 3);
+  assert.equal(BELTS.length, 3);
+
+  let s = { ...createInitialSaveState(), honey: 1_000_000 };
+  const baseCap = getBackpackCapacity(s);
+  const baseGather = getGatherCoefficient(s);
+  const baseConvert = getConvertRatePerSec(s);
+  const baseSummary = getPlayerStatSummary(s);
+
+  // Insufficient honey check
+  const broke = buyOrEquipMask(createInitialSaveState(), 'gummy_mask');
+  assert.equal(broke.ok, false);
+
+  // Buy & equip mask, boots, belt
+  const maskRes = buyOrEquipMask(s, 'gummy_mask');
+  assert.equal(maskRes.ok, true);
+  assert.equal(maskRes.bought, true);
+  s = maskRes.state;
+
+  const bootsRes = buyOrEquipBoots(s, 'coconut_clogs');
+  assert.equal(bootsRes.ok, true);
+  assert.equal(bootsRes.bought, true);
+  s = bootsRes.state;
+
+  const beltRes = buyOrEquipBelt(s, 'petal_belt');
+  assert.equal(beltRes.ok, true);
+  assert.equal(beltRes.bought, true);
+  s = beltRes.state;
+
+  assert.equal(s.stats.upgradesBought, 3);
+
+  // Re-equipping an already-owned mask costs no honey and switches active mask
+  const fireRes = buyOrEquipMask(s, 'fire_mask');
+  assert.equal(fireRes.ok, true);
+  assert.equal(fireRes.bought, true);
+  s = fireRes.state;
+  const honeyBeforeSwitch = s.honey;
+  const switchBack = buyOrEquipMask(s, 'gummy_mask');
+  assert.equal(switchBack.ok, true);
+  assert.equal(switchBack.bought, false);
+  assert.equal(switchBack.state.honey, honeyBeforeSwitch);
+  s = switchBack.state;
+
+  const bonuses = getEquipmentBonuses(s);
+  assert.ok(bonuses.capacityBonus > 0);
+  assert.ok(bonuses.defenseBonus > 0 && bonuses.defenseBonus <= 0.6);
+  assert.equal(bonuses.maxHpBonus, Math.round(bonuses.defenseBonus * 120));
+
+  assert.ok(getBackpackCapacity(s) > baseCap);
+  assert.ok(getGatherCoefficient(s) > baseGather);
+  assert.ok(getConvertRatePerSec(s) > baseConvert);
+
+  const buffs = createInitialActiveBuffs();
+  assert.ok(getColorPollenBuffMultiplier(buffs, 'white', 0, s) > 1.0);
+  assert.ok(getSwarmAttackMultiplier(buffs, s.bees, 0, s) > 1.0);
+
+  const summary = getPlayerStatSummary(s, buffs, 0);
+  assert.ok(summary.speedMult > baseSummary.speedMult);
+  assert.ok(summary.maxHp > 100);
+  assert.ok(summary.attackMult > baseSummary.attackMult);
+  assert.ok(summary.whiteMult > baseSummary.whiteMult);
+
+  // Affordable gear increments shop badge
+  const affordable = getTabBadgeCounts({ ...createInitialSaveState(), honey: 25_000 });
+  assert.ok(affordable.shop > 0);
+
+  // Roundtrip save preserves equipped and unlocked gear
+  const restored = deserializeSaveState(serializeSaveState(s));
+  assert.equal(restored.maskId, 'gummy_mask');
+  assert.equal(restored.bootsId, 'coconut_clogs');
+  assert.equal(restored.beltId, 'petal_belt');
+  assert.equal(restored.unlockedMasks.includes('fire_mask'), true);
+  assert.equal(restored.unlockedMasks.includes('gummy_mask'), true);
+  assert.equal(restored.unlockedBoots.includes('coconut_clogs'), true);
+  assert.equal(restored.unlockedBelts.includes('petal_belt'), true);
+});
+

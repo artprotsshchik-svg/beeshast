@@ -7,13 +7,23 @@ import {
   ScrollText,
   Lock,
   Plus,
+  MessageCircle,
+  Swords,
 } from 'lucide-react';
 import {
   BACKPACKS,
+  BEARS,
   BEE_SPECIES,
+  BELTS,
+  BOOTS,
+  CONSUMABLE_ITEMS,
+  EGG_BY_ID,
   EGGS,
+  HOTBAR_ITEMS,
+  MASKS,
   MAX_BEE_LEVEL,
   MAX_HIVE_SLOTS,
+  SPRINKLERS,
   STAR_TREAT_COST_HONEY,
   SWARM_SYNERGIES,
   TOOLS,
@@ -23,26 +33,41 @@ import {
   formatNum,
   getActiveSynergies,
   getBackpackCapacity,
+  getBearQuestView,
   getBeePowerMultiplier,
   getBeeXpForNextLevel,
   getConvertRatePerSec,
   getEggPrice,
   getHiveSlotCost,
+  getPlayerStatSummary,
   getTreatsNeededForNextLevel,
 } from '../game/logic';
 import type {
   BackpackId,
+  BearId,
+  BeltId,
+  BootsId,
+  ConsumableItemId,
   EggId,
   FieldId,
   GameSaveState,
+  MaskId,
   RarityTier,
+  SprinklerId,
   TabBadgeCounts,
   ToolId,
 } from '../game/types';
 import {
   BackpackSvgIcon,
+  BearAvatarIcon,
   BeeAvatarIcon,
+  BeltSvgIcon,
+  BootsSvgIcon,
   EggSvgIcon,
+  HotbarItemSvgIcon,
+  MaskSvgIcon,
+  SprinklerSvgIcon,
+  TicketIcon,
   ToolSvgIcon,
   TreatSvgIcon,
 } from './Icons';
@@ -58,6 +83,7 @@ interface WorkshopDrawerProps {
   onClose: () => void;
   onSwitchTab: (tab: WorkshopTab) => void;
   onBuyAndHatchEgg: (eggId: EggId, replaceUid?: string) => void;
+  onHatchInventoryEgg: (eggId: EggId, replaceUid?: string) => void;
   onBuyHiveSlot: () => void;
   onBuyTreats: (amount: number, cost: number) => void;
   onBuyStarTreat: () => void;
@@ -65,6 +91,13 @@ interface WorkshopDrawerProps {
   onGiveStarTreat: (beeUid: string) => void;
   onBuyOrEquipTool: (toolId: ToolId) => void;
   onBuyOrEquipBackpack: (backpackId: BackpackId) => void;
+  onBuyOrEquipSprinkler: (sprinklerId: SprinklerId) => void;
+  onBuyOrEquipMask: (maskId: MaskId) => void;
+  onBuyOrEquipBoots: (bootsId: BootsId) => void;
+  onBuyOrEquipBelt: (beltId: BeltId) => void;
+  onBuyConsumable: (itemId: ConsumableItemId, amount?: number) => void;
+  onOpenBearDialog: (bearId: BearId) => void;
+  onClaimBearQuest: (bearId: BearId) => void;
 }
 
 const RARITY_STYLES: Record<
@@ -107,6 +140,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   onClose,
   onSwitchTab,
   onBuyAndHatchEgg,
+  onHatchInventoryEgg,
   onBuyHiveSlot,
   onBuyTreats,
   onBuyStarTreat,
@@ -114,9 +148,18 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   onGiveStarTreat,
   onBuyOrEquipTool,
   onBuyOrEquipBackpack,
+  onBuyOrEquipSprinkler,
+  onBuyOrEquipMask,
+  onBuyOrEquipBoots,
+  onBuyOrEquipBelt,
+  onBuyConsumable,
+  onOpenBearDialog,
+  onClaimBearQuest,
 }) => {
   const [recentActionNotice, setRecentActionNotice] = useState<string | null>(null);
-  const [shopSection, setShopSection] = useState<'tools' | 'backpacks' | 'treats'>('tools');
+  const [shopSection, setShopSection] = useState<
+    'tools' | 'backpacks' | 'sprinklers' | 'gear' | 'items'
+  >('tools');
   const [selectedBeeUid, setSelectedBeeUid] = useState<string | null>(
     save.bees[0]?.uid ?? null,
   );
@@ -132,13 +175,17 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
     swarm: 'Улей (5×10) и Яйца',
     shop: 'Магазин пасеки',
     map: 'Карта полей (14)',
-    quests: 'Квесты медведей',
+    quests: 'Медведи и Квесты',
   };
 
   const activeSynergies = getActiveSynergies(save.bees);
   const activeSynIds = new Set(activeSynergies.map((s) => s.id));
   const convertRate = getConvertRatePerSec(save);
   const capacity = getBackpackCapacity(save);
+  const statSummary = getPlayerStatSummary(save);
+  const gearUnlockedCount =
+    save.unlockedMasks.length + save.unlockedBoots.length + save.unlockedBelts.length;
+  const gearTotalCount = MASKS.length + BOOTS.length + BELTS.length;
   const nextSlotCost = getHiveSlotCost(save.hiveSlots);
   const hasEmptySlot = save.bees.length < save.hiveSlots;
   const canExpandHive = save.hiveSlots < MAX_HIVE_SLOTS && save.honey >= nextSlotCost;
@@ -151,10 +198,20 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   const selectedXpNeed = selectedBee ? getBeeXpForNextLevel(selectedBee.level) : 0;
   const selectedTreatsToNext = selectedBee ? getTreatsNeededForNextLevel(selectedBee) : 0;
 
+  const targetReplaceUid =
+    !hasEmptySlot && replaceSelectedSlot ? selectedBee?.uid : undefined;
+
+  const inventoryEggs = EGGS.filter(
+    (e) => (save.eggInventory?.[e.id] ?? 0) > 0,
+  ).map((e) => ({
+    egg: e,
+    count: save.eggInventory?.[e.id] ?? 0,
+  }));
+
   return (
     <aside
       aria-label={titles[tab]}
-      className="fixed top-16 md:top-20 bottom-24 right-3 md:right-24 z-20 w-[calc(100%-24px)] max-w-[470px] bg-[#120A05]/96 backdrop-blur-md bg-honeycomb border-2 border-amber-400/85 rounded-3xl shadow-[0_18px_50px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden pointer-events-auto"
+      className="fixed top-16 md:top-20 bottom-24 right-3 md:right-24 z-20 w-[calc(100%-24px)] max-w-[475px] bg-[#120A05]/96 backdrop-blur-md bg-honeycomb border-2 border-amber-400/85 rounded-3xl shadow-[0_18px_50px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden pointer-events-auto"
     >
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b-2 border-amber-400/35 bg-[#0D0703]">
@@ -163,7 +220,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
             {titles[tab]}
           </h2>
           <span className="text-xs font-extrabold font-num text-amber-300 shrink-0">
-            · {formatNum(save.honey)} мёда
+            · {formatNum(save.honey)} мёда · {save.tickets} 🎫
           </span>
         </div>
         <button
@@ -454,9 +511,58 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       onChange={(e) => setReplaceSelectedSlot(e.target.checked)}
                       className="accent-amber-400"
                     />
-                    <span>Заменить эту пчелу при покупке нового яйца</span>
+                    <span>Заменить эту пчелу при выведении нового яйца</span>
                   </label>
                 )}
+              </section>
+            )}
+
+            {/* Free Egg Inventory (from quests) */}
+            {inventoryEggs.length > 0 && (
+              <section className="space-y-2">
+                <h3 className="text-xs font-bold text-emerald-300">
+                  Яйца в инвентаре (бесплатно из квестов!)
+                </h3>
+                <div className="space-y-2">
+                  {inventoryEggs.map(({ egg, count }) => {
+                    const canHatchInv = hasEmptySlot || Boolean(targetReplaceUid);
+                    return (
+                      <div
+                        key={`inv-${egg.id}`}
+                        className="flex items-center justify-between gap-3 p-3 rounded-2xl border-2 border-emerald-400/70 bg-[#102418]"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <EggSvgIcon eggId={egg.id} className="w-11 h-11 shrink-0" />
+                          <div className="min-w-0">
+                            <div className="font-display font-bold text-sm text-white flex items-center gap-1.5">
+                              <span>{egg.name}</span>
+                              <span className="text-emerald-300 font-num text-xs">×{count}</span>
+                            </div>
+                            <div className="text-[11px] text-emerald-100/80">
+                              Готово к выведению в улье без траты мёда.
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!canHatchInv}
+                          onClick={() => onHatchInventoryEgg(egg.id, targetReplaceUid)}
+                          className={`px-3 py-2 rounded-xl font-display font-extrabold text-xs whitespace-nowrap shrink-0 cursor-pointer ${
+                            canHatchInv
+                              ? 'bg-emerald-400 hover:bg-emerald-300 text-[#052E16]'
+                              : 'bg-[#2B1D13] text-amber-200/60 border border-amber-500/25 cursor-not-allowed'
+                          }`}
+                        >
+                          {!canHatchInv
+                            ? 'Нет слота'
+                            : targetReplaceUid
+                              ? 'Заменить'
+                              : 'Вывести!'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
             )}
 
@@ -469,8 +575,6 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 {EGGS.map((egg) => {
                   const cost = getEggPrice(save, egg.id);
                   const canAfford = save.honey >= cost;
-                  const targetReplaceUid =
-                    !hasEmptySlot && replaceSelectedSlot ? selectedBee?.uid : undefined;
                   const canHatchNow = canAfford && (hasEmptySlot || Boolean(targetReplaceUid));
                   const w = egg.rarityWeights;
                   const oddsText = [
@@ -565,45 +669,116 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 })}
               </div>
             </section>
+
+            {/* Swarm & Gear Stat Summary */}
+            <section className="space-y-2 pt-2 border-t border-amber-500/15">
+              <h3 className="text-xs font-bold text-amber-300/90">
+                Сводка характеристик роя и снаряжения
+              </h3>
+              <div className="grid grid-cols-2 gap-1.5 text-[11px] font-num">
+                <div className="p-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between gap-2">
+                  <span className="text-amber-100/80">Вместимость</span>
+                  <span className="font-extrabold text-white">{formatNum(statSummary.capacity)}</span>
+                </div>
+                <div className="p-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between gap-2">
+                  <span className="text-amber-100/80">Конвертация</span>
+                  <span className="font-extrabold text-sky-300">{formatNum(statSummary.convertRatePerSec)}/с</span>
+                </div>
+                <div className="p-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between gap-2">
+                  <span className="text-amber-100/80">Сбор инструм.</span>
+                  <span className="font-extrabold text-emerald-300">×{statSummary.gatherCoeff.toFixed(2)}</span>
+                </div>
+                <div className="p-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between gap-2">
+                  <span className="text-amber-100/80">Скорость бега</span>
+                  <span className="font-extrabold text-amber-200">×{statSummary.speedMult.toFixed(2)}</span>
+                </div>
+                <div className="p-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between gap-2">
+                  <span className="text-amber-100/80">Урон роя</span>
+                  <span className="font-extrabold text-rose-300">×{statSummary.attackMult.toFixed(2)}</span>
+                </div>
+                <div className="p-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between gap-2">
+                  <span className="text-amber-100/80">Защита / HP</span>
+                  <span className="font-extrabold text-emerald-300">
+                    {Math.round(statSummary.defenseRatio * 100)}% · {statSummary.maxHp}
+                  </span>
+                </div>
+                <div className="p-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between gap-2">
+                  <span className="text-amber-100/80">Цвета пыльцы</span>
+                  <span className="font-extrabold text-white">
+                    <span className="text-stone-100">×{statSummary.whiteMult.toFixed(2)}</span>{' '}
+                    <span className="text-sky-300">×{statSummary.blueMult.toFixed(2)}</span>{' '}
+                    <span className="text-rose-300">×{statSummary.redMult.toFixed(2)}</span>
+                  </span>
+                </div>
+                <div className="p-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between gap-2">
+                  <span className="text-amber-100/80">Крит шанс / урон</span>
+                  <span className="font-extrabold text-yellow-300">
+                    {Math.round(statSummary.critChance * 100)}% · ×{statSummary.critMultiplier.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+            </section>
           </>
         )}
 
-        {/* TAB 2: SHOP (Tools, Backpacks, Treats) */}
+        {/* TAB 2: SHOP (Tools, Backpacks, Sprinklers, Gear, Treats & Tickets) */}
         {tab === 'shop' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#1C1109] border border-amber-400/35">
+            <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-[#1C1109] border border-amber-400/35">
               <button
                 type="button"
                 onClick={() => setShopSection('tools')}
-                className={`py-2 px-2 rounded-xl font-display font-bold text-xs cursor-pointer transition-colors ${
+                className={`py-2 px-1 rounded-xl font-display font-bold text-[10px] sm:text-[11px] cursor-pointer transition-colors truncate ${
                   shopSection === 'tools'
                     ? 'bg-amber-400 text-[#120A05]'
                     : 'text-amber-100 hover:bg-[#2B1D13]'
                 }`}
               >
-                Инструменты ({save.unlockedTools.length}/{TOOLS.length})
+                Инстр. ({save.unlockedTools.length}/{TOOLS.length})
               </button>
               <button
                 type="button"
                 onClick={() => setShopSection('backpacks')}
-                className={`py-2 px-2 rounded-xl font-display font-bold text-xs cursor-pointer transition-colors ${
+                className={`py-2 px-1 rounded-xl font-display font-bold text-[10px] sm:text-[11px] cursor-pointer transition-colors truncate ${
                   shopSection === 'backpacks'
                     ? 'bg-amber-400 text-[#120A05]'
                     : 'text-amber-100 hover:bg-[#2B1D13]'
                 }`}
               >
-                Рюкзаки ({save.unlockedBackpacks.length}/{BACKPACKS.length})
+                Рюкзак ({save.unlockedBackpacks.length}/{BACKPACKS.length})
               </button>
               <button
                 type="button"
-                onClick={() => setShopSection('treats')}
-                className={`py-2 px-2 rounded-xl font-display font-bold text-xs cursor-pointer transition-colors ${
-                  shopSection === 'treats'
+                onClick={() => setShopSection('sprinklers')}
+                className={`py-2 px-1 rounded-xl font-display font-bold text-[10px] sm:text-[11px] cursor-pointer transition-colors truncate ${
+                  shopSection === 'sprinklers'
                     ? 'bg-amber-400 text-[#120A05]'
                     : 'text-amber-100 hover:bg-[#2B1D13]'
                 }`}
               >
-                Угощения
+                Спринкл. ({save.unlockedSprinklers.length}/{SPRINKLERS.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setShopSection('gear')}
+                className={`py-2 px-1 rounded-xl font-display font-bold text-[10px] sm:text-[11px] cursor-pointer transition-colors truncate ${
+                  shopSection === 'gear'
+                    ? 'bg-amber-400 text-[#120A05]'
+                    : 'text-amber-100 hover:bg-[#2B1D13]'
+                }`}
+              >
+                Броня ({gearUnlockedCount}/{gearTotalCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setShopSection('items')}
+                className={`py-2 px-1 rounded-xl font-display font-bold text-[10px] sm:text-[11px] cursor-pointer transition-colors truncate ${
+                  shopSection === 'items'
+                    ? 'bg-amber-400 text-[#120A05]'
+                    : 'text-amber-100 hover:bg-[#2B1D13]'
+                }`}
+              >
+                Товары
               </button>
             </div>
 
@@ -762,10 +937,308 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               </section>
             )}
 
-            {shopSection === 'treats' && (
+            {shopSection === 'sprinklers' && (
               <section className="space-y-2.5">
+                <div className="text-xs text-sky-200">
+                  Установите спринклер в поле клавишей <span className="font-extrabold text-white">[1]</span> — он пассивно собирает пыльцу и ускоряет рост цветов.
+                </div>
+                {SPRINKLERS.map((sp) => {
+                  const unlocked = save.unlockedSprinklers.includes(sp.id);
+                  const equipped = save.sprinklerId === sp.id;
+                  const canAfford = save.honey >= sp.cost;
+                  return (
+                    <div
+                      key={sp.id}
+                      className={`flex items-center justify-between gap-3 p-3 rounded-2xl border-2 ${
+                        equipped
+                          ? 'border-sky-300 bg-[#0D2130]'
+                          : unlocked
+                            ? 'border-emerald-400/60 bg-[#122219]'
+                            : 'border-amber-400/35 bg-[#1C120A]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-12 h-12 rounded-xl bg-[#120A05] border border-sky-400/40 flex items-center justify-center shrink-0">
+                          <SprinklerSvgIcon sprinklerId={sp.id} className="w-10 h-10" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-display font-bold text-sm text-white leading-snug">
+                            {sp.name}
+                          </div>
+                          <div className="text-[11px] font-bold text-sky-300 font-num">
+                            Лимит {sp.maxPlaced} шт. · {sp.powerPerSec}/с · Рост ×{sp.regrowBoost}
+                          </div>
+                          <div className="text-[11px] text-amber-50/80 leading-snug mt-0.5">
+                            {sp.description}
+                          </div>
+                        </div>
+                      </div>
+
+                      {equipped ? (
+                        <span className="px-3 py-2 rounded-xl bg-sky-400/20 text-sky-200 border border-sky-300 text-xs font-extrabold whitespace-nowrap shrink-0 inline-flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5" />
+                          Выбран
+                        </span>
+                      ) : unlocked ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRecentActionNotice(`Выбран спринклер: ${sp.name}`);
+                            onBuyOrEquipSprinkler(sp.id);
+                          }}
+                          className="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#052E16] font-display font-extrabold text-xs whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          Выбрать
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!canAfford}
+                          onClick={() => {
+                            setRecentActionNotice(`Куплен спринклер: ${sp.name}! Жмите [1] на поле.`);
+                            onBuyOrEquipSprinkler(sp.id);
+                          }}
+                          className={`px-3.5 py-2.5 rounded-xl font-display font-extrabold text-xs font-num whitespace-nowrap shrink-0 cursor-pointer ${
+                            canAfford
+                              ? 'bg-amber-400 hover:bg-amber-300 text-[#120A05]'
+                              : 'bg-[#2B1D13] text-amber-200/65 border border-amber-500/25 cursor-not-allowed'
+                          }`}
+                        >
+                          {formatNum(sp.cost)} мёда
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+
+            {shopSection === 'gear' && (
+              <section className="space-y-4">
+                <div className="text-xs text-amber-200">
+                  Снаряжение даёт постоянные бонусы к сбору по цветам, скорости, урону роя, защите и вместимости.
+                </div>
+
+                {/* Masks */}
+                <div className="space-y-2">
+                  <h3 className="text-xs font-bold text-amber-300">
+                    Маски ({save.unlockedMasks.length}/{MASKS.length})
+                  </h3>
+                  {MASKS.map((mask) => {
+                    const unlocked = save.unlockedMasks.includes(mask.id);
+                    const equipped = save.maskId === mask.id;
+                    const canAfford = save.honey >= mask.cost;
+                    return (
+                      <div
+                        key={mask.id}
+                        className={`flex items-center justify-between gap-3 p-3 rounded-2xl border-2 ${
+                          equipped
+                            ? 'border-amber-300 bg-[#2A1B08]'
+                            : unlocked
+                              ? 'border-emerald-400/60 bg-[#122219]'
+                              : 'border-amber-400/35 bg-[#1C120A]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-12 h-12 rounded-xl bg-[#120A05] border border-amber-400/40 flex items-center justify-center shrink-0">
+                            <MaskSvgIcon maskId={mask.id} className="w-10 h-10" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-display font-bold text-sm text-white leading-snug">
+                              {mask.name}
+                            </div>
+                            <div className="text-[11px] text-amber-100/85 leading-snug mt-0.5">
+                              {mask.description}
+                            </div>
+                          </div>
+                        </div>
+                        {equipped ? (
+                          <span className="px-3 py-2 rounded-xl bg-amber-400/20 text-amber-200 border border-amber-300 text-xs font-extrabold whitespace-nowrap shrink-0 inline-flex items-center gap-1">
+                            <Check className="w-3.5 h-3.5" />
+                            Надето
+                          </span>
+                        ) : unlocked ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRecentActionNotice(`Надета маска: ${mask.name}`);
+                              onBuyOrEquipMask(mask.id);
+                            }}
+                            className="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#052E16] font-display font-extrabold text-xs whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Надеть
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => {
+                              setRecentActionNotice(`Куплена и надета: ${mask.name}`);
+                              onBuyOrEquipMask(mask.id);
+                            }}
+                            className={`px-3.5 py-2.5 rounded-xl font-display font-extrabold text-xs font-num whitespace-nowrap shrink-0 cursor-pointer ${
+                              canAfford
+                                ? 'bg-amber-400 hover:bg-amber-300 text-[#120A05]'
+                                : 'bg-[#2B1D13] text-amber-200/65 border border-amber-500/25 cursor-not-allowed'
+                            }`}
+                          >
+                            {formatNum(mask.cost)} мёда
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Boots */}
+                <div className="space-y-2 pt-2 border-t border-amber-500/20">
+                  <h3 className="text-xs font-bold text-sky-300">
+                    Ботинки ({save.unlockedBoots.length}/{BOOTS.length})
+                  </h3>
+                  {BOOTS.map((boots) => {
+                    const unlocked = save.unlockedBoots.includes(boots.id);
+                    const equipped = save.bootsId === boots.id;
+                    const canAfford = save.honey >= boots.cost;
+                    return (
+                      <div
+                        key={boots.id}
+                        className={`flex items-center justify-between gap-3 p-3 rounded-2xl border-2 ${
+                          equipped
+                            ? 'border-sky-300 bg-[#0D2130]'
+                            : unlocked
+                              ? 'border-emerald-400/60 bg-[#122219]'
+                              : 'border-amber-400/35 bg-[#1C120A]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-12 h-12 rounded-xl bg-[#120A05] border border-sky-400/40 flex items-center justify-center shrink-0">
+                            <BootsSvgIcon bootsId={boots.id} className="w-10 h-10" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-display font-bold text-sm text-white leading-snug">
+                              {boots.name}
+                            </div>
+                            <div className="text-[11px] text-amber-100/85 leading-snug mt-0.5">
+                              {boots.description}
+                            </div>
+                          </div>
+                        </div>
+                        {equipped ? (
+                          <span className="px-3 py-2 rounded-xl bg-sky-400/20 text-sky-200 border border-sky-300 text-xs font-extrabold whitespace-nowrap shrink-0 inline-flex items-center gap-1">
+                            <Check className="w-3.5 h-3.5" />
+                            Надето
+                          </span>
+                        ) : unlocked ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRecentActionNotice(`Надеты: ${boots.name}`);
+                              onBuyOrEquipBoots(boots.id);
+                            }}
+                            className="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#052E16] font-display font-extrabold text-xs whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Надеть
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => {
+                              setRecentActionNotice(`Куплены и надеты: ${boots.name}`);
+                              onBuyOrEquipBoots(boots.id);
+                            }}
+                            className={`px-3.5 py-2.5 rounded-xl font-display font-extrabold text-xs font-num whitespace-nowrap shrink-0 cursor-pointer ${
+                              canAfford
+                                ? 'bg-amber-400 hover:bg-amber-300 text-[#120A05]'
+                                : 'bg-[#2B1D13] text-amber-200/65 border border-amber-500/25 cursor-not-allowed'
+                            }`}
+                          >
+                            {formatNum(boots.cost)} мёда
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Belts */}
+                <div className="space-y-2 pt-2 border-t border-amber-500/20">
+                  <h3 className="text-xs font-bold text-emerald-300">
+                    Пояса ({save.unlockedBelts.length}/{BELTS.length})
+                  </h3>
+                  {BELTS.map((belt) => {
+                    const unlocked = save.unlockedBelts.includes(belt.id);
+                    const equipped = save.beltId === belt.id;
+                    const canAfford = save.honey >= belt.cost;
+                    return (
+                      <div
+                        key={belt.id}
+                        className={`flex items-center justify-between gap-3 p-3 rounded-2xl border-2 ${
+                          equipped
+                            ? 'border-emerald-300 bg-[#10261A]'
+                            : unlocked
+                              ? 'border-emerald-400/60 bg-[#122219]'
+                              : 'border-amber-400/35 bg-[#1C120A]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-12 h-12 rounded-xl bg-[#120A05] border border-emerald-400/40 flex items-center justify-center shrink-0">
+                            <BeltSvgIcon beltId={belt.id} className="w-10 h-10" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-display font-bold text-sm text-white leading-snug">
+                              {belt.name}
+                            </div>
+                            <div className="text-[11px] text-amber-100/85 leading-snug mt-0.5">
+                              {belt.description}
+                            </div>
+                          </div>
+                        </div>
+                        {equipped ? (
+                          <span className="px-3 py-2 rounded-xl bg-emerald-400/20 text-emerald-200 border border-emerald-300 text-xs font-extrabold whitespace-nowrap shrink-0 inline-flex items-center gap-1">
+                            <Check className="w-3.5 h-3.5" />
+                            Надето
+                          </span>
+                        ) : unlocked ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRecentActionNotice(`Надет пояс: ${belt.name}`);
+                              onBuyOrEquipBelt(belt.id);
+                            }}
+                            className="px-3.5 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#052E16] font-display font-extrabold text-xs whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Надеть
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={() => {
+                              setRecentActionNotice(`Куплен и надет: ${belt.name}`);
+                              onBuyOrEquipBelt(belt.id);
+                            }}
+                            className={`px-3.5 py-2.5 rounded-xl font-display font-extrabold text-xs font-num whitespace-nowrap shrink-0 cursor-pointer ${
+                              canAfford
+                                ? 'bg-amber-400 hover:bg-amber-300 text-[#120A05]'
+                                : 'bg-[#2B1D13] text-amber-200/65 border border-amber-500/25 cursor-not-allowed'
+                            }`}
+                          >
+                            {formatNum(belt.cost)} мёда
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {shopSection === 'items' && (
+              <section className="space-y-3">
+                {/* Honey Treats */}
                 <div className="p-3 rounded-2xl bg-[#1C1109] border border-amber-400/35 text-xs text-amber-100 flex items-center justify-between">
-                  <span>В запасе угощений:</span>
+                  <span>Угощения:</span>
                   <span className="font-num font-extrabold text-emerald-300">
                     {formatNum(save.treats)} шт. · ★ {save.starTreats ?? 0}
                   </span>
@@ -787,7 +1260,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             {pack.label}
                           </div>
                           <div className="text-[11px] text-amber-100/80">
-                            Кормите пчёл во вкладке «Рой» для уровней 1–25.
+                            Уровни 1–25 во вкладке «Рой» или слотом [2].
                           </div>
                         </div>
                       </div>
@@ -820,7 +1293,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         Звёздное угощение ★
                       </div>
                       <div className="text-[11px] text-amber-100/85">
-                        Делает выбранную пчелу Одарённой (Gifted): свечение и бонус рою!
+                        Делает пчелу Одарённой (Gifted): свечение и бонус рою!
                       </div>
                     </div>
                   </div>
@@ -840,6 +1313,83 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     {formatNum(STAR_TREAT_COST_HONEY)}
                   </button>
                 </div>
+
+                {/* Ticket Shop for Hotbar Slots 3-7 */}
+                <div className="pt-2 border-t border-amber-500/20 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-display font-bold text-yellow-300 flex items-center gap-1.5">
+                      <TicketIcon className="w-4 h-4" />
+                      <span>Товары за билеты (слоты 3–7)</span>
+                    </span>
+                    <span className="font-num font-extrabold text-white">
+                      У вас: {save.tickets} билет.
+                    </span>
+                  </div>
+
+                  {CONSUMABLE_ITEMS.map((itemId) => {
+                    const meta = HOTBAR_ITEMS.find((h) => h.id === itemId)!;
+                    const cost = meta.ticketCost ?? 2;
+                    const owned = save.items[itemId] ?? 0;
+                    const canBuy1 = save.tickets >= cost;
+                    const canBuy5 = save.tickets >= cost * 5;
+                    return (
+                      <div
+                        key={itemId}
+                        className="flex items-center justify-between gap-2.5 p-3 rounded-2xl border-2 border-yellow-400/35 bg-[#1C120A]"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-[#120A05] border border-amber-400/35 flex items-center justify-center shrink-0">
+                            <HotbarItemSvgIcon itemId={itemId} className="w-7 h-7" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-display font-bold text-sm text-white flex items-center gap-1.5">
+                              <span>{meta.name}</span>
+                              <span className="text-[11px] font-num text-emerald-300">
+                                ({owned} шт.)
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-amber-100/80 leading-snug">
+                              [{meta.slot}] {meta.description}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={!canBuy1}
+                            onClick={() => {
+                              setRecentActionNotice(`Куплено: ${meta.name} ×1`);
+                              onBuyConsumable(itemId, 1);
+                            }}
+                            className={`px-2.5 py-2 rounded-xl font-display font-extrabold text-xs font-num cursor-pointer ${
+                              canBuy1
+                                ? 'bg-yellow-400 hover:bg-yellow-300 text-[#120A05]'
+                                : 'bg-[#2B1D13] text-amber-200/60 border border-amber-500/20 cursor-not-allowed'
+                            }`}
+                          >
+                            {cost} 🎫
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!canBuy5}
+                            onClick={() => {
+                              setRecentActionNotice(`Куплено: ${meta.name} ×5`);
+                              onBuyConsumable(itemId, 5);
+                            }}
+                            className={`px-2 py-2 rounded-xl font-display font-extrabold text-[11px] font-num cursor-pointer ${
+                              canBuy5
+                                ? 'bg-amber-400/90 hover:bg-amber-300 text-[#120A05]'
+                                : 'bg-[#2B1D13] text-amber-200/50 border border-amber-500/20 cursor-not-allowed'
+                            }`}
+                            title={`Купить 5 шт. за ${cost * 5} билетов`}
+                          >
+                            ×5
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </section>
             )}
           </div>
@@ -854,62 +1404,137 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
           />
         )}
 
-        {/* TAB 4: QUESTS */}
+        {/* TAB 4: NPC BEARS & QUESTS */}
         {tab === 'quests' && (
           <div className="space-y-3">
-            <div className="p-3.5 rounded-2xl bg-[#1C1109] border-2 border-amber-400/50 space-y-2">
-              <div className="flex items-center gap-2 text-sm font-display font-bold text-amber-300">
-                <ScrollText className="w-4 h-4 shrink-0" />
-                <span>Базовый путь пчеловода</span>
+            <div className="p-3 rounded-2xl bg-[#1C1109] border-2 border-amber-400/45 grid grid-cols-3 gap-2 text-xs font-num">
+              <div className="flex items-center gap-1.5 text-amber-100">
+                <ScrollText className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span>Квестов: <b className="text-white">{save.stats.questsCompleted ?? 0}</b></span>
               </div>
-              <p className="text-xs text-amber-50/90 leading-relaxed">
-                Расширяй соты улья (5 → 50), выводи новых пчёл из яиц, корми их угощениями (1–25) и открывай ворота полей 5 / 10 / 15 / 25 / 35 пчёл.
-              </p>
+              <div className="flex items-center gap-1.5 text-amber-100">
+                <Swords className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                <span>Мобов: <b className="text-white">{save.stats.mobsDefeated ?? 0}</b></span>
+              </div>
+              <div className="text-right text-amber-100">
+                Боссы: <b className="text-yellow-300">{save.stats.bossesDefeated ?? 0}</b>
+              </div>
             </div>
 
-            <div className="space-y-2">
-              {[
-                {
-                  title: 'Собрать первую тысячу пыльцы',
-                  done: save.stats.totalPollen >= 1000,
-                  progress: `${formatNum(Math.min(1000, save.stats.totalPollen))} / 1 000`,
-                },
-                {
-                  title: 'Открыть ворота 5 пчёл (Паук / Клубника / Бамбук)',
-                  done: save.bees.length >= 5,
-                  progress: `${Math.min(5, save.bees.length)} / 5 пчёл`,
-                },
-                {
-                  title: 'Открыть ворота 10 пчёл (Ананас / Пень)',
-                  done: save.bees.length >= 10,
-                  progress: `${Math.min(10, save.bees.length)} / 10 пчёл`,
-                },
-                {
-                  title: 'Вывести первую Одарённую (Gifted) пчелу',
-                  done: save.bees.some((b) => b.gifted),
-                  progress: save.bees.some((b) => b.gifted) ? 'Готово ★' : 'Яйцо или ★ Угощение',
-                },
-                {
-                  title: 'Улучшить рюкзак',
-                  done: save.unlockedBackpacks.length > 1,
-                  progress: save.unlockedBackpacks.length > 1 ? 'Готово' : 'Купи Банку в Магазине',
-                },
-              ].map((goal) => (
+            {BEARS.map((bear) => {
+              const view = getBearQuestView(save, bear.id);
+              return (
                 <div
-                  key={goal.title}
-                  className={`flex items-center justify-between gap-2 p-3 rounded-2xl border-2 text-xs ${
-                    goal.done
-                      ? 'border-emerald-400/65 bg-[#122219] text-emerald-200'
-                      : 'border-amber-400/35 bg-[#1C120A] text-amber-50'
-                  }`}
+                  key={bear.id}
+                  className="p-3.5 rounded-2xl border-2 bg-[#1B1109] space-y-2.5"
+                  style={{ borderColor: view.isComplete ? '#34D399' : `${bear.accentColor}99` }}
                 >
-                  <span className="font-bold">{goal.title}</span>
-                  <span className="font-num font-extrabold shrink-0">
-                    {goal.progress}
-                  </span>
+                  <div className="flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <BearAvatarIcon bearId={bear.id} className="w-11 h-11" />
+                      <div className="min-w-0">
+                        <div className="font-display font-bold text-sm text-white truncate">
+                          {bear.name}
+                        </div>
+                        <div className="text-[11px] font-bold" style={{ color: bear.accentColor }}>
+                          {bear.role} · Сдано: {view.completedCount}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenBearDialog(bear.id)}
+                      className="px-2.5 py-1.5 rounded-xl bg-[#291A0E] hover:bg-[#3A2514] border border-amber-400/40 text-amber-100 text-xs font-display font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Диалог</span>
+                    </button>
+                  </div>
+
+                  {view.quest ? (
+                    <>
+                      <div className="text-xs font-display font-bold text-amber-200">
+                        {view.quest.title}
+                      </div>
+
+                      <div className="space-y-1.5">
+                        {view.objectives.map((obj) => {
+                          const cur = Math.min(
+                            obj.target,
+                            Math.floor(view.progress[obj.id] ?? 0),
+                          );
+                          const pct = Math.min(
+                            100,
+                            Math.round((cur / Math.max(1, obj.target)) * 100),
+                          );
+                          const done = cur >= obj.target;
+                          return (
+                            <div key={obj.id} className="space-y-1">
+                              <div className="flex items-center justify-between gap-2 text-[11px]">
+                                <span className={done ? 'text-emerald-300 font-bold' : 'text-amber-50/90'}>
+                                  {obj.label}
+                                </span>
+                                <span className="font-num font-extrabold text-white shrink-0">
+                                  {formatNum(cur)} / {formatNum(obj.target)}
+                                </span>
+                              </div>
+                              <div className="w-full h-1.5 bg-[#0D0703] rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full ${done ? 'bg-emerald-400' : 'bg-amber-400'}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1 text-[11px] font-num">
+                        <div className="text-amber-200/90 truncate">
+                          Награда:{' '}
+                          {[
+                            view.quest.reward.honey
+                              ? `+${formatNum(view.quest.reward.honey)} мёда`
+                              : null,
+                            view.quest.reward.treats
+                              ? `+${view.quest.reward.treats} угощ.`
+                              : null,
+                            view.quest.reward.tickets
+                              ? `+${view.quest.reward.tickets} 🎫`
+                              : null,
+                            view.quest.reward.eggId
+                              ? EGG_BY_ID[view.quest.reward.eggId].name
+                              : null,
+                            view.quest.reward.starTreats ? '★ Звёздн.' : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                        {view.isComplete && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRecentActionNotice(
+                                `Квест «${view.quest?.title}» выполнен!`,
+                              );
+                              onClaimBearQuest(bear.id);
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#052E16] font-display font-extrabold text-xs shrink-0 cursor-pointer"
+                          >
+                            Забрать награду!
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-xs text-emerald-300 font-bold">
+                      Все задания этого медведя выполнены!
+                    </div>
+                  )}
                 </div>
-              ))}
-            </div>
+              );
+            })}
           </div>
         )}
       </div>

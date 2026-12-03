@@ -230,7 +230,13 @@ export type BuffId =
   | 'inspire'
   | 'blue_boost'
   | 'red_boost'
-  | 'white_boost';
+  | 'white_boost'
+  | 'berry_red'
+  | 'berry_blue'
+  | 'berry_white'
+  | 'seed_boost'
+  | 'stinger_attack'
+  | 'field_boost';
 
 export interface BuffStackState {
   stacks: number;
@@ -250,36 +256,287 @@ export interface BuffHudEntry {
   color: string;
 }
 
+// ---- Phase 4: NPC Bears, Quests, Mobs, Bosses, Sprinklers, Hotbar, Dispensers ----
+export type BearId = 'black_bear' | 'brown_bear' | 'mother_bear' | 'panda_bear';
+
+export type MobKind =
+  | 'ladybug'
+  | 'rhino_beetle'
+  | 'spider'
+  | 'scorpion'
+  | 'werewolf'
+  | 'mantis';
+
+export type BossKind = 'king_beetle' | 'tunnel_bear';
+
+export type SprinklerId =
+  | 'basic_sprinkler'
+  | 'silver_sprinkler'
+  | 'golden_sprinkler'
+  | 'diamond_sprinkler';
+
+export interface SprinklerDef {
+  id: SprinklerId;
+  name: string;
+  description: string;
+  cost: number;
+  maxPlaced: number;
+  radius: number;
+  powerPerSec: number;
+  regrowBoost: number;
+  color: string;
+  accentColor: string;
+}
+
+export interface PlacedSprinkler {
+  id: string;
+  sprinklerId: SprinklerId;
+  fieldId: FieldId;
+  x: number;
+  y: number;
+}
+
+export type ConsumableItemId =
+  | 'strawberry'
+  | 'blueberry'
+  | 'pineapple'
+  | 'sunflower_seed'
+  | 'stinger';
+
+export type HotbarItemId = 'sprinkler' | 'treat' | ConsumableItemId;
+
+export interface HotbarItemDef {
+  id: HotbarItemId;
+  slot: number;
+  name: string;
+  shortName: string;
+  description: string;
+  color: string;
+  ticketCost?: number;
+}
+
+export type DispenserId =
+  | 'honey_dispenser'
+  | 'treat_dispenser'
+  | 'field_booster'
+  | 'ticket_clock';
+
+export interface DispenserDef {
+  id: DispenserId;
+  name: string;
+  shortName: string;
+  description: string;
+  cooldownSec: number;
+  x: number;
+  y: number;
+  color: string;
+  accentColor: string;
+}
+
+export interface MobDef {
+  kind: MobKind;
+  name: string;
+  maxHp: number;
+  damage: number;
+  speed: number;
+  aggroRadius: number;
+  attackCooldown: number;
+  respawnSec: number;
+  bodyColor: string;
+  accentColor: string;
+  rewardHoney: number;
+  rewardTreats: number;
+  ticketChance: number;
+  berryDrop?: ConsumableItemId;
+}
+
+export interface BossDef {
+  kind: BossKind;
+  name: string;
+  title: string;
+  baseHp: number;
+  damage: number;
+  speed: number;
+  aggroRadius: number;
+  attackCooldown: number;
+  respawnSec: number;
+  x: number;
+  y: number;
+  bodyColor: string;
+  accentColor: string;
+  rewardHoney: number;
+  rewardTreats: number;
+  rewardTickets: number;
+}
+
+export type QuestObjectiveType =
+  | 'field_pollen'
+  | 'color_pollen'
+  | 'convert_honey'
+  | 'defeat_mobs'
+  | 'defeat_boss'
+  | 'feed_treats'
+  | 'bee_count'
+  | 'total_pollen';
+
+export interface QuestObjective {
+  id: string;
+  type: QuestObjectiveType;
+  label: string;
+  target: number;
+  fieldId?: FieldId;
+  pollenColor?: PollenColor;
+  mobKind?: MobKind | 'any';
+  bossKind?: BossKind | 'any';
+}
+
+export interface QuestReward {
+  honey?: number;
+  treats?: number;
+  tickets?: number;
+  eggId?: EggId;
+  starTreats?: number;
+  items?: Partial<Record<ConsumableItemId, number>>;
+}
+
+export interface QuestDef {
+  id: string;
+  bearId: BearId;
+  title: string;
+  introDialogue: string;
+  progressDialogue: string;
+  completeDialogue: string;
+  objectives: QuestObjective[];
+  reward: QuestReward;
+}
+
+export interface BearDef {
+  id: BearId;
+  name: string;
+  role: string;
+  furColor: string;
+  snoutColor: string;
+  accentColor: string;
+  x: number;
+  y: number;
+  greeting: string;
+  repeatableAfterChain?: boolean;
+}
+
+export interface BearQuestProgress {
+  questIndex: number;
+  objectives: Record<string, number>;
+  completedCount: number;
+}
+
 export interface GameStats {
   totalPollen: number;
   pollenByColor: PollenByColor;
   totalHoney: number;
   runHoney: number;
+  convertedHoney?: number;
   abilitiesTriggered: number;
   upgradesBought: number;
   toolSwings: number;
   synergiesTriggered: number;
   distanceWalked: number;
   bearBossDefeats: number;
+  mobsDefeated?: number;
+  bossesDefeated?: number;
+  questsCompleted?: number;
+  mobsByKind?: Partial<Record<MobKind, number>>;
+  bossesByKind?: Partial<Record<BossKind, number>>;
   eggsHatched?: number;
   treatsFed?: number;
+}
+
+export type MaskId = 'honey_mask' | 'fire_mask' | 'bubble_mask' | 'gummy_mask';
+export type BootsId = 'beekeepers_boots' | 'hiking_boots' | 'coconut_clogs';
+export type BeltId = 'mondo_belt' | 'honeycomb_belt' | 'petal_belt';
+
+export interface EquipmentBonuses {
+  capacityBonus: number;
+  pollenBonus: number;
+  whitePollenBonus: number;
+  bluePollenBonus: number;
+  redPollenBonus: number;
+  convertBonus: number;
+  speedBonus: number;
+  attackBonus: number;
+  defenseBonus: number;
+}
+
+export interface MaskDef extends EquipmentBonuses {
+  id: MaskId;
+  name: string;
+  description: string;
+  cost: number;
+  color: string;
+  accentColor: string;
+}
+
+export interface BootsDef extends EquipmentBonuses {
+  id: BootsId;
+  name: string;
+  description: string;
+  cost: number;
+  color: string;
+  accentColor: string;
+}
+
+export interface BeltDef extends EquipmentBonuses {
+  id: BeltId;
+  name: string;
+  description: string;
+  cost: number;
+  color: string;
+  accentColor: string;
+}
+
+export interface PlayerStatSummary {
+  capacity: number;
+  convertRatePerSec: number;
+  gatherCoeff: number;
+  whiteMult: number;
+  blueMult: number;
+  redMult: number;
+  speedMult: number;
+  attackMult: number;
+  defenseRatio: number;
+  maxHp: number;
+  critChance: number;
+  critMultiplier: number;
 }
 
 export interface GameSaveState {
   saveVersion: number;
   honey: number;
   pollen: number;
+  tickets: number;
   backpackId: BackpackId;
   unlockedBackpacks: BackpackId[];
   toolId: ToolId;
   unlockedTools: ToolId[];
+  sprinklerId: SprinklerId | null;
+  unlockedSprinklers: SprinklerId[];
+  maskId: MaskId | null;
+  unlockedMasks: MaskId[];
+  bootsId: BootsId | null;
+  unlockedBoots: BootsId[];
+  beltId: BeltId | null;
+  unlockedBelts: BeltId[];
   hiveSlots: number;
   treats: number;
   starTreats: number;
+  eggInventory: Partial<Record<EggId, number>>;
+  items: Record<ConsumableItemId, number>;
   bees: OwnedBee[];
   fieldId: FieldId;
   discoveredFields: FieldId[];
   seenFields: FieldId[];
+  bearQuests: Record<BearId, BearQuestProgress>;
+  dispenserLastClaim: Record<DispenserId, number>;
+  fieldBoosterFieldId: FieldId | null;
   stats: GameStats;
   muted: boolean;
 }
@@ -299,9 +556,20 @@ export interface BannerMessage {
   color: string;
 }
 
+export interface ActiveQuestTrackerEntry {
+  bearId: BearId;
+  bearName: string;
+  accentColor: string;
+  questTitle: string;
+  progressLabel: string;
+  ratio: number;
+  canComplete: boolean;
+}
+
 export interface HudSnapshot {
   honey: number;
   pollen: number;
+  tickets: number;
   capacity: number;
   backpackName: string;
   isBackpackFull: boolean;
@@ -309,9 +577,14 @@ export interface HudSnapshot {
   convertRate: number;
   toolId: ToolId;
   toolName: string;
+  sprinklerId: SprinklerId | null;
+  placedSprinklersCount: number;
+  maxSprinklers: number;
   beeCount: number;
   hiveSlots: number;
   treats: number;
+  playerHp: number;
+  playerMaxHp: number;
   fieldId: FieldId | null;
   locationName: string;
   fieldColorLabel: string;
@@ -321,12 +594,29 @@ export interface HudSnapshot {
   pollenMultiplier: number;
   pollenByColor: PollenByColor;
   buffs: BuffHudEntry[];
+  hotbarCounts: Record<HotbarItemId, number>;
+  activeQuests: ActiveQuestTrackerEntry[];
+  nearBear: {
+    id: BearId;
+    name: string;
+    role: string;
+    questTitle: string;
+    canComplete: boolean;
+  } | null;
+  nearDispenser: {
+    id: DispenserId;
+    name: string;
+    ready: boolean;
+    remainingSec: number;
+  } | null;
   converting: boolean;
   banner: BannerMessage | null;
-  bearBoss: {
-    active: boolean;
+  bossBar: {
+    kind: BossKind;
+    name: string;
     hp: number;
     maxHp: number;
     level: number;
+    color: string;
   } | null;
 }

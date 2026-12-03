@@ -1,18 +1,31 @@
 import {
   BACKPACK_BY_ID,
   BACKPACKS,
+  BEAR_QUESTS,
+  BEARS,
   BEE_SPECIES,
   BEE_SPECIES_LIST,
+  BELT_BY_ID,
+  BELTS,
+  BOOTS_BY_ID,
+  BOOTS,
+  BUFF_META,
+  CONSUMABLE_ITEMS,
+  DISPENSER_BY_ID,
   EGG_BY_ID,
   EGGS,
   FIELD_BY_ID,
   FIELDS,
+  HOTBAR_ITEMS,
   INITIAL_HIVE_SLOTS,
+  MASK_BY_ID,
+  MASKS,
   MAX_BEE_LEVEL,
   MAX_HIVE_SLOTS,
+  SPRINKLER_BY_ID,
+  SPRINKLERS,
   STAR_TREAT_COST_HONEY,
   SWARM_SYNERGIES,
-  TOKEN_META,
   TOOL_BY_ID,
   TOOLS,
   TREAT_COST_HONEY,
@@ -20,23 +33,39 @@ import {
 } from './catalog';
 import type {
   ActiveBuffs,
+  ActiveQuestTrackerEntry,
   BackpackDef,
   BackpackId,
+  BearId,
+  BearQuestProgress,
   BeeColor,
   BeeSpecies,
   BeeSpeciesId,
+  BeltId,
+  BootsId,
+  BossKind,
   BuffHudEntry,
   BuffId,
+  ConsumableItemId,
+  DispenserId,
   EggHatchResult,
   EggId,
+  EquipmentBonuses,
   FieldDef,
   FieldId,
   FlowerSpecialType,
   GameSaveState,
+  MaskId,
+  MobKind,
   OwnedBee,
+  PlayerStatSummary,
   PollenByColor,
   PollenColor,
+  QuestDef,
+  QuestObjective,
   RarityTier,
+  SprinklerDef,
+  SprinklerId,
   SynergyDef,
   TabBadgeCounts,
   ToolDef,
@@ -58,72 +87,33 @@ const BUFF_IDS: BuffId[] = [
   'blue_boost',
   'red_boost',
   'white_boost',
+  'berry_red',
+  'berry_blue',
+  'berry_white',
+  'seed_boost',
+  'stinger_attack',
+  'field_boost',
 ];
 
 export function createInitialActiveBuffs(): ActiveBuffs {
-  return {
-    haste: {
+  const result = {} as ActiveBuffs;
+  for (const id of BUFF_IDS) {
+    const meta = BUFF_META[id];
+    result[id] = {
       stacks: 0,
-      maxStacks: TOKEN_META.haste.maxStacks,
+      maxStacks: meta.maxStacks,
       until: 0,
-      maxDuration: TOKEN_META.haste.durationSec,
-    },
-    focus: {
-      stacks: 0,
-      maxStacks: TOKEN_META.focus.maxStacks,
-      until: 0,
-      maxDuration: TOKEN_META.focus.durationSec,
-    },
-    melody: {
-      stacks: 0,
-      maxStacks: TOKEN_META.melody.maxStacks,
-      until: 0,
-      maxDuration: TOKEN_META.melody.durationSec,
-    },
-    honey_mark: {
-      stacks: 0,
-      maxStacks: TOKEN_META.honey_mark.maxStacks,
-      until: 0,
-      maxDuration: TOKEN_META.honey_mark.durationSec,
-    },
-    pollen_mark: {
-      stacks: 0,
-      maxStacks: TOKEN_META.pollen_mark.maxStacks,
-      until: 0,
-      maxDuration: TOKEN_META.pollen_mark.durationSec,
-    },
-    inspire: {
-      stacks: 0,
-      maxStacks: TOKEN_META.inspire.maxStacks,
-      until: 0,
-      maxDuration: TOKEN_META.inspire.durationSec,
-    },
-    blue_boost: {
-      stacks: 0,
-      maxStacks: TOKEN_META.blue_boost.maxStacks,
-      until: 0,
-      maxDuration: TOKEN_META.blue_boost.durationSec,
-    },
-    red_boost: {
-      stacks: 0,
-      maxStacks: TOKEN_META.red_boost.maxStacks,
-      until: 0,
-      maxDuration: TOKEN_META.red_boost.durationSec,
-    },
-    white_boost: {
-      stacks: 0,
-      maxStacks: TOKEN_META.white_boost.maxStacks,
-      until: 0,
-      maxDuration: TOKEN_META.white_boost.durationSec,
-    },
-  };
+      maxDuration: meta.durationSec,
+    };
+  }
+  return result;
 }
 
 export function applyBuffStack(
   buffs: ActiveBuffs,
   id: BuffId,
   nowSec: number,
-  durationSec = TOKEN_META[id].durationSec,
+  durationSec = BUFF_META[id].durationSec,
 ): ActiveBuffs {
   const cur = buffs[id];
   const isActive = cur.until > nowSec && cur.stacks > 0;
@@ -159,7 +149,7 @@ export function getBuffHudEntries(
   const list: BuffHudEntry[] = [];
   for (const id of BUFF_IDS) {
     const state = buffs[id];
-    const meta = TOKEN_META[id];
+    const meta = BUFF_META[id];
     const sec = Math.max(0, state.until - nowSec);
     if (sec > 0 && state.stacks > 0) {
       list.push({
@@ -175,12 +165,66 @@ export function getBuffHudEntries(
   return list;
 }
 
+export function getEquipmentBonuses(
+  state: GameSaveState | undefined,
+): EquipmentBonuses & { maxHpBonus: number } {
+  const mask = state?.maskId ? MASK_BY_ID[state.maskId] : null;
+  const boots = state?.bootsId ? BOOTS_BY_ID[state.bootsId] : null;
+  const belt = state?.beltId ? BELT_BY_ID[state.beltId] : null;
+  const parts = [mask, boots, belt].filter(Boolean) as EquipmentBonuses[];
+
+  let capacityBonus = 0;
+  let pollenBonus = 0;
+  let whitePollenBonus = 0;
+  let bluePollenBonus = 0;
+  let redPollenBonus = 0;
+  let convertBonus = 0;
+  let speedBonus = 0;
+  let attackBonus = 0;
+  let defenseBonus = 0;
+
+  for (const p of parts) {
+    capacityBonus += p.capacityBonus;
+    pollenBonus += p.pollenBonus;
+    whitePollenBonus += p.whitePollenBonus;
+    bluePollenBonus += p.bluePollenBonus;
+    redPollenBonus += p.redPollenBonus;
+    convertBonus += p.convertBonus;
+    speedBonus += p.speedBonus;
+    attackBonus += p.attackBonus;
+    defenseBonus += p.defenseBonus;
+  }
+
+  const clampedDef = Math.min(0.6, defenseBonus);
+  return {
+    capacityBonus,
+    pollenBonus,
+    whitePollenBonus,
+    bluePollenBonus,
+    redPollenBonus,
+    convertBonus,
+    speedBonus,
+    attackBonus,
+    defenseBonus: clampedDef,
+    maxHpBonus: Math.round(clampedDef * 120),
+  };
+}
+
 export function getColorPollenBuffMultiplier(
   buffs: ActiveBuffs | undefined,
   color: PollenColor,
   nowSec: number,
+  state?: GameSaveState,
 ): number {
-  if (!buffs) return 1;
+  const bonuses = getEquipmentBonuses(state);
+  const gearColorBonus =
+    color === 'blue'
+      ? bonuses.bluePollenBonus
+      : color === 'red'
+        ? bonuses.redPollenBonus
+        : bonuses.whitePollenBonus;
+  const gearMult = 1 + gearColorBonus;
+  if (!buffs) return gearMult;
   const markStacks = getActiveBuffStacks(buffs, 'pollen_mark', nowSec);
   const inspireStacks = getActiveBuffStacks(buffs, 'inspire', nowSec);
   const boostId: BuffId =
@@ -189,11 +233,33 @@ export function getColorPollenBuffMultiplier(
       : color === 'red'
         ? 'red_boost'
         : 'white_boost';
+  const berryId: BuffId =
+    color === 'blue'
+      ? 'berry_blue'
+      : color === 'red'
+        ? 'berry_red'
+        : 'berry_white';
   const boostStacks = getActiveBuffStacks(buffs, boostId, nowSec);
+  const berryStacks = getActiveBuffStacks(buffs, berryId, nowSec);
+  const seedStacks = getActiveBuffStacks(buffs, 'seed_boost', nowSec);
   const markMult = 1 + markStacks * 0.3;
   const boostMult = 1 + boostStacks * 0.25;
+  const berryMult = 1 + berryStacks * 0.3;
+  const seedMult = 1 + seedStacks * 0.15;
   const inspireMult = inspireStacks > 0 ? Math.pow(2, Math.min(2, inspireStacks)) : 1;
-  return markMult * boostMult * inspireMult;
+  return markMult * boostMult * berryMult * seedMult * inspireMult * gearMult;
+}
+
+export function getSwarmAttackMultiplier(
+  buffs: ActiveBuffs | undefined,
+  bees: OwnedBee[],
+  nowSec: number,
+  state?: GameSaveState,
+): number {
+  const stingerStacks = getActiveBuffStacks(buffs, 'stinger_attack', nowSec);
+  const giftedBrave = bees.some((b) => b.gifted && b.speciesId === 'brave') ? 1.15 : 1.0;
+  const gearMult = 1 + getEquipmentBonuses(state).attackBonus;
+  return (stingerStacks > 0 ? 1.5 : 1.0) * giftedBrave * gearMult;
 }
 
 export function getCritStats(
@@ -218,33 +284,81 @@ export function getCritStats(
   return { critChance, critMultiplier };
 }
 
+function createInitialBearQuests(): Record<BearId, BearQuestProgress> {
+  return {
+    black_bear: { questIndex: 0, objectives: {}, completedCount: 0 },
+    brown_bear: { questIndex: 0, objectives: {}, completedCount: 0 },
+    mother_bear: { questIndex: 0, objectives: {}, completedCount: 0 },
+    panda_bear: { questIndex: 0, objectives: {}, completedCount: 0 },
+  };
+}
+
+function createInitialItems(): Record<ConsumableItemId, number> {
+  return {
+    strawberry: 2,
+    blueberry: 2,
+    pineapple: 2,
+    sunflower_seed: 1,
+    stinger: 1,
+  };
+}
+
+function createInitialDispenserClaims(): Record<DispenserId, number> {
+  return {
+    honey_dispenser: 0,
+    treat_dispenser: 0,
+    field_booster: 0,
+    ticket_clock: 0,
+  };
+}
+
 export function createInitialSaveState(): GameSaveState {
   return {
     saveVersion: 4,
     honey: 0,
     pollen: 0,
+    tickets: 5,
     backpackId: 'pouch',
     unlockedBackpacks: ['pouch'],
     toolId: 'scoop',
     unlockedTools: ['scoop'],
+    sprinklerId: null,
+    unlockedSprinklers: [],
+    maskId: null,
+    unlockedMasks: [],
+    bootsId: null,
+    unlockedBoots: [],
+    beltId: null,
+    unlockedBelts: [],
     hiveSlots: INITIAL_HIVE_SLOTS,
     treats: 5,
     starTreats: 0,
+    eggInventory: {},
+    items: createInitialItems(),
     bees: [{ uid: 'bee-1', speciesId: 'basic', level: 1, xp: 0 }],
     fieldId: 'dandelion',
     discoveredFields: ['dandelion'],
     seenFields: ['dandelion', 'sunflower', 'mushroom', 'blue_flower', 'clover'],
+    bearQuests: createInitialBearQuests(),
+    dispenserLastClaim: createInitialDispenserClaims(),
+    fieldBoosterFieldId: null,
     stats: {
       totalPollen: 0,
       pollenByColor: { white: 0, blue: 0, red: 0 },
       totalHoney: 0,
       runHoney: 0,
+      convertedHoney: 0,
       abilitiesTriggered: 0,
       upgradesBought: 0,
       toolSwings: 0,
       synergiesTriggered: 0,
       distanceWalked: 0,
       bearBossDefeats: 0,
+      mobsDefeated: 0,
+      bossesDefeated: 0,
+      questsCompleted: 0,
+      mobsByKind: {},
+      bossesByKind: {},
       eggsHatched: 0,
       treatsFed: 0,
     },
@@ -262,7 +376,9 @@ export function getCurrentBackpack(state: GameSaveState): BackpackDef {
 }
 
 export function getBackpackCapacity(state: GameSaveState): number {
-  return getCurrentBackpack(state).capacity;
+  const baseCap = getCurrentBackpack(state).capacity;
+  const bonus = getEquipmentBonuses(state).capacityBonus;
+  return Math.round(baseCap * (1 + bonus));
 }
 
 export function isBackpackFull(state: GameSaveState): boolean {
@@ -499,7 +615,8 @@ export function getGatherCoefficient(state: GameSaveState): number {
     ? 0.2
     : 0;
   const giftedSwarmBonus = 1 + giftedUnique * 0.04 + giftedBasicBonus;
-  return Math.round(BASE_GATHER_COEFF * toolFactor * giftedSwarmBonus * 100) / 100;
+  const gearBonus = 1 + getEquipmentBonuses(state).pollenBonus;
+  return Math.round(BASE_GATHER_COEFF * toolFactor * giftedSwarmBonus * gearBonus * 100) / 100;
 }
 
 export function sampleFlowerSpecialType(
@@ -756,21 +873,23 @@ export function feedBeeTreats(
     return { ok: false, treatsUsed: 0, levelsGained: 0, state };
   }
 
+  const nextState: GameSaveState = {
+    ...state,
+    treats: state.treats - spent,
+    bees: state.bees.map((b) =>
+      b.uid === beeUid ? { ...b, level: curLevel, xp: curXp } : b,
+    ),
+    stats: {
+      ...state.stats,
+      treatsFed: (state.stats.treatsFed ?? 0) + spent,
+    },
+  };
+
   return {
     ok: true,
     treatsUsed: spent,
     levelsGained: curLevel - target.level,
-    state: {
-      ...state,
-      treats: state.treats - spent,
-      bees: state.bees.map((b) =>
-        b.uid === beeUid ? { ...b, level: curLevel, xp: curXp } : b,
-      ),
-      stats: {
-        ...state.stats,
-        treatsFed: (state.stats.treatsFed ?? 0) + spent,
-      },
-    },
+    state: recordQuestProgress(nextState, { treatsFed: spent }),
   };
 }
 
@@ -800,6 +919,630 @@ export function getActiveSynergies(bees: OwnedBee[]): SynergyDef[] {
   );
 }
 
+// ---- Phase 4: Egg Inventory, Sprinklers, Hotbar Items, Quests, Dispensers ----
+export function hatchInventoryEgg(
+  state: GameSaveState,
+  eggId: EggId,
+  replaceUid?: string,
+  rngRarity = Math.random(),
+  rngSpecies = Math.random(),
+  rngGifted = Math.random(),
+): {
+  ok: boolean;
+  reason?: 'no_egg' | 'hive_full';
+  state: GameSaveState;
+  hatchResult?: EggHatchResult;
+} {
+  const count = state.eggInventory?.[eggId] ?? 0;
+  if (count <= 0) {
+    return { ok: false, reason: 'no_egg', state };
+  }
+  if (!replaceUid && state.bees.length >= state.hiveSlots) {
+    return { ok: false, reason: 'hive_full', state };
+  }
+
+  const rolled = rollBeeFromEgg(eggId, rngRarity, rngSpecies, rngGifted);
+  const newBee: OwnedBee = {
+    uid: `bee-${Date.now()}-${state.bees.length + 1}-${rolled.species.id}-${Math.floor(rngSpecies * 1000)}`,
+    speciesId: rolled.species.id,
+    level: 1,
+    xp: 0,
+    ...(rolled.gifted ? { gifted: true } : {}),
+  };
+
+  const nextBees =
+    replaceUid && state.bees.some((b) => b.uid === replaceUid)
+      ? state.bees.map((b) => (b.uid === replaceUid ? newBee : b))
+      : [...state.bees, newBee];
+
+  const nextInv = { ...(state.eggInventory ?? {}) };
+  if (count - 1 <= 0) delete nextInv[eggId];
+  else nextInv[eggId] = count - 1;
+
+  return {
+    ok: true,
+    hatchResult: {
+      eggId,
+      bee: newBee,
+      species: rolled.species,
+      ...(replaceUid ? { replacedUid: replaceUid } : {}),
+    },
+    state: {
+      ...state,
+      eggInventory: nextInv,
+      bees: nextBees,
+      stats: {
+        ...state.stats,
+        eggsHatched: (state.stats.eggsHatched ?? 0) + 1,
+      },
+    },
+  };
+}
+
+export function getSprinkler(id: SprinklerId | null): SprinklerDef | null {
+  if (!id) return null;
+  return SPRINKLER_BY_ID[id] ?? null;
+}
+
+export function getCurrentSprinkler(state: GameSaveState): SprinklerDef | null {
+  return getSprinkler(state.sprinklerId);
+}
+
+export function buyOrEquipSprinkler(
+  state: GameSaveState,
+  sprinklerId: SprinklerId,
+): { ok: boolean; bought: boolean; state: GameSaveState } {
+  const def = SPRINKLER_BY_ID[sprinklerId];
+  if (!def) return { ok: false, bought: false, state };
+
+  if (state.unlockedSprinklers.includes(sprinklerId)) {
+    if (state.sprinklerId === sprinklerId) {
+      return { ok: false, bought: false, state };
+    }
+    return {
+      ok: true,
+      bought: false,
+      state: { ...state, sprinklerId },
+    };
+  }
+
+  if (state.honey < def.cost) {
+    return { ok: false, bought: false, state };
+  }
+
+  return {
+    ok: true,
+    bought: true,
+    state: {
+      ...state,
+      honey: state.honey - def.cost,
+      sprinklerId,
+      unlockedSprinklers: [...state.unlockedSprinklers, sprinklerId],
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
+// ---- Phase 5: Masks, Boots, Belts & Stat Summary ----
+export function buyOrEquipMask(
+  state: GameSaveState,
+  maskId: MaskId,
+): { ok: boolean; bought: boolean; state: GameSaveState } {
+  const def = MASK_BY_ID[maskId];
+  if (!def) return { ok: false, bought: false, state };
+
+  if (state.unlockedMasks.includes(maskId)) {
+    if (state.maskId === maskId) return { ok: false, bought: false, state };
+    return { ok: true, bought: false, state: { ...state, maskId } };
+  }
+
+  if (state.honey < def.cost) return { ok: false, bought: false, state };
+  return {
+    ok: true,
+    bought: true,
+    state: {
+      ...state,
+      honey: state.honey - def.cost,
+      maskId,
+      unlockedMasks: [...state.unlockedMasks, maskId],
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
+export function buyOrEquipBoots(
+  state: GameSaveState,
+  bootsId: BootsId,
+): { ok: boolean; bought: boolean; state: GameSaveState } {
+  const def = BOOTS_BY_ID[bootsId];
+  if (!def) return { ok: false, bought: false, state };
+
+  if (state.unlockedBoots.includes(bootsId)) {
+    if (state.bootsId === bootsId) return { ok: false, bought: false, state };
+    return { ok: true, bought: false, state: { ...state, bootsId } };
+  }
+
+  if (state.honey < def.cost) return { ok: false, bought: false, state };
+  return {
+    ok: true,
+    bought: true,
+    state: {
+      ...state,
+      honey: state.honey - def.cost,
+      bootsId,
+      unlockedBoots: [...state.unlockedBoots, bootsId],
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
+export function buyOrEquipBelt(
+  state: GameSaveState,
+  beltId: BeltId,
+): { ok: boolean; bought: boolean; state: GameSaveState } {
+  const def = BELT_BY_ID[beltId];
+  if (!def) return { ok: false, bought: false, state };
+
+  if (state.unlockedBelts.includes(beltId)) {
+    if (state.beltId === beltId) return { ok: false, bought: false, state };
+    return { ok: true, bought: false, state: { ...state, beltId } };
+  }
+
+  if (state.honey < def.cost) return { ok: false, bought: false, state };
+  return {
+    ok: true,
+    bought: true,
+    state: {
+      ...state,
+      honey: state.honey - def.cost,
+      beltId,
+      unlockedBelts: [...state.unlockedBelts, beltId],
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
+export function buyConsumableWithTickets(
+  state: GameSaveState,
+  itemId: ConsumableItemId,
+  amount = 1,
+): { ok: boolean; state: GameSaveState } {
+  const meta = HOTBAR_ITEMS.find((h) => h.id === itemId);
+  const unitCost = meta?.ticketCost ?? 2;
+  const totalCost = unitCost * Math.max(1, amount);
+  if (state.tickets < totalCost || amount <= 0) {
+    return { ok: false, state };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      tickets: state.tickets - totalCost,
+      items: {
+        ...state.items,
+        [itemId]: (state.items[itemId] ?? 0) + amount,
+      },
+    },
+  };
+}
+
+export function consumeHotbarItem(
+  state: GameSaveState,
+  itemId: ConsumableItemId,
+): { ok: boolean; buffId: BuffId; healHp: number; state: GameSaveState } {
+  const count = state.items[itemId] ?? 0;
+  const buffMap: Record<ConsumableItemId, BuffId> = {
+    strawberry: 'berry_red',
+    blueberry: 'berry_blue',
+    pineapple: 'berry_white',
+    sunflower_seed: 'seed_boost',
+    stinger: 'stinger_attack',
+  };
+  const buffId = buffMap[itemId];
+  if (count <= 0) {
+    return { ok: false, buffId, healHp: 0, state };
+  }
+  const healHp =
+    itemId === 'strawberry' || itemId === 'blueberry' || itemId === 'pineapple'
+      ? 20
+      : 0;
+  return {
+    ok: true,
+    buffId,
+    healHp,
+    state: {
+      ...state,
+      items: {
+        ...state.items,
+        [itemId]: count - 1,
+      },
+    },
+  };
+}
+
+// ---- Bear Quests ----
+export function getBearQuestView(
+  state: GameSaveState,
+  bearId: BearId,
+): {
+  quest: QuestDef | null;
+  objectives: QuestObjective[];
+  progress: Record<string, number>;
+  isComplete: boolean;
+  completedCount: number;
+} {
+  const chain = BEAR_QUESTS[bearId] ?? [];
+  const entry = state.bearQuests?.[bearId] ?? {
+    questIndex: 0,
+    objectives: {},
+    completedCount: 0,
+  };
+  if (chain.length === 0) {
+    return {
+      quest: null,
+      objectives: [],
+      progress: {},
+      isComplete: false,
+      completedCount: entry.completedCount,
+    };
+  }
+
+  const bearMeta = BEARS.find((b) => b.id === bearId);
+  let quest: QuestDef | null = null;
+  let scale = 1;
+
+  if (entry.questIndex < chain.length) {
+    quest = chain[entry.questIndex];
+  } else if (bearMeta?.repeatableAfterChain) {
+    const repeatIdx = (entry.questIndex - chain.length) % chain.length;
+    const cycle = Math.floor((entry.questIndex - chain.length) / chain.length) + 1;
+    quest = chain[repeatIdx];
+    scale = Math.pow(1.65, cycle);
+  }
+
+  if (!quest) {
+    return {
+      quest: null,
+      objectives: [],
+      progress: {},
+      isComplete: false,
+      completedCount: entry.completedCount,
+    };
+  }
+
+  const objectives = quest.objectives.map((obj) => ({
+    ...obj,
+    target:
+      obj.type === 'bee_count' || obj.type === 'defeat_boss'
+        ? obj.target
+        : Math.round(obj.target * scale),
+  }));
+
+  const progress: Record<string, number> = {};
+  let allDone = true;
+  for (const obj of objectives) {
+    const val =
+      obj.type === 'bee_count'
+        ? state.bees.length
+        : Math.min(obj.target, entry.objectives[obj.id] ?? 0);
+    progress[obj.id] = val;
+    if (val < obj.target) allDone = false;
+  }
+
+  return {
+    quest,
+    objectives,
+    progress,
+    isComplete: allDone,
+    completedCount: entry.completedCount,
+  };
+}
+
+export function recordQuestProgress(
+  state: GameSaveState,
+  event: {
+    fieldId?: FieldId | null;
+    pollenByColor?: Partial<PollenByColor>;
+    convertedHoney?: number;
+    mobKind?: MobKind;
+    bossKind?: BossKind;
+    treatsFed?: number;
+  },
+): GameSaveState {
+  const prevQuests = state.bearQuests ?? createInitialBearQuests();
+  let changed = false;
+  const nextQuests: Record<BearId, BearQuestProgress> = { ...prevQuests };
+
+  const totalBatchPollen =
+    (event.pollenByColor?.white ?? 0) +
+    (event.pollenByColor?.blue ?? 0) +
+    (event.pollenByColor?.red ?? 0);
+
+  for (const bear of BEARS) {
+    const view = getBearQuestView(state, bear.id);
+    if (!view.quest) continue;
+
+    const entry = prevQuests[bear.id] ?? {
+      questIndex: 0,
+      objectives: {},
+      completedCount: 0,
+    };
+    let entryChanged = false;
+    const nextObj = { ...entry.objectives };
+
+    for (const obj of view.objectives) {
+      let delta = 0;
+      if (obj.type === 'field_pollen' && event.fieldId && obj.fieldId === event.fieldId) {
+        delta = totalBatchPollen;
+      } else if (obj.type === 'color_pollen' && obj.pollenColor && event.pollenByColor) {
+        delta = event.pollenByColor[obj.pollenColor] ?? 0;
+      } else if (obj.type === 'total_pollen') {
+        delta = totalBatchPollen;
+      } else if (obj.type === 'convert_honey' && event.convertedHoney) {
+        delta = event.convertedHoney;
+      } else if (obj.type === 'defeat_mobs' && event.mobKind) {
+        if (!obj.mobKind || obj.mobKind === 'any' || obj.mobKind === event.mobKind) {
+          delta = 1;
+        }
+      } else if (obj.type === 'defeat_boss' && event.bossKind) {
+        if (!obj.bossKind || obj.bossKind === 'any' || obj.bossKind === event.bossKind) {
+          delta = 1;
+        }
+      } else if (obj.type === 'feed_treats' && event.treatsFed) {
+        delta = event.treatsFed;
+      }
+
+      if (delta > 0) {
+        const cur = nextObj[obj.id] ?? 0;
+        const nextVal = Math.min(obj.target, cur + delta);
+        if (nextVal > cur) {
+          nextObj[obj.id] = nextVal;
+          entryChanged = true;
+        }
+      }
+    }
+
+    if (entryChanged) {
+      nextQuests[bear.id] = { ...entry, objectives: nextObj };
+      changed = true;
+    }
+  }
+
+  return changed ? { ...state, bearQuests: nextQuests } : state;
+}
+
+export function claimBearQuest(
+  state: GameSaveState,
+  bearId: BearId,
+): { ok: boolean; questTitle?: string; reward?: QuestDef['reward']; state: GameSaveState } {
+  const view = getBearQuestView(state, bearId);
+  if (!view.quest || !view.isComplete) {
+    return { ok: false, state };
+  }
+
+  const bearMeta = BEARS.find((b) => b.id === bearId);
+  const chainLen = (BEAR_QUESTS[bearId] ?? []).length;
+  const entry = state.bearQuests[bearId];
+  const cycle =
+    bearMeta?.repeatableAfterChain && entry.questIndex >= chainLen
+      ? Math.floor((entry.questIndex - chainLen) / chainLen) + 1
+      : 0;
+  const rewardScale = cycle > 0 ? Math.pow(1.45, cycle) : 1;
+
+  const r = view.quest.reward;
+  const honeyAdd = Math.round((r.honey ?? 0) * rewardScale);
+  const treatsAdd = Math.round((r.treats ?? 0) * rewardScale);
+  const ticketsAdd = r.tickets ?? 0;
+  const starAdd = r.starTreats ?? 0;
+
+  const nextEggInv = { ...(state.eggInventory ?? {}) };
+  if (r.eggId) {
+    nextEggInv[r.eggId] = (nextEggInv[r.eggId] ?? 0) + 1;
+  }
+
+  const nextItems = { ...state.items };
+  if (r.items) {
+    for (const k of CONSUMABLE_ITEMS) {
+      const add = r.items[k] ?? 0;
+      if (add > 0) {
+        nextItems[k] = (nextItems[k] ?? 0) + add;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    questTitle: view.quest.title,
+    reward: r,
+    state: {
+      ...state,
+      honey: state.honey + honeyAdd,
+      treats: state.treats + treatsAdd,
+      tickets: state.tickets + ticketsAdd,
+      starTreats: (state.starTreats ?? 0) + starAdd,
+      eggInventory: nextEggInv,
+      items: nextItems,
+      bearQuests: {
+        ...state.bearQuests,
+        [bearId]: {
+          questIndex: entry.questIndex + 1,
+          objectives: {},
+          completedCount: entry.completedCount + 1,
+        },
+      },
+      stats: {
+        ...state.stats,
+        totalHoney: state.stats.totalHoney + honeyAdd,
+        runHoney: (state.stats.runHoney ?? 0) + honeyAdd,
+        questsCompleted: (state.stats.questsCompleted ?? 0) + 1,
+      },
+    },
+  };
+}
+
+export function getActiveQuestTrackers(state: GameSaveState): ActiveQuestTrackerEntry[] {
+  const list: ActiveQuestTrackerEntry[] = [];
+  for (const bear of BEARS) {
+    const view = getBearQuestView(state, bear.id);
+    if (!view.quest) continue;
+    let sumRatio = 0;
+    for (const obj of view.objectives) {
+      const cur = view.progress[obj.id] ?? 0;
+      sumRatio += Math.min(1, cur / Math.max(1, obj.target));
+    }
+    const ratio = sumRatio / Math.max(1, view.objectives.length);
+    const firstPending =
+      view.objectives.find((o) => (view.progress[o.id] ?? 0) < o.target) ??
+      view.objectives[0];
+    const pCur = firstPending ? Math.floor(view.progress[firstPending.id] ?? 0) : 0;
+    const progressLabel = view.isComplete
+      ? `Готово! Поговори с ${bear.name.split(' ')[0]}`
+      : firstPending
+        ? `${firstPending.label}: ${formatNum(pCur)}/${formatNum(firstPending.target)}`
+        : '';
+    list.push({
+      bearId: bear.id,
+      bearName: bear.name,
+      accentColor: bear.accentColor,
+      questTitle: view.quest.title,
+      progressLabel,
+      ratio,
+      canComplete: view.isComplete,
+    });
+  }
+  return list;
+}
+
+// ---- Dispensers ----
+export function getDispenserStatus(
+  state: GameSaveState,
+  dispenserId: DispenserId,
+  nowMs = Date.now(),
+): { ready: boolean; remainingSec: number } {
+  const def = DISPENSER_BY_ID[dispenserId];
+  const lastMs = state.dispenserLastClaim?.[dispenserId] ?? 0;
+  if (!def || lastMs <= 0) {
+    return { ready: true, remainingSec: 0 };
+  }
+  const elapsedSec = Math.max(0, (nowMs - lastMs) / 1000);
+  const remainingSec = Math.max(0, Math.ceil(def.cooldownSec - elapsedSec));
+  return { ready: remainingSec <= 0, remainingSec };
+}
+
+export function claimDispenser(
+  state: GameSaveState,
+  dispenserId: DispenserId,
+  nowMs = Date.now(),
+  rng = Math.random(),
+): {
+  ok: boolean;
+  remainingSec: number;
+  rewardText: string;
+  boostedFieldId?: FieldId;
+  grantHaste?: boolean;
+  state: GameSaveState;
+} {
+  const status = getDispenserStatus(state, dispenserId, nowMs);
+  if (!status.ready) {
+    return {
+      ok: false,
+      remainingSec: status.remainingSec,
+      rewardText: '',
+      state,
+    };
+  }
+
+  let next = {
+    ...state,
+    dispenserLastClaim: {
+      ...state.dispenserLastClaim,
+      [dispenserId]: nowMs,
+    },
+  };
+
+  if (dispenserId === 'honey_dispenser') {
+    const amount = Math.round(150 + state.bees.length * 75 + state.stats.totalHoney * 0.03);
+    next = {
+      ...next,
+      honey: next.honey + amount,
+      stats: {
+        ...next.stats,
+        totalHoney: next.stats.totalHoney + amount,
+        runHoney: (next.stats.runHoney ?? 0) + amount,
+      },
+    };
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: `+${formatNum(amount)} мёда`,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'treat_dispenser') {
+    const treatsAdd = 5 + state.bees.length * 2;
+    const berryKeys: ConsumableItemId[] = ['strawberry', 'blueberry', 'pineapple'];
+    const berry = berryKeys[Math.floor(rng * berryKeys.length) % berryKeys.length];
+    next = {
+      ...next,
+      treats: next.treats + treatsAdd,
+      items: {
+        ...next.items,
+        [berry]: (next.items[berry] ?? 0) + 2,
+      },
+    };
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: `+${treatsAdd} угощений и +2 ягоды`,
+      state: next,
+    };
+  }
+
+  if (dispenserId === 'field_booster') {
+    const unlocked = getUnlockedFields(state);
+    const chosen =
+      unlocked[Math.floor(rng * unlocked.length) % unlocked.length] ?? FIELDS[0];
+    next = {
+      ...next,
+      fieldBoosterFieldId: chosen.id,
+    };
+    return {
+      ok: true,
+      remainingSec: 0,
+      rewardText: `×2 пыльцы на поле «${chosen.shortName}» (120с)`,
+      boostedFieldId: chosen.id,
+      state: next,
+    };
+  }
+
+  // ticket_clock
+  const ticketsAdd = 2 + Math.floor(state.bees.length / 6);
+  next = {
+    ...next,
+    tickets: next.tickets + ticketsAdd,
+  };
+  return {
+    ok: true,
+    remainingSec: 0,
+    rewardText: `+${ticketsAdd} билетов и Ускорение!`,
+    grantHaste: true,
+    state: next,
+  };
+}
+
 // ---- Pollen, Backpack Capacity, Color Stats & Hive Conversion ----
 export function getConvertRatePerSec(
   state: GameSaveState,
@@ -814,10 +1557,39 @@ export function getConvertRatePerSec(
     ? 1.25
     : 1.0;
   const honeyMarkStacks = getActiveBuffStacks(buffs, 'honey_mark', nowSec);
-  const markRateMult = 1 + honeyMarkStacks * 0.35;
+  const seedStacks = getActiveBuffStacks(buffs, 'seed_boost', nowSec);
+  const markRateMult = 1 + honeyMarkStacks * 0.35 + seedStacks * 0.25;
+  const gearConvertMult = 1 + getEquipmentBonuses(state).convertBonus;
   const base =
     BASE_CONVERT_RATE + state.bees.length * 24 + totalLevels * 6 + honeyBees * 18;
-  return Math.round(base * markRateMult * giftedHoneyBonus);
+  return Math.round(base * markRateMult * giftedHoneyBonus * gearConvertMult);
+}
+
+export function getPlayerStatSummary(
+  state: GameSaveState,
+  buffs?: ActiveBuffs,
+  nowSec = 0,
+): PlayerStatSummary {
+  const bonuses = getEquipmentBonuses(state);
+  const hasteStacks = getActiveBuffStacks(buffs, 'haste', nowSec);
+  const giftedHasty = state.bees.some((b) => b.gifted && b.speciesId === 'hasty');
+  const speedMult =
+    (1 + bonuses.speedBonus) * (1 + hasteStacks * 0.1) * (giftedHasty ? 1.15 : 1.0);
+  const crit = getCritStats(buffs, state.bees, nowSec);
+  return {
+    capacity: getBackpackCapacity(state),
+    convertRatePerSec: getConvertRatePerSec(state, buffs, nowSec),
+    gatherCoeff: getGatherCoefficient(state),
+    whiteMult: getColorPollenBuffMultiplier(buffs, 'white', nowSec, state),
+    blueMult: getColorPollenBuffMultiplier(buffs, 'blue', nowSec, state),
+    redMult: getColorPollenBuffMultiplier(buffs, 'red', nowSec, state),
+    speedMult,
+    attackMult: getSwarmAttackMultiplier(buffs, state.bees, nowSec, state),
+    defenseRatio: bonuses.defenseBonus,
+    maxHp: 100 + bonuses.maxHpBonus,
+    critChance: crit.critChance,
+    critMultiplier: crit.critMultiplier,
+  };
 }
 
 export function getConversionMultiplier(
@@ -956,17 +1728,19 @@ export function convertPollenAmount(
   const mult = getConversionMultiplier(state, buffs, nowSec);
   const honeyGained = Math.max(1, Math.round(usable * mult));
   const remainingPollen = Math.max(0, state.pollen - usable);
-  return {
-    state: {
-      ...state,
-      pollen: remainingPollen < 0.05 ? 0 : remainingPollen,
-      honey: state.honey + honeyGained,
-      stats: {
-        ...state.stats,
-        totalHoney: state.stats.totalHoney + honeyGained,
-        runHoney: (state.stats.runHoney ?? 0) + honeyGained,
-      },
+  const nextState: GameSaveState = {
+    ...state,
+    pollen: remainingPollen < 0.05 ? 0 : remainingPollen,
+    honey: state.honey + honeyGained,
+    stats: {
+      ...state.stats,
+      totalHoney: state.stats.totalHoney + honeyGained,
+      runHoney: (state.stats.runHoney ?? 0) + honeyGained,
+      convertedHoney: (state.stats.convertedHoney ?? 0) + honeyGained,
     },
+  };
+  return {
+    state: recordQuestProgress(nextState, { convertedHoney: honeyGained }),
     honeyGained,
     pollenUsed: usable,
   };
@@ -975,9 +1749,10 @@ export function convertPollenAmount(
 export function getTabBadgeCounts(state: GameSaveState): TabBadgeCounts {
   const canBuySlot =
     state.hiveSlots < MAX_HIVE_SLOTS && state.honey >= getHiveSlotCost(state.hiveSlots);
+  const hasFreeEgg = Object.values(state.eggInventory ?? {}).some((v) => (v ?? 0) > 0);
   const canHatchInEmptySlot =
     state.bees.length < state.hiveSlots &&
-    EGGS.some((e) => state.honey >= getEggPrice(state, e.id));
+    (hasFreeEgg || EGGS.some((e) => state.honey >= getEggPrice(state, e.id)));
   const canFeedBee =
     state.treats > 0 && state.bees.some((b) => b.level < MAX_BEE_LEVEL);
 
@@ -987,16 +1762,25 @@ export function getTabBadgeCounts(state: GameSaveState): TabBadgeCounts {
   const affordableBackpacks = BACKPACKS.filter(
     (b) => !state.unlockedBackpacks.includes(b.id) && state.honey >= b.cost,
   ).length;
+  const affordableSprinklers = SPRINKLERS.filter(
+    (sp) => !state.unlockedSprinklers.includes(sp.id) && state.honey >= sp.cost,
+  ).length;
+  const affordableGear =
+    MASKS.filter((m) => !state.unlockedMasks.includes(m.id) && state.honey >= m.cost).length +
+    BOOTS.filter((b) => !state.unlockedBoots.includes(b.id) && state.honey >= b.cost).length +
+    BELTS.filter((b) => !state.unlockedBelts.includes(b.id) && state.honey >= b.cost).length;
 
   const newLocations = getUnlockedFields(state).filter(
     (f) => !state.seenFields.includes(f.id),
   ).length;
 
+  const readyQuests = getActiveQuestTrackers(state).filter((q) => q.canComplete).length;
+
   return {
     swarm: (canHatchInEmptySlot ? 1 : 0) + (canBuySlot ? 1 : 0) + (canFeedBee ? 1 : 0),
-    shop: affordableTools + affordableBackpacks,
+    shop: affordableTools + affordableBackpacks + affordableSprinklers + affordableGear,
     map: newLocations,
-    quests: 0,
+    quests: readyQuests,
     newLocations,
   };
 }
@@ -1020,18 +1804,32 @@ interface LegacySaveLike {
   saveVersion?: number;
   honey?: number;
   pollen?: number;
+  tickets?: number;
   backpackId?: string;
   unlockedBackpacks?: string[];
   toolId?: string;
   unlockedTools?: string[];
+  sprinklerId?: string | null;
+  unlockedSprinklers?: string[];
+  maskId?: string | null;
+  unlockedMasks?: string[];
+  bootsId?: string | null;
+  unlockedBoots?: string[];
+  beltId?: string | null;
+  unlockedBelts?: string[];
   hiveSlots?: number;
   treats?: number;
   starTreats?: number;
+  eggInventory?: Partial<Record<EggId, number>>;
+  items?: Partial<Record<ConsumableItemId, number>>;
   fieldId?: string;
   discoveredFields?: string[];
   seenFields?: string[];
   biomeId?: string;
   seenBiomes?: string[];
+  bearQuests?: Partial<Record<BearId, BearQuestProgress>>;
+  dispenserLastClaim?: Partial<Record<DispenserId, number>>;
+  fieldBoosterFieldId?: string | null;
   bees?: Array<{
     uid?: string;
     speciesId?: BeeSpeciesId;
@@ -1070,6 +1868,38 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       parsed.toolId && parsed.toolId in TOOL_BY_ID
         ? (parsed.toolId as ToolId)
         : 'scoop';
+
+    const unlockedSprinklers: SprinklerId[] = Array.isArray(parsed.unlockedSprinklers)
+      ? parsed.unlockedSprinklers.filter((id): id is SprinklerId => id in SPRINKLER_BY_ID)
+      : [];
+    const sprinklerId: SprinklerId | null =
+      parsed.sprinklerId && parsed.sprinklerId in SPRINKLER_BY_ID
+        ? (parsed.sprinklerId as SprinklerId)
+        : unlockedSprinklers[unlockedSprinklers.length - 1] ?? null;
+
+    const unlockedMasks: MaskId[] = Array.isArray(parsed.unlockedMasks)
+      ? parsed.unlockedMasks.filter((id): id is MaskId => id in MASK_BY_ID)
+      : [];
+    const maskId: MaskId | null =
+      parsed.maskId && parsed.maskId in MASK_BY_ID
+        ? (parsed.maskId as MaskId)
+        : unlockedMasks[unlockedMasks.length - 1] ?? null;
+
+    const unlockedBoots: BootsId[] = Array.isArray(parsed.unlockedBoots)
+      ? parsed.unlockedBoots.filter((id): id is BootsId => id in BOOTS_BY_ID)
+      : [];
+    const bootsId: BootsId | null =
+      parsed.bootsId && parsed.bootsId in BOOTS_BY_ID
+        ? (parsed.bootsId as BootsId)
+        : unlockedBoots[unlockedBoots.length - 1] ?? null;
+
+    const unlockedBelts: BeltId[] = Array.isArray(parsed.unlockedBelts)
+      ? parsed.unlockedBelts.filter((id): id is BeltId => id in BELT_BY_ID)
+      : [];
+    const beltId: BeltId | null =
+      parsed.beltId && parsed.beltId in BELT_BY_ID
+        ? (parsed.beltId as BeltId)
+        : unlockedBelts[unlockedBelts.length - 1] ?? null;
 
     const bees: OwnedBee[] =
       Array.isArray(parsed.bees) && parsed.bees.length > 0
@@ -1137,35 +1967,98 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
             red: 0,
           };
 
+    const items = { ...base.items };
+    if (parsed.items) {
+      for (const k of CONSUMABLE_ITEMS) {
+        const val = parsed.items[k];
+        if (typeof val === 'number' && val >= 0) items[k] = Math.floor(val);
+      }
+    }
+
+    const eggInventory: Partial<Record<EggId, number>> = {};
+    if (parsed.eggInventory) {
+      for (const egg of EGGS) {
+        const val = parsed.eggInventory[egg.id];
+        if (typeof val === 'number' && val > 0) eggInventory[egg.id] = Math.floor(val);
+      }
+    }
+
+    const bearQuests = createInitialBearQuests();
+    if (parsed.bearQuests) {
+      for (const bear of BEARS) {
+        const entry = parsed.bearQuests[bear.id];
+        if (entry && typeof entry.questIndex === 'number') {
+          bearQuests[bear.id] = {
+            questIndex: Math.max(0, entry.questIndex),
+            objectives: entry.objectives ? { ...entry.objectives } : {},
+            completedCount: Math.max(0, entry.completedCount ?? 0),
+          };
+        }
+      }
+    }
+
+    const dispenserLastClaim = { ...base.dispenserLastClaim };
+    if (parsed.dispenserLastClaim) {
+      for (const id of ['honey_dispenser', 'treat_dispenser', 'field_booster', 'ticket_clock'] as const) {
+        const v = parsed.dispenserLastClaim[id];
+        if (typeof v === 'number' && v >= 0) dispenserLastClaim[id] = v;
+      }
+    }
+
+    const fieldBoosterFieldId: FieldId | null =
+      parsed.fieldBoosterFieldId && parsed.fieldBoosterFieldId in FIELD_BY_ID
+        ? (parsed.fieldBoosterFieldId as FieldId)
+        : null;
+
     return {
       saveVersion: 4,
       honey: typeof parsed.honey === 'number' && parsed.honey >= 0 ? parsed.honey : 0,
       pollen: clampedPollen,
+      tickets: typeof parsed.tickets === 'number' && parsed.tickets >= 0 ? Math.floor(parsed.tickets) : base.tickets,
       backpackId,
       unlockedBackpacks,
       toolId,
       unlockedTools,
+      sprinklerId,
+      unlockedSprinklers,
+      maskId,
+      unlockedMasks,
+      bootsId,
+      unlockedBoots,
+      beltId,
+      unlockedBelts,
       hiveSlots,
       treats: typeof parsed.treats === 'number' && parsed.treats >= 0 ? parsed.treats : base.treats,
       starTreats:
         typeof parsed.starTreats === 'number' && parsed.starTreats >= 0
           ? parsed.starTreats
           : 0,
+      eggInventory,
+      items,
       bees,
       fieldId,
       discoveredFields,
       seenFields,
+      bearQuests,
+      dispenserLastClaim,
+      fieldBoosterFieldId,
       stats: {
         totalPollen: legacyTotalPollen,
         pollenByColor,
         totalHoney: parsed.stats?.totalHoney ?? 0,
         runHoney: parsed.stats?.runHoney ?? parsed.stats?.totalHoney ?? 0,
+        convertedHoney: parsed.stats?.convertedHoney ?? parsed.stats?.totalHoney ?? 0,
         abilitiesTriggered: parsed.stats?.abilitiesTriggered ?? 0,
         upgradesBought: parsed.stats?.upgradesBought ?? 0,
         toolSwings: parsed.stats?.toolSwings ?? parsed.stats?.netSwings ?? 0,
         synergiesTriggered: parsed.stats?.synergiesTriggered ?? 0,
         distanceWalked: parsed.stats?.distanceWalked ?? 0,
         bearBossDefeats: parsed.stats?.bearBossDefeats ?? 0,
+        mobsDefeated: parsed.stats?.mobsDefeated ?? 0,
+        bossesDefeated: parsed.stats?.bossesDefeated ?? parsed.stats?.bearBossDefeats ?? 0,
+        questsCompleted: parsed.stats?.questsCompleted ?? 0,
+        mobsByKind: parsed.stats?.mobsByKind ?? {},
+        bossesByKind: parsed.stats?.bossesByKind ?? {},
         eggsHatched: parsed.stats?.eggsHatched ?? 0,
         treatsFed: parsed.stats?.treatsFed ?? 0,
       },

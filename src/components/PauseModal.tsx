@@ -1,7 +1,20 @@
 import React from 'react';
-import { formatNum, getBackpackCapacity, getCurrentTool } from '../game/logic';
+import {
+  formatNum,
+  getBackpackCapacity,
+  getCurrentTool,
+  getPlayerStatSummary,
+} from '../game/logic';
 import type { GameSaveState } from '../game/types';
-import { BackpackSvgIcon, BeeAvatarIcon, HoneyJarIcon, ToolSvgIcon } from './Icons';
+import {
+  BackpackSvgIcon,
+  BeeAvatarIcon,
+  BeltSvgIcon,
+  BootsSvgIcon,
+  HoneyJarIcon,
+  MaskSvgIcon,
+  ToolSvgIcon,
+} from './Icons';
 
 interface PauseModalProps {
   save: GameSaveState;
@@ -18,6 +31,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 }) => {
   const tool = getCurrentTool(save);
   const capacity = getBackpackCapacity(save);
+  const stats = getPlayerStatSummary(save);
 
   return (
     <div
@@ -27,7 +41,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
       className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs overflow-y-auto"
     >
       <div className="w-full max-w-md rounded-3xl bg-[#120A05]/96 bg-honeycomb border-2 border-amber-400/85 overflow-hidden shadow-[0_20px_56px_rgba(0,0,0,0.85)] text-white my-auto">
-        <div className="px-6 py-4 border-b-2 border-amber-400/35 bg-[#0D0703] flex items-center justify-between">
+        <div className="px-6 py-4 border-b-2 border-amber-400/35 bg-[#0D0703] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <HoneyJarIcon className="w-7 h-7" />
             <h2
@@ -37,9 +51,12 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               Пауза
             </h2>
           </div>
-          <div className="flex items-center gap-2">
-            <ToolSvgIcon toolId={tool.id} className="w-8 h-8" />
-            <BackpackSvgIcon backpackId={save.backpackId} className="w-8 h-8" />
+          <div className="flex items-center gap-1.5">
+            <ToolSvgIcon toolId={tool.id} className="w-7 h-7" />
+            <BackpackSvgIcon backpackId={save.backpackId} className="w-7 h-7" />
+            {save.maskId && <MaskSvgIcon maskId={save.maskId} className="w-7 h-7" />}
+            {save.bootsId && <BootsSvgIcon bootsId={save.bootsId} className="w-7 h-7" />}
+            {save.beltId && <BeltSvgIcon beltId={save.beltId} className="w-7 h-7" />}
           </div>
         </div>
 
@@ -65,7 +82,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 mb-5">
+          <div className="grid grid-cols-3 gap-2.5 mb-2.5">
             <div className="p-3 rounded-2xl bg-[#1E120A] border-2 border-amber-400/35">
               <div className="text-[11px] font-extrabold text-amber-300">МЁД</div>
               <div className="font-display font-bold text-lg font-num text-white">
@@ -83,6 +100,27 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <div className="font-display font-bold text-lg font-num text-white">
                 {save.bees.length}
               </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 mb-5 text-xs font-num">
+            <div className="px-2.5 py-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between">
+              <span className="text-amber-200/80">Защита</span>
+              <span className="font-extrabold text-emerald-300">
+                {Math.round(stats.defenseRatio * 100)}%
+              </span>
+            </div>
+            <div className="px-2.5 py-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between">
+              <span className="text-amber-200/80">Квестов</span>
+              <span className="font-extrabold text-white">
+                {save.stats.questsCompleted ?? 0}
+              </span>
+            </div>
+            <div className="px-2.5 py-2 rounded-xl bg-[#180F08] border border-amber-400/25 flex items-center justify-between">
+              <span className="text-amber-200/80">Мобов</span>
+              <span className="font-extrabold text-rose-300">
+                {save.stats.mobsDefeated ?? 0}
+              </span>
             </div>
           </div>
 

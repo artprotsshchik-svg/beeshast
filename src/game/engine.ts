@@ -1,24 +1,44 @@
 import {
+  BEAR_BY_ID,
+  BEARS,
   BEE_SPECIES,
+  BELT_BY_ID,
+  BOOTS_BY_ID,
+  BOSS_BY_ID,
+  BOSSES,
+  BUFF_META,
+  DISPENSER_BY_ID,
+  DISPENSERS,
+  FIELD_BY_ID,
+  FIELD_MOB_SPAWNS,
   FIELDS,
   HIVE_PLAZA,
+  HOTBAR_ITEMS,
+  MASK_BY_ID,
+  MAX_BEE_LEVEL,
   MAX_HIVE_SLOTS,
+  MOBS,
   POLLEN_COLOR_META,
+  SPRINKLER_BY_ID,
   TOKEN_META,
   WORLD_HALF_SIZE,
 } from './catalog';
 import {
   addColoredPollenBatch,
   addDirectHoney,
-  addPollen,
   applyBuffStack,
+  claimDispenser,
+  consumeHotbarItem,
   convertPollenAmount,
   createInitialActiveBuffs,
   discoverField,
+  feedBeeTreats,
   getActiveBuffStacks,
+  getActiveQuestTrackers,
   getActiveSynergies,
   getBackpack,
   getBackpackCapacity,
+  getBearQuestView,
   getBeeFlowerColorMultiplier,
   getBeePowerMultiplier,
   getBuffHudEntries,
@@ -26,14 +46,19 @@ import {
   getConvertRatePerSec,
   getCritStats,
   getCurrentField,
+  getCurrentSprinkler,
   getCurrentTool,
+  getDispenserStatus,
+  getEquipmentBonuses,
   getFieldAt,
   getGatherCoefficient,
   getNearestField,
+  getSwarmAttackMultiplier,
   isBackpackFull,
   isFieldGateOpen,
   isPointInToolZone,
   pickFlowerPollenColor,
+  recordQuestProgress,
   sampleFlowerSpecialType,
 } from './logic';
 import { soundEngine } from './audio';
@@ -41,14 +66,21 @@ import type {
   AbilityKind,
   ActiveBuffs,
   BannerMessage,
+  BearId,
   BeeSpeciesId,
+  BossKind,
+  ConsumableItemId,
+  DispenserId,
   FieldDef,
   FieldId,
   FlowerSpecialType,
   FlowerStyle,
   GamePhase,
   GameSaveState,
+  HotbarItemId,
   HudSnapshot,
+  MobKind,
+  PlacedSprinkler,
   PollenByColor,
   PollenColor,
   ToolDef,
@@ -98,8 +130,6 @@ const FLOWERS_GRID = 10; // 32px crisp BSS flower grid
 const TILE_GRID = 8; // 40px lawn tiles
 const OUTLINE_COLOR = '#2D1B0E';
 const HIVE_ZONE_RADIUS = 74;
-const BEAR_BOSS_X = 320;
-const BEAR_BOSS_Y = 1024;
 
 const PARTICLE_POOL_SIZE = 72;
 const ORB_POOL_SIZE = 20;
@@ -183,6 +213,7 @@ interface BeeActor {
   chainRemaining: number;
   staticCharge: number;
   divePhase: number;
+  attackTimer: number;
 }
 
 interface Particle {
@@ -282,22 +313,42 @@ interface SwingArc {
   maxLife: number;
 }
 
-interface BearBossState {
-  active: boolean;
+interface MobEntity {
+  id: string;
+  kind: MobKind;
+  fieldId: FieldId;
+  homeX: number;
+  homeY: number;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  attackTimer: number;
+  respawnTimer: number;
+  hitFlash: number;
+  bobPhase: number;
+}
+
+interface BossEntity {
+  kind: BossKind;
+  homeX: number;
+  homeY: number;
   x: number;
   y: number;
   hp: number;
   maxHp: number;
   level: number;
+  attackTimer: number;
+  respawnTimer: number;
   hitFlash: number;
   bobPhase: number;
-  respawnTimer: number;
 }
 
 export interface EngineCallbacks {
   getSaveState: () => GameSaveState;
   setSaveState: (updater: (prev: GameSaveState) => GameSaveState) => void;
   onHudUpdate: (snapshot: HudSnapshot) => void;
+  onOpenBearDialog?: (bearId: BearId) => void;
 }
 
 export class SwarmCanvasEngine {
@@ -369,17 +420,20 @@ export class SwarmCanvasEngine {
   private beeActors: BeeActor[] = [];
   private butterflies: Butterfly[] = [];
 
-  private bearBoss: BearBossState = {
-    active: true,
-    x: BEAR_BOSS_X,
-    y: BEAR_BOSS_Y,
-    hp: 450,
-    maxHp: 450,
-    level: 1,
-    hitFlash: 0,
-    bobPhase: 0,
-    respawnTimer: 0,
-  };
+  private playerHp = 100;
+  private playerInvuln = 0;
+
+  private getMaxPlayerHp(save: GameSaveState): number {
+    return 100 + getEquipmentBonuses(save).maxHpBonus;
+  }
+
+  private mobs: MobEntity[] = [];
+  private bosses: BossEntity[] = [];
+  private placedSprinklers: PlacedSprinkler[] = [];
+  private sprinklerHarvestAccum = 0;
+  private sprinklerAnimPhase = 0;
+  private nearBearId: BearId | null = null;
+  private nearDispenserId: DispenserId | null = null;
 
   private buffs: ActiveBuffs = createInitialActiveBuffs();
 
@@ -435,7 +489,7 @@ export class SwarmCanvasEngine {
     this.syncBees(save);
     this.syncVisibleChunks(true);
     this.seedViewportAmbient();
-    this.syncBearBossFromSave(save);
+    this.initMobsAndBosses(save);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
@@ -1073,7 +1127,35 @@ export class SwarmCanvasEngine {
 
   public handlePointerDown(clientX: number, clientY: number) {
     if (this.phase !== 'playing') return;
-    this.steerTowardClientPoint(clientX, clientY);
+    const rect = this.canvas.getBoundingClientRect();
+    const wx = (clientX - rect.left) / this.cameraZoom + this.cameraX;
+    const wy = (clientY - rect.top) / this.cameraZoom + this.cameraY;
+
+    for (const bear of BEARS) {
+      if (
+        Math.hypot(wx - bear.x, wy - bear.y) <= 44 &&
+        Math.hypot(this.playerX - bear.x, this.playerY - bear.y) <= 170
+      ) {
+        this.pointerTargetActive = false;
+        this.callbacks.onOpenBearDialog?.(bear.id);
+        return;
+      }
+    }
+
+    for (const disp of DISPENSERS) {
+      if (
+        Math.hypot(wx - disp.x, wy - disp.y) <= 42 &&
+        Math.hypot(this.playerX - disp.x, this.playerY - disp.y) <= 130
+      ) {
+        this.pointerTargetActive = false;
+        this.claimDispenserById(disp.id);
+        return;
+      }
+    }
+
+    this.targetWorldX = wx;
+    this.targetWorldY = wy;
+    this.pointerTargetActive = true;
   }
 
   public handlePointerUp() {}
@@ -1112,6 +1194,8 @@ export class SwarmCanvasEngine {
     this.targetWorldX = 0;
     this.targetWorldY = HIVE_PLAZA.padY + 24;
     this.pointerTargetActive = false;
+    this.playerHp = 100;
+    this.placedSprinklers = [];
     this.cameraX = this.playerX - (this.width / this.cameraZoom) * 0.5;
     this.cameraY = this.playerY - (this.height / this.cameraZoom) * 0.5;
     this.lastAnnouncedFieldId = save.fieldId;
@@ -1121,7 +1205,7 @@ export class SwarmCanvasEngine {
     this.harvestedCooldowns.clear();
     this.syncVisibleChunks(true);
     this.seedViewportAmbient();
-    this.syncBearBossFromSave(save);
+    this.initMobsAndBosses(save);
     this.syncBees(save);
     for (let i = 0; i < this.beeActors.length; i++) {
       const b = this.beeActors[i];
@@ -1134,20 +1218,57 @@ export class SwarmCanvasEngine {
     this.emitHudSnapshot();
   }
 
-  private syncBearBossFromSave(save: GameSaveState) {
-    const lvl = 1 + (save.stats.bearBossDefeats ?? 0);
-    const maxHp = Math.round(450 * Math.pow(1.5, lvl - 1));
-    this.bearBoss = {
-      active: true,
-      x: BEAR_BOSS_X,
-      y: BEAR_BOSS_Y,
-      hp: maxHp,
-      maxHp,
-      level: lvl,
-      hitFlash: 0,
-      bobPhase: 0,
-      respawnTimer: 0,
-    };
+  private initMobsAndBosses(save: GameSaveState) {
+    this.mobs = FIELD_MOB_SPAWNS.map((sp) => {
+      const f = FIELD_BY_ID[sp.fieldId];
+      const def = MOBS[sp.kind];
+      const x = f.cx + sp.offsetX;
+      const y = f.cy + sp.offsetY;
+      return {
+        id: sp.id,
+        kind: sp.kind,
+        fieldId: sp.fieldId,
+        homeX: x,
+        homeY: y,
+        x,
+        y,
+        hp: def.maxHp,
+        maxHp: def.maxHp,
+        attackTimer: 0,
+        respawnTimer: 0,
+        hitFlash: 0,
+        bobPhase: Math.random() * Math.PI * 2,
+      };
+    });
+
+    this.bosses = BOSSES.map((b) => {
+      const level = 1 + (save.stats.bossesByKind?.[b.kind] ?? 0);
+      const maxHp = Math.round(b.baseHp * Math.pow(1.45, level - 1));
+      return {
+        kind: b.kind,
+        homeX: b.x,
+        homeY: b.y,
+        x: b.x,
+        y: b.y,
+        hp: maxHp,
+        maxHp,
+        level,
+        attackTimer: 0,
+        respawnTimer: 0,
+        hitFlash: 0,
+        bobPhase: Math.random() * Math.PI * 2,
+      };
+    });
+  }
+
+  private getFieldBoostMultiplier(save: GameSaveState, fieldId: FieldId): number {
+    if (
+      save.fieldBoosterFieldId === fieldId &&
+      getActiveBuffStacks(this.buffs, 'field_boost', this.elapsedSec) > 0
+    ) {
+      return 2.0;
+    }
+    return 1.0;
   }
 
   private resize() {
@@ -1650,7 +1771,8 @@ export class SwarmCanvasEngine {
 
     const hasteStacks = getActiveBuffStacks(this.buffs, 'haste', this.elapsedSec);
     const giftedHasty = save.bees.some((b) => b.gifted && b.speciesId === 'hasty');
-    const speedFactor = (1 + hasteStacks * 0.1) * (giftedHasty ? 1.15 : 1.0);
+    const gearSpeedMult = 1 + getEquipmentBonuses(save).speedBonus;
+    const speedFactor = (1 + hasteStacks * 0.1) * (giftedHasty ? 1.15 : 1.0) * gearSpeedMult;
     let dxDir = 0;
     let dyDir = 0;
 
@@ -1768,7 +1890,16 @@ export class SwarmCanvasEngine {
     for (let i = 0; i < this.activeFlowers.length; i++) {
       const f = this.activeFlowers[i];
       if (f.pollen <= 0 && f.regrowTimer > 0) {
-        f.regrowTimer -= dt;
+        let regrowBoost = 1;
+        for (let sIdx = 0; sIdx < this.placedSprinklers.length; sIdx++) {
+          const sp = this.placedSprinklers[sIdx];
+          if (sp.fieldId !== f.fieldId) continue;
+          const sDef = SPRINKLER_BY_ID[sp.sprinklerId];
+          if (sDef && Math.hypot(f.x - sp.x, f.y - sp.y) <= sDef.radius) {
+            regrowBoost = Math.max(regrowBoost, sDef.regrowBoost);
+          }
+        }
+        f.regrowTimer -= dt * regrowBoost;
         if (f.regrowTimer <= 0) {
           f.regrowTimer = 0;
           this.harvestedCooldowns.delete(f.key);
@@ -1814,21 +1945,27 @@ export class SwarmCanvasEngine {
         },
       );
 
-      if (hasFlowerTarget && backpackFull) {
-        this.notifyBackpackFull();
-      } else {
-        let hasTarget = hasFlowerTarget;
-        if (!hasTarget && this.bearBoss.active && this.bearBoss.hp > 0) {
-          if (
-            Math.hypot(this.bearBoss.x - originX, this.bearBoss.y - originY) <=
-            gatherRange * 1.25
-          ) {
-            hasTarget = true;
+      let hasEnemyTarget = false;
+      const hitEnemyRange = gatherRange * 1.25;
+      for (const m of this.mobs) {
+        if (m.hp > 0 && Math.hypot(m.x - originX, m.y - originY) <= hitEnemyRange) {
+          hasEnemyTarget = true;
+          break;
+        }
+      }
+      if (!hasEnemyTarget) {
+        for (const b of this.bosses) {
+          if (b.hp > 0 && Math.hypot(b.x - originX, b.y - originY) <= hitEnemyRange + 16) {
+            hasEnemyTarget = true;
+            break;
           }
         }
-        if (hasTarget) {
-          this.triggerNetSwing();
-        }
+      }
+
+      if (hasFlowerTarget && backpackFull && !hasEnemyTarget) {
+        this.notifyBackpackFull();
+      } else if (hasFlowerTarget || hasEnemyTarget) {
+        this.triggerNetSwing();
       }
     }
 
@@ -1856,20 +1993,32 @@ export class SwarmCanvasEngine {
           this.tokens.splice(i, 1);
         }
       }
-    }
 
-    if (this.bearBoss.active) {
-      this.bearBoss.bobPhase += dt * 2.4;
-      this.bearBoss.hitFlash = Math.max(0, this.bearBoss.hitFlash - dt);
-      if (this.bearBoss.hp <= 0) {
-        this.bearBoss.respawnTimer -= dt;
-        if (this.bearBoss.respawnTimer <= 0) {
-          const nextLvl = this.bearBoss.level + 1;
-          this.bearBoss.level = nextLvl;
-          this.bearBoss.maxHp = Math.round(450 * Math.pow(1.5, nextLvl - 1));
-          this.bearBoss.hp = this.bearBoss.maxHp;
+      // Proximity checks for Bears & Dispensers on Hive Plaza
+      let closestBear: BearId | null = null;
+      let closestBearDist = 96;
+      for (const bear of BEARS) {
+        const d = Math.hypot(this.playerX - bear.x, this.playerY - bear.y);
+        if (d <= closestBearDist) {
+          closestBearDist = d;
+          closestBear = bear.id;
         }
       }
+      this.nearBearId = closestBear;
+
+      let closestDisp: DispenserId | null = null;
+      let closestDispDist = 68;
+      for (const disp of DISPENSERS) {
+        const d = Math.hypot(this.playerX - disp.x, this.playerY - disp.y);
+        if (d <= closestDispDist) {
+          closestDispDist = d;
+          closestDisp = disp.id;
+        }
+      }
+      this.nearDispenserId = closestDisp;
+
+      this.updateMobsAndBosses(dt, save);
+      this.updateSprinklers(dt, save, backpackFull);
     }
 
     const activeField = getFieldAt(this.playerX, this.playerY) ?? getCurrentField(save);
@@ -2039,8 +2188,13 @@ export class SwarmCanvasEngine {
               this.buffs,
               f.pollenColor,
               this.elapsedSec,
+              state,
             );
-            const take = Math.min(f.pollen, swingPower * colorBuff * critMult);
+            const fieldBoost = this.getFieldBoostMultiplier(state, f.fieldId);
+            const take = Math.min(
+              f.pollen,
+              swingPower * colorBuff * fieldBoost * critMult,
+            );
             f.pollen -= take;
 
             let yieldPollen = take;
@@ -2085,14 +2239,26 @@ export class SwarmCanvasEngine {
       this.notifyBackpackFull();
     }
 
-    let hitBear = false;
-    if (
-      this.bearBoss.active &&
-      this.bearBoss.hp > 0 &&
-      Math.hypot(this.bearBoss.x - originX, this.bearBoss.y - originY) <= tool.range * 1.25
-    ) {
-      hitBear = true;
-      this.damageBearBoss(Math.max(14, swingPower * 0.45));
+    let hitEnemy = false;
+    const attackMult = getSwarmAttackMultiplier(this.buffs, state.bees, this.elapsedSec, state);
+    const swingDmg = Math.max(12, swingPower * 0.52 * critMult * attackMult);
+    for (const mob of this.mobs) {
+      if (
+        mob.hp > 0 &&
+        Math.hypot(mob.x - originX, mob.y - originY) <= tool.range * 1.25
+      ) {
+        hitEnemy = true;
+        this.damageMob(mob, swingDmg);
+      }
+    }
+    for (const boss of this.bosses) {
+      if (
+        boss.hp > 0 &&
+        Math.hypot(boss.x - originX, boss.y - originY) <= tool.range * 1.35 + 16
+      ) {
+        hitEnemy = true;
+        this.damageBoss(boss, swingDmg);
+      }
     }
 
     let grabbedToken = false;
@@ -2108,7 +2274,7 @@ export class SwarmCanvasEngine {
     const totalGathered =
       gatheredByColor.white + gatheredByColor.blue + gatheredByColor.red;
 
-    if (hitFlowers > 0 || grabbedToken || hitBear) {
+    if (hitFlowers > 0 || grabbedToken || hitEnemy) {
       if (hitBuffFlower) {
         this.grantFlowerBuff();
       }
@@ -2144,7 +2310,10 @@ export class SwarmCanvasEngine {
             actualAdded = res.added;
             addedByColor = res.addedByColor;
             becameFull = res.isFull;
-            next = res.state;
+            next = recordQuestProgress(res.state, {
+              fieldId: activeField.id,
+              pollenByColor: res.addedByColor,
+            });
           }
           if (directHoneyBonus > 0) {
             next = addDirectHoney(next, directHoneyBonus);
@@ -2182,44 +2351,507 @@ export class SwarmCanvasEngine {
     this.emitHudSnapshot();
   }
 
-  private damageBearBoss(dmg: number) {
-    if (!this.bearBoss.active || this.bearBoss.hp <= 0) return;
-    this.bearBoss.hp = Math.max(0, this.bearBoss.hp - dmg);
-    this.bearBoss.hitFlash = 0.16;
-    this.spawnParticles(this.bearBoss.x, this.bearBoss.y - 20, '#F59E0B', 3, 120);
+  private updateMobsAndBosses(dt: number, save: GameSaveState) {
+    const maxHp = this.getMaxPlayerHp(save);
+    this.playerInvuln = Math.max(0, this.playerInvuln - dt);
+    if (this.playerInvuln <= 0 && this.playerHp < maxHp) {
+      this.playerHp = Math.min(maxHp, this.playerHp + 4.5 * dt);
+    }
 
-    if (this.bearBoss.hp <= 0) {
-      this.bearBoss.respawnTimer = 6.0;
-      const rewardHoney = Math.round(180 * Math.pow(1.45, this.bearBoss.level - 1));
-      const rewardPollen = Math.round(280 * Math.pow(1.4, this.bearBoss.level - 1));
+    for (const mob of this.mobs) {
+      mob.bobPhase += dt * 4.5;
+      mob.hitFlash = Math.max(0, mob.hitFlash - dt);
+      mob.attackTimer = Math.max(0, mob.attackTimer - dt);
+
+      const def = MOBS[mob.kind];
+      if (mob.hp <= 0) {
+        mob.respawnTimer -= dt;
+        if (mob.respawnTimer <= 0) {
+          mob.hp = def.maxHp;
+          mob.maxHp = def.maxHp;
+          mob.x = mob.homeX;
+          mob.y = mob.homeY;
+        }
+        continue;
+      }
+
+      const field = FIELD_BY_ID[mob.fieldId];
+      if (!isFieldGateOpen(save, field.requiredBees)) continue;
+
+      const dx = this.playerX - mob.x;
+      const dy = this.playerY - mob.y;
+      const dist = Math.hypot(dx, dy);
+      const playerNearField =
+        Math.abs(this.playerX - field.cx) <= field.halfW + 90 &&
+        Math.abs(this.playerY - field.cy) <= field.halfH + 90;
+
+      if (playerNearField && dist <= def.aggroRadius) {
+        if (dist > 22) {
+          const step = Math.min(dist, def.speed * dt);
+          mob.x += (dx / dist) * step;
+          mob.y += (dy / dist) * step;
+          mob.x = Math.max(field.cx - field.halfW - 40, Math.min(field.cx + field.halfW + 40, mob.x));
+          mob.y = Math.max(field.cy - field.halfH - 40, Math.min(field.cy + field.halfH + 40, mob.y));
+        }
+        if (dist <= 30 && mob.attackTimer <= 0) {
+          mob.attackTimer = def.attackCooldown;
+          this.damagePlayer(def.damage, def.name);
+        }
+      } else {
+        const patrolX = mob.homeX + Math.cos(this.elapsedSec * 0.9 + mob.bobPhase * 0.2) * 34;
+        const patrolY = mob.homeY + Math.sin(this.elapsedSec * 0.8 + mob.bobPhase * 0.2) * 26;
+        const pdx = patrolX - mob.x;
+        const pdy = patrolY - mob.y;
+        const pDist = Math.hypot(pdx, pdy);
+        if (pDist > 2) {
+          const step = Math.min(pDist, def.speed * 0.45 * dt);
+          mob.x += (pdx / pDist) * step;
+          mob.y += (pdy / pDist) * step;
+        }
+      }
+    }
+
+    for (const boss of this.bosses) {
+      boss.bobPhase += dt * 2.6;
+      boss.hitFlash = Math.max(0, boss.hitFlash - dt);
+      boss.attackTimer = Math.max(0, boss.attackTimer - dt);
+
+      const def = BOSS_BY_ID[boss.kind];
+      if (boss.hp <= 0) {
+        boss.respawnTimer -= dt;
+        if (boss.respawnTimer <= 0) {
+          const lvl = 1 + (save.stats.bossesByKind?.[boss.kind] ?? 0);
+          boss.level = lvl;
+          boss.maxHp = Math.round(def.baseHp * Math.pow(1.45, lvl - 1));
+          boss.hp = boss.maxHp;
+          boss.x = boss.homeX;
+          boss.y = boss.homeY;
+        }
+        continue;
+      }
+
+      const dx = this.playerX - boss.x;
+      const dy = this.playerY - boss.y;
+      const dist = Math.hypot(dx, dy);
+      const fromHome = Math.hypot(this.playerX - boss.homeX, this.playerY - boss.homeY);
+
+      if (dist <= def.aggroRadius && fromHome <= 440) {
+        if (dist > 34) {
+          const step = Math.min(dist, def.speed * dt);
+          boss.x += (dx / dist) * step;
+          boss.y += (dy / dist) * step;
+        }
+        if (dist <= 44 && boss.attackTimer <= 0) {
+          boss.attackTimer = def.attackCooldown;
+          this.damagePlayer(def.damage, def.name);
+        }
+      } else {
+        const hdx = boss.homeX - boss.x;
+        const hdy = boss.homeY - boss.y;
+        const hDist = Math.hypot(hdx, hdy);
+        if (hDist > 4) {
+          const step = Math.min(hDist, def.speed * 0.7 * dt);
+          boss.x += (hdx / hDist) * step;
+          boss.y += (hdy / hDist) * step;
+        }
+      }
+    }
+  }
+
+  private damagePlayer(dmg: number, attackerName: string) {
+    if (this.playerInvuln > 0 || this.phase !== 'playing') return;
+    const save = this.callbacks.getSaveState();
+    const bonuses = getEquipmentBonuses(save);
+    const mitigated = Math.max(1, Math.round(dmg * (1 - bonuses.defenseBonus)));
+    this.playerHp = Math.max(0, this.playerHp - mitigated);
+    this.playerInvuln = 0.75;
+    this.trauma = Math.min(1, this.trauma + 0.28);
+    soundEngine.playHurt();
+    this.spawnCritText(this.playerX, this.playerY - 72, `-${mitigated} HP`, '#F87171');
+    this.spawnParticles(this.playerX, this.playerY - 12, '#EF4444', 5, 130);
+
+    if (this.playerHp <= 0) {
+      this.playerHp = this.getMaxPlayerHp(save);
+      this.playerX = 0;
+      this.playerY = HIVE_PLAZA.padY + 24;
+      this.pointerTargetActive = false;
+      this.converting = false;
+      this.callbacks.setSaveState((prev) => ({ ...prev, pollen: 0 }));
+      this.showBanner(
+        `Вас одолел: ${attackerName}!`,
+        'Пыльца из рюкзака потеряна, вы возвращены к улью',
+        '#EF4444',
+        3.0,
+      );
+    }
+  }
+
+  private damageMob(mob: MobEntity, dmg: number) {
+    if (mob.hp <= 0) return;
+    const def = MOBS[mob.kind];
+    mob.hp = Math.max(0, mob.hp - dmg);
+    mob.hitFlash = 0.16;
+    if (mob.hp > 0) soundEngine.playHit();
+    this.spawnParticles(mob.x, mob.y - 10, def.accentColor, 3, 110);
+
+    if (mob.hp <= 0) {
+      mob.respawnTimer = def.respawnSec;
+      const gotTicket = Math.random() < def.ticketChance ? 1 : 0;
+      const gotBerry = def.berryDrop && Math.random() < 0.45 ? def.berryDrop : null;
+      this.spawnShockwave(mob.x, mob.y, 70, def.bodyColor);
+      this.spawnParticles(mob.x, mob.y - 10, '#FBBF24', 8, 150);
+      this.spawnHoneyOrbToCounter(mob.x, mob.y - 12);
+
+      this.callbacks.setSaveState((prev) => {
+        let next = addDirectHoney(prev, def.rewardHoney);
+        const nextItems = { ...next.items };
+        if (gotBerry) {
+          nextItems[gotBerry] = (nextItems[gotBerry] ?? 0) + 1;
+        }
+        next = {
+          ...next,
+          treats: next.treats + def.rewardTreats,
+          tickets: next.tickets + gotTicket,
+          items: nextItems,
+          stats: {
+            ...next.stats,
+            mobsDefeated: (next.stats.mobsDefeated ?? 0) + 1,
+            mobsByKind: {
+              ...(next.stats.mobsByKind ?? {}),
+              [mob.kind]: ((next.stats.mobsByKind ?? {})[mob.kind] ?? 0) + 1,
+            },
+          },
+        };
+        return recordQuestProgress(next, { mobKind: mob.kind });
+      });
+
+      soundEngine.playSuccess();
+      const extraParts = [
+        `+${def.rewardHoney} мёда`,
+        `+${def.rewardTreats} угощ.`,
+        gotTicket > 0 ? '+1 билет' : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      this.spawnCritText(mob.x, mob.y - 36, `${def.name}: победа!`, '#FDE047');
+      this.showBanner(`${def.name} побеждён!`, extraParts, '#86EFAC', 2.0);
+    }
+  }
+
+  private damageBoss(boss: BossEntity, dmg: number) {
+    if (boss.hp <= 0) return;
+    const def = BOSS_BY_ID[boss.kind];
+    boss.hp = Math.max(0, boss.hp - dmg);
+    boss.hitFlash = 0.18;
+    if (boss.hp > 0) soundEngine.playHit();
+    this.spawnParticles(boss.x, boss.y - 18, def.accentColor, 4, 130);
+
+    if (boss.hp <= 0) {
+      boss.respawnTimer = def.respawnSec;
+      const scale = Math.pow(1.35, boss.level - 1);
+      const rewardHoney = Math.round(def.rewardHoney * scale);
+      const rewardTreats = Math.round(def.rewardTreats * scale);
+      const rewardTickets = def.rewardTickets + Math.floor((boss.level - 1) * 1.5);
       this.trauma = Math.min(1, this.trauma + 0.45);
-      this.spawnShockwave(this.bearBoss.x, this.bearBoss.y - 16, 190, '#F59E0B');
-      this.spawnParticles(this.bearBoss.x, this.bearBoss.y - 20, '#FBBF24', 12, 200);
-      for (let i = 0; i < 5; i++) {
+      this.spawnShockwave(boss.x, boss.y - 16, 210, def.accentColor);
+      this.spawnParticles(boss.x, boss.y - 20, '#FBBF24', 14, 210);
+      for (let i = 0; i < 6; i++) {
         this.spawnHoneyOrbToCounter(
-          this.bearBoss.x + (Math.random() - 0.5) * 40,
-          this.bearBoss.y - 24,
+          boss.x + (Math.random() - 0.5) * 44,
+          boss.y - 24,
         );
       }
+
       this.callbacks.setSaveState((prev) => {
-        const withPollen = addPollen(prev, rewardPollen, 'white').state;
-        const withHoney = addDirectHoney(withPollen, rewardHoney);
-        return {
+        const withHoney = addDirectHoney(prev, rewardHoney);
+        const next: GameSaveState = {
           ...withHoney,
+          treats: withHoney.treats + rewardTreats,
+          tickets: withHoney.tickets + rewardTickets,
           stats: {
             ...withHoney.stats,
             bearBossDefeats: (withHoney.stats.bearBossDefeats ?? 0) + 1,
+            bossesDefeated: (withHoney.stats.bossesDefeated ?? 0) + 1,
+            bossesByKind: {
+              ...(withHoney.stats.bossesByKind ?? {}),
+              [boss.kind]: ((withHoney.stats.bossesByKind ?? {})[boss.kind] ?? 0) + 1,
+            },
           },
         };
+        return recordQuestProgress(next, { bossKind: boss.kind });
       });
-      soundEngine.playSuccess();
+
+      soundEngine.playQuestComplete();
       this.showBanner(
-        `Босс-Медведь угощён!`,
-        `+${rewardHoney} мёда и +${rewardPollen} белой пыльцы`,
-        '#F59E0B',
-        2.8,
+        `${def.name} (Ур. ${boss.level}) побеждён!`,
+        `+${rewardHoney} мёда · +${rewardTreats} угощ. · +${rewardTickets} билетов`,
+        def.accentColor,
+        3.2,
       );
     }
+  }
+
+  public placeSprinkler() {
+    if (this.phase !== 'playing') return;
+    const save = this.callbacks.getSaveState();
+    const def = getCurrentSprinkler(save);
+    if (!def) {
+      this.showBanner(
+        'Нет спринклера!',
+        'Купите Спринклер в Магазине',
+        '#38BDF8',
+        2.1,
+      );
+      return;
+    }
+    const field = getFieldAt(this.playerX, this.playerY);
+    if (!field) {
+      this.showBanner(
+        'Встаньте на поле!',
+        'Спринклер устанавливается только на цветочном поле',
+        '#FBBF24',
+        2.0,
+      );
+      return;
+    }
+    if (!isFieldGateOpen(save, field.requiredBees)) return;
+
+    const existingNearIdx = this.placedSprinklers.findIndex(
+      (s) => Math.hypot(s.x - this.playerX, s.y - this.playerY) <= 44,
+    );
+    if (existingNearIdx >= 0) {
+      this.placedSprinklers.splice(existingNearIdx, 1);
+    } else if (this.placedSprinklers.length >= def.maxPlaced) {
+      this.placedSprinklers.shift();
+    }
+
+    this.placedSprinklers.push({
+      id: `sp-${Date.now()}-${Math.random()}`,
+      sprinklerId: def.id,
+      fieldId: field.id,
+      x: this.playerX,
+      y: this.playerY,
+    });
+    this.spawnShockwave(this.playerX, this.playerY, def.radius * 0.65, def.accentColor);
+    this.spawnParticles(this.playerX, this.playerY, def.accentColor, 8, 120);
+    soundEngine.playSprinklerPlace();
+    this.showBanner(
+      `${def.name} установлен!`,
+      `${this.placedSprinklers.length}/${def.maxPlaced} на полях`,
+      def.accentColor,
+      1.8,
+    );
+    this.emitHudSnapshot();
+  }
+
+  private updateSprinklers(dt: number, save: GameSaveState, backpackFull: boolean) {
+    if (this.placedSprinklers.length === 0) return;
+    this.sprinklerAnimPhase += dt * 4.2;
+    this.sprinklerHarvestAccum += dt;
+    if (this.sprinklerHarvestAccum < 0.5) return;
+    const stepSec = this.sprinklerHarvestAccum;
+    this.sprinklerHarvestAccum = 0;
+
+    if (backpackFull) return;
+
+    const coeff = getGatherCoefficient(save);
+    for (const sp of this.placedSprinklers) {
+      const def = SPRINKLER_BY_ID[sp.sprinklerId];
+      const field = FIELD_BY_ID[sp.fieldId];
+      if (!def || !field) continue;
+
+      const batch: PollenByColor = { white: 0, blue: 0, red: 0 };
+      const r = def.radius;
+      const rSq = r * r;
+      let hits = 0;
+      const fieldBoost = this.getFieldBoostMultiplier(save, field.id);
+
+      this.forEachFlowerInBox(sp.x - r, sp.x + r, sp.y - r, sp.y + r, (f) => {
+        if (f.pollen <= 0.5 || hits >= 6 || !this.isFlowerAccessible(f, save)) {
+          return true;
+        }
+        const dx = f.x - sp.x;
+        const dy = f.y - sp.y;
+        if (dx * dx + dy * dy <= rSq) {
+          const colorBuff = getColorPollenBuffMultiplier(
+            this.buffs,
+            f.pollenColor,
+            this.elapsedSec,
+            save,
+          );
+          const want =
+            def.powerPerSec *
+            stepSec *
+            0.35 *
+            coeff *
+            field.pollenMult *
+            colorBuff *
+            fieldBoost;
+          const take = Math.min(f.pollen, want);
+          f.pollen -= take;
+          if (f.pollen <= 0.5) {
+            this.markFlowerHarvested(f, f.regrowDuration);
+          }
+          batch[f.pollenColor] += take;
+          hits++;
+        }
+        return true;
+      });
+
+      const total = batch.white + batch.blue + batch.red;
+      if (total > 0) {
+        let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
+        let added = 0;
+        this.callbacks.setSaveState((prev) => {
+          const res = addColoredPollenBatch(prev, batch);
+          added = res.added;
+          addedByColor = res.addedByColor;
+          return recordQuestProgress(res.state, {
+            fieldId: field.id,
+            pollenByColor: res.addedByColor,
+          });
+        });
+        if (added > 0) {
+          this.spawnParticles(sp.x, sp.y - 6, def.accentColor, 2, 70);
+          this.emitColoredPollenNumbers(addedByColor, sp.x, sp.y - 26);
+        }
+      }
+    }
+  }
+
+  public claimDispenserById(dispenserId: DispenserId) {
+    const def = DISPENSER_BY_ID[dispenserId];
+    if (!def) return;
+    let outcome: ReturnType<typeof claimDispenser> | null = null;
+    this.callbacks.setSaveState((prev) => {
+      const res = claimDispenser(prev, dispenserId, Date.now());
+      outcome = res;
+      return res.state;
+    });
+
+    const res = outcome as ReturnType<typeof claimDispenser> | null;
+    if (!res) return;
+
+    if (!res.ok) {
+      const mins = Math.ceil(res.remainingSec / 60);
+      this.showBanner(
+        `${def.name} заряжается`,
+        `Подождите ещё ${mins} мин.`,
+        '#FBBF24',
+        2.0,
+      );
+      return;
+    }
+
+    if (res.boostedFieldId) {
+      this.buffs = applyBuffStack(this.buffs, 'field_boost', this.elapsedSec);
+    }
+    if (res.grantHaste) {
+      this.buffs = applyBuffStack(this.buffs, 'haste', this.elapsedSec);
+      this.buffs = applyBuffStack(this.buffs, 'haste', this.elapsedSec);
+    }
+
+    this.spawnParticles(def.x, def.y - 16, def.accentColor, 10, 150);
+    soundEngine.playSuccess();
+    this.showBanner(`${def.name}!`, res.rewardText, def.accentColor, 2.8);
+    this.emitHudSnapshot();
+  }
+
+  public interactNearby() {
+    if (this.phase !== 'playing') return;
+    if (this.nearBearId) {
+      this.callbacks.onOpenBearDialog?.(this.nearBearId);
+      return;
+    }
+    if (this.nearDispenserId) {
+      this.claimDispenserById(this.nearDispenserId);
+      return;
+    }
+    if (this.isInHiveZone()) {
+      this.startConversion();
+    }
+  }
+
+  public useHotbarSlot(slot: number) {
+    if (this.phase !== 'playing') return;
+    if (slot === 1) {
+      this.placeSprinkler();
+      return;
+    }
+    if (slot === 2) {
+      const save = this.callbacks.getSaveState();
+      if (save.treats <= 0) {
+        this.showBanner('Нет угощений!', 'Купите угощения в Магазине', '#FBBF24', 1.8);
+        return;
+      }
+      const targetBee = [...save.bees]
+        .filter((b) => b.level < MAX_BEE_LEVEL)
+        .sort((a, b) => a.level - b.level)[0];
+      if (!targetBee) {
+        this.showBanner('Все пчёлы 25 ур.!', 'Максимальный уровень роя', '#86EFAC', 1.8);
+        return;
+      }
+      let leveled = false;
+      let nextLevel = targetBee.level;
+      this.callbacks.setSaveState((prev) => {
+        const res = feedBeeTreats(prev, targetBee.uid, 1);
+        if (res.ok && res.levelsGained > 0) {
+          leveled = true;
+          nextLevel += res.levelsGained;
+        }
+        return res.state;
+      });
+      soundEngine.playSuccess();
+      const sp = BEE_SPECIES[targetBee.speciesId];
+      if (leveled) {
+        this.syncBees(this.callbacks.getSaveState());
+        this.showBanner(`${sp.name} → Ур. ${nextLevel}!`, '+10 XP от угощения', '#86EFAC', 2.0);
+      } else {
+        this.spawnCritText(this.playerX, this.playerY - 68, '+10 XP пчеле', '#FDE047');
+      }
+      this.emitHudSnapshot();
+      return;
+    }
+
+    const consumableMap: ConsumableItemId[] = [
+      'strawberry',
+      'blueberry',
+      'pineapple',
+      'sunflower_seed',
+      'stinger',
+    ];
+    const itemId = consumableMap[slot - 3];
+    if (!itemId) return;
+
+    let result: ReturnType<typeof consumeHotbarItem> | null = null;
+    this.callbacks.setSaveState((prev) => {
+      const res = consumeHotbarItem(prev, itemId);
+      result = res;
+      return res.state;
+    });
+
+    const res = result as ReturnType<typeof consumeHotbarItem> | null;
+    if (!res || !res.ok) {
+      const meta = HOTBAR_ITEMS.find((h) => h.id === itemId);
+      this.showBanner(
+        `Закончились: ${meta?.name ?? itemId}`,
+        'Купите за билеты в Магазине',
+        '#FBBF24',
+        1.8,
+      );
+      return;
+    }
+
+    this.buffs = applyBuffStack(this.buffs, res.buffId, this.elapsedSec);
+    if (res.healHp > 0) {
+      const maxHp = this.getMaxPlayerHp(this.callbacks.getSaveState());
+      this.playerHp = Math.min(maxHp, this.playerHp + res.healHp);
+    }
+    const bMeta = BUFF_META[res.buffId];
+    soundEngine.playAbility('buff');
+    this.spawnParticles(this.playerX, this.playerY - 12, bMeta.color, 8, 140);
+    this.showBanner(`${bMeta.label}!`, bMeta.shortDesc, bMeta.color, 2.2);
+    this.emitHudSnapshot();
   }
 
   private grantFlowerBuff() {
@@ -2287,6 +2919,7 @@ export class SwarmCanvasEngine {
         chainRemaining: 0,
         staticCharge: 0,
         divePhase: 0,
+        attackTimer: 0.4 + Math.random() * 0.6,
       };
     });
     this.beeActors = nextActors;
@@ -2336,6 +2969,44 @@ export class SwarmCanvasEngine {
       bee.orbitAngle += dt * (bee.speciesId === 'royal' ? 1.5 : 2.1);
       bee.zigPhase += dt * 9.5;
       bee.dashCooldown = Math.max(0, bee.dashCooldown - dt);
+      bee.attackTimer = Math.max(0, bee.attackTimer - dt);
+
+      if (this.phase === 'playing' && bee.attackTimer <= 0) {
+        const owned = save.bees[i];
+        const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
+        const attackMult = getSwarmAttackMultiplier(this.buffs, save.bees, this.elapsedSec, save);
+        const braveMult = bee.speciesId === 'brave' ? 2.0 : 1.0;
+        const beeDmg = Math.max(
+          5,
+          species.gatherAmount * 0.65 * beePowerMult * attackMult * braveMult,
+        );
+        let attacked = false;
+        for (const boss of this.bosses) {
+          if (
+            boss.hp > 0 &&
+            Math.hypot(boss.x - this.playerX, boss.y - this.playerY) <= 320 &&
+            Math.hypot(boss.x - bee.x, boss.y - bee.y) <= 280
+          ) {
+            bee.attackTimer = 0.85 / species.gatherSpeed;
+            this.damageBoss(boss, beeDmg);
+            attacked = true;
+            break;
+          }
+        }
+        if (!attacked) {
+          for (const mob of this.mobs) {
+            if (
+              mob.hp > 0 &&
+              Math.hypot(mob.x - this.playerX, mob.y - this.playerY) <= 260 &&
+              Math.hypot(mob.x - bee.x, mob.y - bee.y) <= 240
+            ) {
+              bee.attackTimer = 0.85 / species.gatherSpeed;
+              this.damageMob(mob, beeDmg);
+              break;
+            }
+          }
+        }
+      }
 
       if (bee.gifted && Math.random() < dt * 2.4) {
         this.spawnParticles(bee.x, bee.y - bee.altitude, '#FDE047', 1, 35);
@@ -2496,8 +3167,13 @@ export class SwarmCanvasEngine {
                   this.buffs,
                   f.pollenColor,
                   this.elapsedSec,
+                  save,
                 );
-                const take = Math.min(f.pollen, baseSplash * colorMatch * colorBuff);
+                const fieldBoost = this.getFieldBoostMultiplier(save, f.fieldId);
+                const take = Math.min(
+                  f.pollen,
+                  baseSplash * colorMatch * colorBuff * fieldBoost,
+                );
                 f.pollen -= take;
                 if (f.pollen <= 0.5) {
                   this.markFlowerHarvested(f, f.regrowDuration);
@@ -2513,12 +3189,16 @@ export class SwarmCanvasEngine {
           this.spawnShockwave(target.x, target.y, 60, splashColor);
           this.spawnParticles(target.x, target.y - 8, splashColor, 4, 130);
 
-          if (
-            this.bearBoss.active &&
-            this.bearBoss.hp > 0 &&
-            Math.hypot(this.bearBoss.x - target.x, this.bearBoss.y - target.y) <= 460
-          ) {
-            this.damageBearBoss(baseSplash * 0.85);
+          const attackMult = getSwarmAttackMultiplier(this.buffs, save.bees, this.elapsedSec, save);
+          for (const mob of this.mobs) {
+            if (mob.hp > 0 && Math.hypot(mob.x - target.x, mob.y - target.y) <= 130) {
+              this.damageMob(mob, baseSplash * 0.8 * attackMult);
+            }
+          }
+          for (const boss of this.bosses) {
+            if (boss.hp > 0 && Math.hypot(boss.x - target.x, boss.y - target.y) <= 160) {
+              this.damageBoss(boss, baseSplash * 0.9 * attackMult);
+            }
           }
 
           bee.altitude = 24;
@@ -2551,8 +3231,10 @@ export class SwarmCanvasEngine {
             this.buffs,
             target.pollenColor,
             this.elapsedSec,
+            save,
           );
           const critMult = Math.random() < critChance ? critMultiplier : 1;
+          const fieldBoost = this.getFieldBoostMultiplier(save, flowerField.id);
 
           const want =
             species.gatherAmount *
@@ -2561,6 +3243,7 @@ export class SwarmCanvasEngine {
             flowerField.pollenMult *
             colorMatch *
             colorBuff *
+            fieldBoost *
             critMult;
 
           const taken = Math.min(target.pollen, want);
@@ -2633,16 +3316,6 @@ export class SwarmCanvasEngine {
             2,
             85,
           );
-
-          if (
-            this.bearBoss.active &&
-            this.bearBoss.hp > 0 &&
-            Math.hypot(this.bearBoss.x - target.x, this.bearBoss.y - target.y) <= 460 &&
-            Math.random() < 0.35
-          ) {
-            const braveMult = bee.speciesId === 'brave' ? 2.0 : 1.0;
-            this.damageBearBoss(want * 0.65 * braveMult);
-          }
 
           if (bee.speciesId === 'basic') {
             bee.chainRemaining = (bee.chainRemaining + 1) % 3;
@@ -2740,7 +3413,10 @@ export class SwarmCanvasEngine {
           addedPollen = res.added;
           addedByColor = res.addedByColor;
           filledNow = res.isFull;
-          next = res.state;
+          next = recordQuestProgress(res.state, {
+            fieldId: activeField.id,
+            pollenByColor: res.addedByColor,
+          });
         }
         if (directHoneyFromBees > 0) {
           next = addDirectHoney(next, directHoneyFromBees);
@@ -2817,13 +3493,17 @@ export class SwarmCanvasEngine {
     this.callbacks.setSaveState((prev) => {
       const res = addColoredPollenBatch(prev, batch);
       added = res.added;
-      return {
+      const withStats = {
         ...res.state,
         stats: {
           ...res.state.stats,
           synergiesTriggered: (res.state.stats.synergiesTriggered ?? 0) + 1,
         },
       };
+      return recordQuestProgress(withStats, {
+        fieldId: activeField.id,
+        pollenByColor: res.addedByColor,
+      });
     });
 
     this.spawnCritText(
@@ -2995,8 +3675,10 @@ export class SwarmCanvasEngine {
                 this.buffs,
                 f.pollenColor,
                 this.elapsedSec,
+                save,
               );
-              const take = Math.min(f.pollen, burstAmount * colorBuff);
+              const fieldBoost = this.getFieldBoostMultiplier(save, f.fieldId);
+              const take = Math.min(f.pollen, burstAmount * colorBuff * fieldBoost);
               f.pollen -= take;
               if (f.pollen <= 0.5) {
                 this.markFlowerHarvested(f, f.regrowDuration);
@@ -3007,11 +3689,16 @@ export class SwarmCanvasEngine {
           },
         );
       }
-      if (
-        this.bearBoss.active &&
-        Math.hypot(this.bearBoss.x - token.x, this.bearBoss.y - token.y) <= 210
-      ) {
-        this.damageBearBoss(burstAmount * 1.45);
+      const attackMult = getSwarmAttackMultiplier(this.buffs, save.bees, this.elapsedSec, save);
+      for (const mob of this.mobs) {
+        if (mob.hp > 0 && Math.hypot(mob.x - token.x, mob.y - token.y) <= 210) {
+          this.damageMob(mob, burstAmount * 1.3 * attackMult);
+        }
+      }
+      for (const boss of this.bosses) {
+        if (boss.hp > 0 && Math.hypot(boss.x - token.x, boss.y - token.y) <= 230) {
+          this.damageBoss(boss, burstAmount * 1.45 * attackMult);
+        }
       }
       const totalBurst = batch.white + batch.blue + batch.red;
       if (totalBurst > 0) {
@@ -3021,7 +3708,10 @@ export class SwarmCanvasEngine {
           const res = addColoredPollenBatch(prev, batch);
           added = res.added;
           addedByColor = res.addedByColor;
-          return res.state;
+          return recordQuestProgress(res.state, {
+            fieldId: field.id,
+            pollenByColor: res.addedByColor,
+          });
         });
         if (added > 0) {
           this.backpackPulse = 1;
@@ -3298,6 +3988,7 @@ export class SwarmCanvasEngine {
     const coeff = getGatherCoefficient(save);
     const backpack = getBackpack(save.backpackId);
     const tool = getCurrentTool(save);
+    const sprinkler = getCurrentSprinkler(save);
     const capacity = backpack.capacity;
     const full = isBackpackFull(save);
     const inHiveZone = this.isInHiveZone();
@@ -3308,12 +3999,20 @@ export class SwarmCanvasEngine {
     const my = Math.round(-this.playerY / 40);
 
     const bannerKey = this.activeBanner ? `${this.activeBanner.id}` : 'none';
-    const nearBear =
-      Math.hypot(this.playerX - this.bearBoss.x, this.playerY - this.bearBoss.y) < 720;
-    const bearKey =
-      this.bearBoss.active && nearBear
-        ? `${Math.round(this.bearBoss.hp)}/${this.bearBoss.level}`
-        : 'no';
+
+    let nearestAliveBoss: BossEntity | null = null;
+    let nearestBossDist = 660;
+    for (const b of this.bosses) {
+      if (b.hp <= 0) continue;
+      const d = Math.hypot(this.playerX - b.x, this.playerY - b.y);
+      if (d < nearestBossDist) {
+        nearestBossDist = d;
+        nearestAliveBoss = b;
+      }
+    }
+    const bossKey = nearestAliveBoss
+      ? `${nearestAliveBoss.kind}:${Math.round(nearestAliveBoss.hp)}/${nearestAliveBoss.level}`
+      : 'no';
 
     const locationName = curField
       ? curField.name
@@ -3333,14 +4032,59 @@ export class SwarmCanvasEngine {
       .map((b) => `${b.id}:${b.stacks}:${b.sec.toFixed(1)}`)
       .join(',');
 
+    const hotbarCounts: Record<HotbarItemId, number> = {
+      sprinkler: sprinkler ? sprinkler.maxPlaced : 0,
+      treat: save.treats,
+      strawberry: save.items.strawberry ?? 0,
+      blueberry: save.items.blueberry ?? 0,
+      pineapple: save.items.pineapple ?? 0,
+      sunflower_seed: save.items.sunflower_seed ?? 0,
+      stinger: save.items.stinger ?? 0,
+    };
+
+    const nearBearMeta = this.nearBearId ? BEAR_BY_ID[this.nearBearId] : null;
+    const nearBearView = this.nearBearId ? getBearQuestView(save, this.nearBearId) : null;
+    const nearBear = nearBearMeta
+      ? {
+          id: nearBearMeta.id,
+          name: nearBearMeta.name,
+          role: nearBearMeta.role,
+          questTitle: nearBearView?.quest?.title ?? 'Все квесты выполнены!',
+          canComplete: Boolean(nearBearView?.isComplete),
+        }
+      : null;
+
+    const nearDispMeta = this.nearDispenserId
+      ? DISPENSER_BY_ID[this.nearDispenserId]
+      : null;
+    const nearDispStatus = this.nearDispenserId
+      ? getDispenserStatus(save, this.nearDispenserId, Date.now())
+      : null;
+    const nearDispenser =
+      nearDispMeta && nearDispStatus
+        ? {
+            id: nearDispMeta.id,
+            name: nearDispMeta.name,
+            ready: nearDispStatus.ready,
+            remainingSec: nearDispStatus.remainingSec,
+          }
+        : null;
+
+    const activeQuests = getActiveQuestTrackers(save);
+    const questKey = activeQuests
+      .map((q) => `${q.bearId}:${Math.round(q.ratio * 100)}:${q.canComplete}`)
+      .join(';');
+
     const pColor = save.stats.pollenByColor ?? { white: 0, blue: 0, red: 0 };
-    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${tool.id}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${save.treats}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|${buffKey}|${bannerKey}|${bearKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}`;
+    const hotbarKey = HOTBAR_ITEMS.map((h) => hotbarCounts[h.id]).join(',');
+    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${save.tickets}|${tool.id}|${save.sprinklerId ?? 'none'}:${this.placedSprinklers.length}|${Math.round(this.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|${buffKey}|${bannerKey}|${bossKey}|${hotbarKey}|${nearBear?.id ?? ''}:${nearDispenser?.id ?? ''}:${nearDispenser?.remainingSec ?? 0}|${questKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}`;
     if (key === this.lastHudKey) return;
     this.lastHudKey = key;
 
     this.callbacks.onHudUpdate({
       honey: save.honey,
       pollen: save.pollen,
+      tickets: save.tickets,
       capacity,
       backpackName: backpack.name,
       isBackpackFull: full,
@@ -3348,9 +4092,14 @@ export class SwarmCanvasEngine {
       convertRate,
       toolId: tool.id,
       toolName: tool.name,
+      sprinklerId: save.sprinklerId,
+      placedSprinklersCount: this.placedSprinklers.length,
+      maxSprinklers: sprinkler?.maxPlaced ?? 0,
       beeCount: save.bees.length,
       hiveSlots: save.hiveSlots,
       treats: save.treats,
+      playerHp: Math.round(this.playerHp),
+      playerMaxHp: this.getMaxPlayerHp(save),
       fieldId: curField?.id ?? null,
       locationName,
       fieldColorLabel,
@@ -3360,17 +4109,22 @@ export class SwarmCanvasEngine {
       pollenMultiplier: coeff,
       pollenByColor: pColor,
       buffs: activeBuffs,
+      hotbarCounts,
+      activeQuests,
+      nearBear,
+      nearDispenser,
       converting: this.converting,
       banner: this.activeBanner,
-      bearBoss:
-        this.bearBoss.active && nearBear
-          ? {
-              active: true,
-              hp: this.bearBoss.hp,
-              maxHp: this.bearBoss.maxHp,
-              level: this.bearBoss.level,
-            }
-          : null,
+      bossBar: nearestAliveBoss
+        ? {
+            kind: nearestAliveBoss.kind,
+            name: BOSS_BY_ID[nearestAliveBoss.kind].name,
+            hp: nearestAliveBoss.hp,
+            maxHp: nearestAliveBoss.maxHp,
+            level: nearestAliveBoss.level,
+            color: BOSS_BY_ID[nearestAliveBoss.kind].accentColor,
+          }
+        : null,
     });
   }
 
@@ -3414,42 +4168,34 @@ export class SwarmCanvasEngine {
     const viewMinY = camY - 80;
     const viewMaxY = camY + viewH + 80;
 
-    // Central BSS Hive Wall & Convert Pad
+    // Central BSS Hive Wall, Convert Pad, Dispensers & NPC Bears
     if (
-      HIVE_PLAZA.hiveX >= viewMinX - 240 &&
-      HIVE_PLAZA.hiveX <= viewMaxX + 240 &&
-      HIVE_PLAZA.hiveY >= viewMinY - 180 &&
-      HIVE_PLAZA.hiveY <= viewMaxY + 180
+      HIVE_PLAZA.hiveX >= viewMinX - 420 &&
+      HIVE_PLAZA.hiveX <= viewMaxX + 420 &&
+      HIVE_PLAZA.hiveY >= viewMinY - 360 &&
+      HIVE_PLAZA.hiveY <= viewMaxY + 360
     ) {
       this.drawBssHive(ctx, save);
+      this.drawDispensers(ctx, save);
+      this.drawNpcBears(ctx, save);
     }
 
     // Field Signposts, Landmarks & Bee-Gate Barriers («Нужно N пчёл»)
     this.drawFieldGatesSignsAndLandmarks(ctx, save, viewMinX, viewMaxX, viewMinY, viewMaxY);
 
+    // Placed Sprinklers (under flowers/player)
+    this.drawSprinklers(ctx, viewMinX, viewMaxX, viewMinY, viewMaxY);
+
     if (this.phase === 'playing') {
       this.drawToolZoneIndicator(ctx, save);
     }
 
-    // Depth-Sorted Flowers + Hero + Bear Boss
-    const bearVisible =
-      this.bearBoss.active &&
-      this.bearBoss.hp > 0 &&
-      this.bearBoss.x >= viewMinX - 60 &&
-      this.bearBoss.x <= viewMaxX + 60 &&
-      this.bearBoss.y >= viewMinY - 60 &&
-      this.bearBoss.y <= viewMaxY + 60;
-
-    let playerDrawn = false;
-    let bearDrawn = !bearVisible;
+    // Depth-Sorted Flowers + Hero + Mobs + Bosses
     const sprites = this.flowerSprites;
+    let playerDrawn = false;
 
     for (let i = 0; i < this.activeFlowers.length; i++) {
       const f = this.activeFlowers[i];
-      if (!bearDrawn && f.y > this.bearBoss.y) {
-        this.drawBearBoss(ctx);
-        bearDrawn = true;
-      }
       if (!playerDrawn && f.y > this.playerY) {
         this.drawPlayer(ctx, save);
         playerDrawn = true;
@@ -3476,8 +4222,10 @@ export class SwarmCanvasEngine {
         );
       }
     }
-    if (!bearDrawn) this.drawBearBoss(ctx);
     if (!playerDrawn) this.drawPlayer(ctx, save);
+
+    this.drawMobs(ctx, viewMinX, viewMaxX, viewMinY, viewMaxY);
+    this.drawBosses(ctx, viewMinX, viewMaxX, viewMinY, viewMaxY);
 
     // Ability Tokens
     for (const token of this.tokens) {
@@ -3967,77 +4715,485 @@ export class SwarmCanvasEngine {
     ctx.restore();
   }
 
-  private drawBearBoss(ctx: CanvasRenderingContext2D) {
-    if (!this.bearBoss.active || this.bearBoss.hp <= 0) return;
-    const b = this.bearBoss;
-    const bob = Math.sin(b.bobPhase) * 3.5;
-
+  private drawNpcBears(ctx: CanvasRenderingContext2D, save: GameSaveState) {
     ctx.save();
-    ctx.translate(b.x, b.y);
+    for (const bear of BEARS) {
+      const view = getBearQuestView(save, bear.id);
+      const near = this.nearBearId === bear.id;
+      const bob = Math.sin(this.elapsedSec * 2.4 + bear.x) * 2;
 
-    ctx.fillStyle = '#78716C';
-    ctx.strokeStyle = OUTLINE_COLOR;
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.ellipse(0, 34, 44, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      ctx.save();
+      ctx.translate(bear.x, bear.y);
 
-    ctx.translate(0, bob);
-    ctx.strokeStyle = OUTLINE_COLOR;
-    ctx.lineWidth = 3.0;
+      // Stone pedestal
+      ctx.fillStyle = near ? '#854D0E' : '#57534E';
+      ctx.strokeStyle = near ? '#FDE047' : OUTLINE_COLOR;
+      ctx.lineWidth = near ? 3.2 : 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 22, 34, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.fillStyle = b.hitFlash > 0 ? '#FEF3C7' : '#9A5B2F';
-    ctx.beginPath();
-    ctx.arc(-20, -40, 10, 0, Math.PI * 2);
-    ctx.arc(20, -40, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      ctx.translate(0, bob);
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 2.6;
 
-    ctx.fillStyle = b.hitFlash > 0 ? '#FEF3C7' : '#B46936';
-    ctx.beginPath();
-    ctx.ellipse(0, 4, 30, 30, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      // Ears
+      ctx.fillStyle = bear.furColor;
+      ctx.beginPath();
+      ctx.arc(-13, -32, 7.5, 0, Math.PI * 2);
+      ctx.arc(13, -32, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.fillStyle = '#FCD34D';
-    ctx.beginPath();
-    ctx.ellipse(0, 8, 17, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      // Body
+      ctx.fillStyle = bear.furColor;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 20, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.fillStyle = b.hitFlash > 0 ? '#FEF3C7' : '#B46936';
-    ctx.beginPath();
-    ctx.arc(0, -24, 21, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      // Belly
+      ctx.fillStyle = bear.snoutColor;
+      ctx.beginPath();
+      ctx.ellipse(0, 5, 11, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-    ctx.fillStyle = '#FDE68A';
-    ctx.beginPath();
-    ctx.ellipse(-4, -20, 10, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      // Head
+      ctx.fillStyle = bear.furColor;
+      ctx.beginPath();
+      ctx.arc(0, -19, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.fillStyle = OUTLINE_COLOR;
-    ctx.beginPath();
-    ctx.ellipse(-6, -23, 4, 2.8, 0, 0, Math.PI * 2);
-    ctx.arc(-10, -30, 2.6, 0, Math.PI * 2);
-    ctx.arc(4, -30, 2.6, 0, Math.PI * 2);
-    ctx.fill();
+      // Snout & Eyes
+      ctx.fillStyle = bear.snoutColor;
+      ctx.beginPath();
+      ctx.ellipse(0, -14, 8.5, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.fillStyle = '#FACC15';
-    ctx.beginPath();
-    ctx.moveTo(-10, -43);
-    ctx.lineTo(-12, -54);
-    ctx.lineTo(-4, -47);
-    ctx.lineTo(0, -56);
-    ctx.lineTo(4, -47);
-    ctx.lineTo(12, -54);
-    ctx.lineTo(10, -43);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+      if (bear.id === 'panda_bear') {
+        ctx.fillStyle = '#0F172A';
+        ctx.beginPath();
+        ctx.ellipse(-6, -22, 4.5, 3.5, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(6, -22, 4.5, 3.5, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = bear.id === 'panda_bear' ? '#FFFFFF' : OUTLINE_COLOR;
+      ctx.beginPath();
+      ctx.arc(-6, -22, 2, 0, Math.PI * 2);
+      ctx.arc(6, -22, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = OUTLINE_COLOR;
+      ctx.beginPath();
+      ctx.ellipse(0, -16, 3.2, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
 
+      // Accessory accent
+      ctx.fillStyle = bear.accentColor;
+      ctx.beginPath();
+      ctx.roundRect(-12, -37, 24, 6, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Quest indicator badge (! / ?)
+      if (view.quest) {
+        const badgeColor = view.isComplete ? '#34D399' : '#FACC15';
+        const badgeChar = view.isComplete ? '!' : '?';
+        const qBob = Math.sin(this.elapsedSec * 5) * 3;
+        ctx.fillStyle = badgeColor;
+        ctx.strokeStyle = OUTLINE_COLOR;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, -54 + qBob, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#120A05';
+        ctx.font = '900 13px "Rubik", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeChar, 0, -54 + qBob);
+      }
+
+      // Nameplate
+      ctx.font = '800 10px "Rubik", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 3.2;
+      ctx.strokeText(bear.name, 0, 42);
+      ctx.fillStyle = near ? '#FEF08A' : '#FFFFFF';
+      ctx.fillText(bear.name, 0, 42);
+
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawDispensers(ctx: CanvasRenderingContext2D, save: GameSaveState) {
+    const nowMs = Date.now();
+    ctx.save();
+    for (const disp of DISPENSERS) {
+      const status = getDispenserStatus(save, disp.id, nowMs);
+      const near = this.nearDispenserId === disp.id;
+
+      ctx.save();
+      ctx.translate(disp.x, disp.y);
+
+      ctx.fillStyle = status.ready ? 'rgba(52, 211, 153, 0.25)' : 'rgba(45, 27, 14, 0.25)';
+      ctx.strokeStyle = status.ready ? '#34D399' : near ? '#FBBF24' : '#78350F';
+      ctx.lineWidth = near ? 3 : 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 30, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = disp.color;
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-16, -22, 32, 32, 7);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = disp.accentColor;
+      ctx.beginPath();
+      ctx.roundRect(-11, -17, 22, 12, 4);
+      ctx.fill();
+
+      ctx.font = '800 9.5px "Rubik", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 3;
+      const label = status.ready
+        ? `${disp.shortName} · ГОТОВО`
+        : `${disp.shortName} (${Math.ceil(status.remainingSec / 60)}м)`;
+      ctx.strokeText(label, 0, -29);
+      ctx.fillStyle = status.ready ? '#86EFAC' : '#FEF3C7';
+      ctx.fillText(label, 0, -29);
+
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawSprinklers(
+    ctx: CanvasRenderingContext2D,
+    viewMinX: number,
+    viewMaxX: number,
+    viewMinY: number,
+    viewMaxY: number,
+  ) {
+    if (this.placedSprinklers.length === 0) return;
+    ctx.save();
+    for (const sp of this.placedSprinklers) {
+      const def = SPRINKLER_BY_ID[sp.sprinklerId];
+      if (!def) continue;
+      if (
+        sp.x + def.radius < viewMinX ||
+        sp.x - def.radius > viewMaxX ||
+        sp.y + def.radius < viewMinY ||
+        sp.y - def.radius > viewMaxY
+      ) {
+        continue;
+      }
+
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+
+      ctx.strokeStyle = `${def.accentColor}55`;
+      ctx.fillStyle = `${def.color}14`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, def.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Rotating water drops
+      ctx.fillStyle = def.accentColor;
+      for (let k = 0; k < 4; k++) {
+        const ang = this.sprinklerAnimPhase + (k * Math.PI) / 2;
+        const r = 18 + ((this.elapsedSec * 45 + k * 22) % (def.radius * 0.68));
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * r, Math.sin(ang) * r, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Base body
+      ctx.fillStyle = def.color;
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Rotating nozzle bar
+      ctx.rotate(this.sprinklerAnimPhase);
+      ctx.fillStyle = def.accentColor;
+      ctx.beginPath();
+      ctx.roundRect(-14, -3, 28, 6, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawMobs(
+    ctx: CanvasRenderingContext2D,
+    viewMinX: number,
+    viewMaxX: number,
+    viewMinY: number,
+    viewMaxY: number,
+  ) {
+    ctx.save();
+    for (const mob of this.mobs) {
+      if (mob.hp <= 0) continue;
+      if (
+        mob.x < viewMinX - 50 ||
+        mob.x > viewMaxX + 50 ||
+        mob.y < viewMinY - 50 ||
+        mob.y > viewMaxY + 50
+      ) {
+        continue;
+      }
+      const def = MOBS[mob.kind];
+      const bob = Math.sin(mob.bobPhase) * 2.2;
+
+      ctx.save();
+      ctx.translate(mob.x, mob.y);
+
+      ctx.fillStyle = 'rgba(18, 12, 6, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 16, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(0, bob);
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 2.4;
+
+      const fillBody = mob.hitFlash > 0 ? '#FEF3C7' : def.bodyColor;
+      if (mob.kind === 'spider') {
+        ctx.strokeStyle = OUTLINE_COLOR;
+        ctx.lineWidth = 3;
+        for (let leg = -1; leg <= 1; leg++) {
+          ctx.beginPath();
+          ctx.moveTo(-8, leg * 5);
+          ctx.lineTo(-22, leg * 9 - 2);
+          ctx.moveTo(8, leg * 5);
+          ctx.lineTo(22, leg * 9 - 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = fillBody;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = fillBody;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 16, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      if (mob.kind === 'ladybug') {
+        ctx.fillStyle = '#1C1917';
+        ctx.beginPath();
+        ctx.arc(-5, -3, 2.5, 0, Math.PI * 2);
+        ctx.arc(5, -3, 2.5, 0, Math.PI * 2);
+        ctx.arc(0, 4, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (mob.kind === 'rhino_beetle') {
+        ctx.fillStyle = '#F8FAFC';
+        ctx.beginPath();
+        ctx.moveTo(-3, -10);
+        ctx.lineTo(0, -21);
+        ctx.lineTo(3, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (mob.kind === 'scorpion') {
+        ctx.fillStyle = '#FDE047';
+        ctx.beginPath();
+        ctx.arc(0, -16, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (mob.kind === 'werewolf') {
+        ctx.fillStyle = fillBody;
+        ctx.beginPath();
+        ctx.moveTo(-12, -8);
+        ctx.lineTo(-15, -21);
+        ctx.lineTo(-5, -12);
+        ctx.moveTo(12, -8);
+        ctx.lineTo(15, -21);
+        ctx.lineTo(5, -12);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Angry eyes
+      ctx.fillStyle = mob.kind === 'spider' || mob.kind === 'werewolf' ? '#F43F5E' : '#FEF08A';
+      ctx.beginPath();
+      ctx.arc(-5, -3, 2.2, 0, Math.PI * 2);
+      ctx.arc(5, -3, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mob HP bar (when damaged or nearby)
+      if (mob.hp < mob.maxHp) {
+        const bw = 36;
+        const pct = Math.max(0, mob.hp / mob.maxHp);
+        ctx.fillStyle = '#120A05';
+        ctx.fillRect(-bw * 0.5, -26, bw, 5);
+        ctx.fillStyle = '#FB7185';
+        ctx.fillRect(-bw * 0.5, -26, bw * pct, 5);
+      }
+
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawBosses(
+    ctx: CanvasRenderingContext2D,
+    viewMinX: number,
+    viewMaxX: number,
+    viewMinY: number,
+    viewMaxY: number,
+  ) {
+    ctx.save();
+    for (const boss of this.bosses) {
+      if (boss.hp <= 0) continue;
+      if (
+        boss.x < viewMinX - 80 ||
+        boss.x > viewMaxX + 80 ||
+        boss.y < viewMinY - 80 ||
+        boss.y > viewMaxY + 80
+      ) {
+        continue;
+      }
+      const def = BOSS_BY_ID[boss.kind];
+      const bob = Math.sin(boss.bobPhase) * 3.5;
+
+      ctx.save();
+      ctx.translate(boss.x, boss.y);
+
+      // Lair ring
+      ctx.fillStyle = 'rgba(28, 25, 23, 0.35)';
+      ctx.strokeStyle = def.accentColor;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 32, 48, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      if (boss.kind === 'tunnel_bear') {
+        // Tunnel Arch behind Tunnel Bear
+        ctx.fillStyle = '#292524';
+        ctx.strokeStyle = OUTLINE_COLOR;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, -10, 56, Math.PI, 0);
+        ctx.lineTo(56, 28);
+        ctx.lineTo(-56, 28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.translate(0, bob);
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 3;
+      const bodyFill = boss.hitFlash > 0 ? '#FEF3C7' : def.bodyColor;
+
+      if (boss.kind === 'king_beetle') {
+        // Royal Beetle Horns + Carapace + Crown
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.moveTo(-14, -22);
+        ctx.lineTo(-22, -44);
+        ctx.lineTo(-6, -28);
+        ctx.moveTo(14, -22);
+        ctx.lineTo(22, -44);
+        ctx.lineTo(6, -28);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = bodyFill;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 32, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#93C5FD';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -24);
+        ctx.lineTo(0, 26);
+        ctx.stroke();
+
+        ctx.fillStyle = '#FACC15';
+        ctx.strokeStyle = OUTLINE_COLOR;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-12, -26);
+        ctx.lineTo(-14, -39);
+        ctx.lineTo(-4, -31);
+        ctx.lineTo(0, -42);
+        ctx.lineTo(4, -31);
+        ctx.lineTo(14, -39);
+        ctx.lineTo(12, -26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        // Tunnel Bear Sprite
+        ctx.fillStyle = bodyFill;
+        ctx.beginPath();
+        ctx.arc(-20, -38, 10, 0, Math.PI * 2);
+        ctx.arc(20, -38, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 30, 30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, -22, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#A8A29E';
+        ctx.beginPath();
+        ctx.ellipse(0, -16, 11, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#FB923C';
+        ctx.beginPath();
+        ctx.arc(-8, -26, 3.2, 0, Math.PI * 2);
+        ctx.arc(8, -26, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.font = '800 11px "Rubik", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 3.2;
+      ctx.strokeText(`${def.name} (Ур. ${boss.level})`, 0, -56);
+      ctx.fillStyle = def.accentColor;
+      ctx.fillText(`${def.name} (Ур. ${boss.level})`, 0, -56);
+
+      ctx.restore();
+    }
     ctx.restore();
   }
 
@@ -4129,6 +5285,21 @@ export class SwarmCanvasEngine {
     ctx.lineTo(4 + legSwing * 0.65, 16);
     ctx.stroke();
 
+    const equippedBoots = save.bootsId ? BOOTS_BY_ID[save.bootsId] : null;
+    if (equippedBoots) {
+      ctx.fillStyle = equippedBoots.color;
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-7 - legSwing * 0.65, 12.5, 7, 5, 2);
+      ctx.roundRect(1 + legSwing * 0.65, 12.5, 7, 5, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = equippedBoots.accentColor;
+      ctx.fillRect(-6 - legSwing * 0.65, 12.8, 5, 1.5);
+      ctx.fillRect(2 + legSwing * 0.65, 12.8, 5, 1.5);
+    }
+
     ctx.fillStyle = '#FEF3C7';
     ctx.strokeStyle = OUTLINE_COLOR;
     ctx.lineWidth = 2.8;
@@ -4137,9 +5308,17 @@ export class SwarmCanvasEngine {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#92400E';
-    ctx.fillRect(-9, -3, 18, 4);
+    const equippedBelt = save.beltId ? BELT_BY_ID[save.beltId] : null;
+    ctx.fillStyle = equippedBelt ? equippedBelt.color : '#92400E';
+    ctx.fillRect(-9, -3, 18, 4.5);
     ctx.fillRect(-2, -20, 4, 17);
+    if (equippedBelt) {
+      ctx.fillStyle = equippedBelt.accentColor;
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-3.5, -3.5, 7, 5.5);
+      ctx.strokeRect(-3.5, -3.5, 7, 5.5);
+    }
 
     ctx.fillStyle = '#FDBA74';
     ctx.beginPath();
@@ -4147,20 +5326,40 @@ export class SwarmCanvasEngine {
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#F59E0B';
-    ctx.beginPath();
-    ctx.ellipse(2, -36, 14.5, 4.2, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(2, -38, 8.5, Math.PI, 0);
-    ctx.fill();
-    ctx.stroke();
+    const equippedMask = save.maskId ? MASK_BY_ID[save.maskId] : null;
+    if (equippedMask) {
+      ctx.fillStyle = equippedMask.color;
+      ctx.strokeStyle = OUTLINE_COLOR;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.roundRect(-5, -37.5, 16, 13.5, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = equippedMask.accentColor;
+      ctx.beginPath();
+      ctx.roundRect(2, -33.5, 8.5, 4.5, 2);
+      ctx.fill();
+      // Crest / emblem on top of mask
+      ctx.beginPath();
+      ctx.arc(3, -39, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.ellipse(2, -36, 14.5, 4.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(2, -38, 8.5, Math.PI, 0);
+      ctx.fill();
+      ctx.stroke();
 
-    ctx.fillStyle = OUTLINE_COLOR;
-    ctx.beginPath();
-    ctx.arc(6.5, -30, 1.9, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.fillStyle = OUTLINE_COLOR;
+      ctx.beginPath();
+      ctx.arc(6.5, -30, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     const swingProg =
       this.swingAnimTimer > 0

@@ -1,6 +1,27 @@
 import React from 'react';
-import type { BackpackId, BeeSpeciesId, EggId, ToolId } from '../game/types';
-import { BACKPACK_BY_ID, BEE_SPECIES, EGG_BY_ID, TOOL_BY_ID } from '../game/catalog';
+import type {
+  BackpackId,
+  BearId,
+  BeeSpeciesId,
+  BeltId,
+  BootsId,
+  EggId,
+  HotbarItemId,
+  MaskId,
+  SprinklerId,
+  ToolId,
+} from '../game/types';
+import {
+  BACKPACK_BY_ID,
+  BEAR_BY_ID,
+  BEE_SPECIES,
+  BELT_BY_ID,
+  BOOTS_BY_ID,
+  EGG_BY_ID,
+  MASK_BY_ID,
+  SPRINKLER_BY_ID,
+  TOOL_BY_ID,
+} from '../game/catalog';
 
 const OUTLINE = '#2D1B0E';
 
@@ -390,5 +411,232 @@ export const CircularBuffBadge: React.FC<{
         </div>
       </div>
     </div>
+  );
+};
+
+export const TicketIcon: React.FC<{ className?: string }> = ({
+  className = 'w-5 h-5',
+}) => (
+  <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+    <path
+      d="M4 7.5C4 6.67 4.67 6 5.5 6H18.5C19.33 6 20 6.67 20 7.5V10.2C19.1 10.45 18.5 11.15 18.5 12C18.5 12.85 19.1 13.55 20 13.8V16.5C20 17.33 19.33 18 18.5 18H5.5C4.67 18 4 17.33 4 16.5V13.8C4.9 13.55 5.5 12.85 5.5 12C5.5 11.15 4.9 10.45 4 10.2V7.5Z"
+      fill="#FACC15"
+      stroke={OUTLINE}
+      strokeWidth="1.6"
+    />
+    <path
+      d="M12 8.8L12.95 10.75L15.1 11.05L13.55 12.55L13.9 14.7L12 13.7L10.1 14.7L10.45 12.55L8.9 11.05L11.05 10.75L12 8.8Z"
+      fill="#B45309"
+    />
+  </svg>
+);
+
+export const BearAvatarIcon: React.FC<{
+  bearId: BearId;
+  className?: string;
+}> = ({ bearId, className = 'w-12 h-12' }) => {
+  const bear = BEAR_BY_ID[bearId];
+  return (
+    <div
+      className={`rounded-2xl overflow-hidden border-2 bg-[#1C1109] flex items-center justify-center shrink-0 shadow ${className}`}
+      style={{ borderColor: bear.accentColor }}
+    >
+      <svg viewBox="0 0 40 40" className="w-[90%] h-[90%]" aria-hidden="true">
+        {/* Ears */}
+        <circle cx="11" cy="12" r="5" fill={bear.furColor} stroke={OUTLINE} strokeWidth="1.8" />
+        <circle cx="29" cy="12" r="5" fill={bear.furColor} stroke={OUTLINE} strokeWidth="1.8" />
+        <circle cx="11" cy="12" r="2.2" fill={bear.snoutColor} opacity="0.85" />
+        <circle cx="29" cy="12" r="2.2" fill={bear.snoutColor} opacity="0.85" />
+        {/* Head */}
+        <rect
+          x="8"
+          y="11"
+          width="24"
+          height="22"
+          rx="9"
+          fill={bear.furColor}
+          stroke={OUTLINE}
+          strokeWidth="2"
+        />
+        {/* Panda eye patches */}
+        {bearId === 'panda_bear' && (
+          <>
+            <ellipse cx="14.5" cy="19.5" rx="3.4" ry="2.9" fill="#1E293B" />
+            <ellipse cx="25.5" cy="19.5" rx="3.4" ry="2.9" fill="#1E293B" />
+          </>
+        )}
+        {/* Eyes */}
+        <circle cx="14.5" cy="19.5" r="1.7" fill={bearId === 'panda_bear' ? '#FFFFFF' : '#111827'} />
+        <circle cx="25.5" cy="19.5" r="1.7" fill={bearId === 'panda_bear' ? '#FFFFFF' : '#111827'} />
+        {/* Snout */}
+        <ellipse
+          cx="20"
+          cy="26"
+          rx="6.5"
+          ry="4.8"
+          fill={bearId === 'panda_bear' ? '#E2E8F0' : bear.snoutColor}
+          stroke={OUTLINE}
+          strokeWidth="1.3"
+        />
+        <ellipse cx="20" cy="24.4" rx="2.3" ry="1.6" fill="#111827" />
+        <path
+          d="M17.5 27.6C18.8 28.8 21.2 28.8 22.5 27.6"
+          stroke={OUTLINE}
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />
+        {/* Accent Bandana/Bow */}
+        <path d="M13 32.5H27" stroke={bear.accentColor} strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    </div>
+  );
+};
+
+export const SprinklerSvgIcon: React.FC<{
+  sprinklerId: SprinklerId;
+  className?: string;
+}> = ({ sprinklerId, className = 'w-10 h-10' }) => {
+  const sp = SPRINKLER_BY_ID[sprinklerId];
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <rect x="17" y="18" width="6" height="15" rx="2" fill={sp.color} stroke={OUTLINE} strokeWidth="1.8" />
+      <rect x="11" y="30" width="18" height="4" rx="2" fill={sp.accentColor} stroke={OUTLINE} strokeWidth="1.6" />
+      <circle cx="20" cy="15" r="6" fill={sp.accentColor} stroke={OUTLINE} strokeWidth="1.8" />
+      <path d="M12 12L7 8M28 12L33 8M20 8V4" stroke="#38BDF8" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
+  );
+};
+
+export const HotbarItemSvgIcon: React.FC<{
+  itemId: HotbarItemId;
+  sprinklerId?: SprinklerId | null;
+  className?: string;
+}> = ({ itemId, sprinklerId, className = 'w-7 h-7' }) => {
+  if (itemId === 'sprinkler') {
+    return (
+      <SprinklerSvgIcon
+        sprinklerId={sprinklerId ?? 'basic_sprinkler'}
+        className={className}
+      />
+    );
+  }
+  if (itemId === 'treat') {
+    return <TreatSvgIcon className={className} />;
+  }
+  if (itemId === 'strawberry') {
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <path
+          d="M18 31C12 28 8 21 9 14C9.5 10.5 13 9 18 9C23 9 26.5 10.5 27 14C28 21 24 28 18 31Z"
+          fill="#F43F5E"
+          stroke={OUTLINE}
+          strokeWidth="1.8"
+        />
+        <path d="M12 10L15 6L18 9L21 6L24 10Z" fill="#22C55E" stroke={OUTLINE} strokeWidth="1.4" />
+        <circle cx="15" cy="16" r="1" fill="#FEF08A" />
+        <circle cx="21" cy="17" r="1" fill="#FEF08A" />
+        <circle cx="18" cy="22" r="1" fill="#FEF08A" />
+      </svg>
+    );
+  }
+  if (itemId === 'blueberry') {
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <circle cx="18" cy="19" r="10" fill="#3B82F6" stroke={OUTLINE} strokeWidth="1.8" />
+        <circle cx="15" cy="16" r="2.2" fill="#93C5FD" opacity="0.65" />
+        <path d="M14 10L18 12L22 10L20 7.5H16L14 10Z" fill="#1D4ED8" stroke={OUTLINE} strokeWidth="1.3" />
+      </svg>
+    );
+  }
+  if (itemId === 'pineapple') {
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <path d="M13 11L15 5L18 9L21 5L23 11Z" fill="#22C55E" stroke={OUTLINE} strokeWidth="1.4" />
+        <rect x="11" y="11" width="14" height="19" rx="6" fill="#FACC15" stroke={OUTLINE} strokeWidth="1.8" />
+        <path d="M13 17L23 23M23 17L13 23" stroke="#B45309" strokeWidth="1.3" />
+      </svg>
+    );
+  }
+  if (itemId === 'sunflower_seed') {
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <path
+          d="M18 6C22 10 24 17 23 24C22.2 28 20.2 30 18 30C15.8 30 13.8 28 13 24C12 17 14 10 18 6Z"
+          fill="#292524"
+          stroke={OUTLINE}
+          strokeWidth="1.8"
+        />
+        <path d="M18 9V28" stroke="#E7E5E4" strokeWidth="2.2" strokeLinecap="round" />
+        <path d="M15 14C14.5 18 14.5 22 15.5 26" stroke="#A8A29E" strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  // stinger
+  return (
+    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+      <path
+        d="M27 7L17 24L11 29L13 19L27 7Z"
+        fill="#FB7185"
+        stroke={OUTLINE}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path d="M14 21L19 25" stroke="#FEF08A" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+};
+
+export const MaskSvgIcon: React.FC<{
+  maskId: MaskId;
+  className?: string;
+}> = ({ maskId, className = 'w-10 h-10' }) => {
+  const m = MASK_BY_ID[maskId];
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <path
+        d="M8 14C8 9.5 13 6 20 6C27 6 32 9.5 32 14V25C32 30.5 26.5 35 20 35C13.5 35 8 30.5 8 25V14Z"
+        fill={m.color}
+        stroke={OUTLINE}
+        strokeWidth="2"
+      />
+      <rect x="11" y="15" width="7" height="5" rx="2" fill={m.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
+      <rect x="22" y="15" width="7" height="5" rx="2" fill={m.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
+      <circle cx="20" cy="9" r="3" fill={m.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
+      <path d="M16 26C18 28 22 28 24 26" stroke={m.accentColor} strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+};
+
+export const BootsSvgIcon: React.FC<{
+  bootsId: BootsId;
+  className?: string;
+}> = ({ bootsId, className = 'w-10 h-10' }) => {
+  const b = BOOTS_BY_ID[bootsId];
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <path
+        d="M11 8H22V23L31 25C32.5 25.5 33.5 27 33.5 29V32H9V10C9 8.9 9.9 8 11 8Z"
+        fill={b.color}
+        stroke={OUTLINE}
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <rect x="9" y="8" width="13" height="4.5" rx="1.5" fill={b.accentColor} stroke={OUTLINE} strokeWidth="1.5" />
+      <rect x="9" y="29.5" width="24.5" height="3.5" rx="1.5" fill={b.accentColor} stroke={OUTLINE} strokeWidth="1.4" />
+    </svg>
+  );
+};
+
+export const BeltSvgIcon: React.FC<{
+  beltId: BeltId;
+  className?: string;
+}> = ({ beltId, className = 'w-10 h-10' }) => {
+  const belt = BELT_BY_ID[beltId];
+  return (
+    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
+      <rect x="4" y="15" width="32" height="10" rx="3" fill={belt.color} stroke={OUTLINE} strokeWidth="2" />
+      <rect x="14" y="12.5" width="12" height="15" rx="3" fill={belt.accentColor} stroke={OUTLINE} strokeWidth="2" />
+      <rect x="17.5" y="16" width="5" height="8" rx="1.2" fill={belt.color} stroke={OUTLINE} strokeWidth="1.2" />
+    </svg>
   );
 };
