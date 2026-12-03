@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { soundEngine } from './game/audio';
 import {
   BADGE_BY_ID,
-  BEAR_BY_ID,
   BEE_MUTATION_META,
   BEEQUIP_BY_ID,
   BELT_BY_ID,
@@ -44,8 +43,6 @@ import {
   buyTreatsPack,
   buyWaxItem,
   claimBadgeReward,
-  claimBearQuest,
-  claimBeesmasGiftSave,
   claimFreeAntPass,
   claimFreeRoboPass,
   claimMetaMilestone,
@@ -64,7 +61,6 @@ import {
   forgeOrRerollMoonAmulet,
   forgeOrRerollStarAmulet,
   forgeOrRerollStickBugAmulet,
-  getActiveQuestTrackers,
   getBackpackCapacity,
   getConvertRatePerSec,
   getCurrentBackpack,
@@ -86,7 +82,6 @@ import {
   hatchInventoryEgg,
   importSaveStateFromText,
   isBackpackFull,
-  isBeesmasActive,
   isPlanterReady,
   LEGACY_SAVE_STORAGE_KEY_V3,
   LEGACY_SAVE_STORAGE_KEY_V4,
@@ -113,12 +108,10 @@ import type {
   AutoJellyTarget,
   BackpackId,
   BadgeId,
-  BearId,
   BeequipId,
   BeltId,
   BlenderRecipeId,
   BootsId,
-  CannonId,
   ConsumableItemId,
   DriveItemId,
   EggHatchResult,
@@ -143,7 +136,7 @@ import type {
   ToolId,
   WaxItemId,
 } from './game/types';
-import { BearDialogModal } from './components/BearDialogModal';
+import { BeeInspectorPanel } from './components/BeeInspectorPanel';
 import { EggHatchModal } from './components/EggHatchModal';
 import { HudOverlay, type WorkshopTab } from './components/HudOverlay';
 import { MemoryMatchModal } from './components/MemoryMatchModal';
@@ -202,8 +195,10 @@ export default function App() {
     tierId: MemoryMatchTierId;
     cards: MemoryMatchCard[];
   } | null>(null);
-  const [dialogBearId, setDialogBearId] = useState<BearId | null>(null);
-  const dialogBearIdRef = useRef<BearId | null>(null);
+  const [selectedBeeUid, setSelectedBeeUid] = useState<string | null>(null);
+  const selectedBeeUidRef = useRef<string | null>(null);
+  const [swapSourceUid, setSwapSourceUid] = useState<string | null>(null);
+  const [replaceSelectedSlot, setReplaceSelectedSlot] = useState(false);
 
   const [hud, setHud] = useState<HudSnapshot>(() => {
     const s = initialRef.current.save;
@@ -248,10 +243,7 @@ export default function App() {
       buffs: [],
       hotbarSlots: getHotbarSlots(s),
       hotbarCounts,
-      activeQuests: getActiveQuestTrackers(s),
-      nearBear: null,
       nearDispenser: null,
-      nearCannon: null,
       converting: false,
       banner: null,
       bossBar: null,
@@ -275,10 +267,11 @@ export default function App() {
       meteorShowerCooldownSec: getMeteorShowerCooldownRemainingSec(s),
       gumdropRainRemainingSec: 0,
       gumdropRainCooldownSec: getGumdropRainCooldownRemainingSec(s),
-      beesmasActive: isBeesmasActive(s),
       antChallenge: null,
       antPassCount: getItemCount(s, 'ant_pass'),
       readyEventsCount: 0,
+      zoomScale: 1,
+      selectedBeeUid: null,
     };
   });
 
@@ -324,8 +317,9 @@ export default function App() {
   }, [phase]);
 
   useEffect(() => {
-    dialogBearIdRef.current = dialogBearId;
-  }, [dialogBearId]);
+    selectedBeeUidRef.current = selectedBeeUid;
+    engineRef.current?.setSelectedBeeUid(selectedBeeUid);
+  }, [selectedBeeUid]);
 
   useEffect(() => {
     soundEngine.setMuted(save.muted);
@@ -361,9 +355,13 @@ export default function App() {
       getSaveState: () => saveRef.current,
       setSaveState: updateSave,
       onHudUpdate: (snapshot) => setHud(snapshot),
-      onOpenBearDialog: (bearId) => {
+      onSelectHiveBee: (beeUid) => {
         engineRef.current?.clearInputs();
-        setDialogBearId(bearId);
+        setSelectedBeeUid((prev) => (prev === beeUid ? null : beeUid));
+      },
+      onOpenWindShrine: () => {
+        engineRef.current?.clearInputs();
+        setActiveTab('map');
       },
     });
     engine.setPhase(phaseRef.current);
@@ -394,9 +392,9 @@ export default function App() {
         return;
       }
 
-      if (e.code === 'Escape' && dialogBearIdRef.current) {
+      if (e.code === 'Escape' && selectedBeeUidRef.current) {
         e.preventDefault();
-        setDialogBearId(null);
+        setSelectedBeeUid(null);
         return;
       }
 
@@ -921,14 +919,6 @@ export default function App() {
     return ok;
   };
 
-  const handleLaunchCannon = (cannonId: CannonId): boolean => {
-    const ok = engineRef.current?.launchCannonById(cannonId) ?? false;
-    if (ok) {
-      setActiveTab(null);
-    }
-    return ok;
-  };
-
   const handlePlantMagicBean = () => {
     const ok = engineRef.current?.plantMagicBeanOnCurrentField() ?? false;
     if (ok) {
@@ -962,37 +952,6 @@ export default function App() {
     if (ok) {
       setActiveTab(null);
     }
-  };
-
-  const handleToggleBeesmas = () => {
-    const now = Date.now();
-    const next = toggleBeesmasMode(saveRef.current, undefined, now);
-    saveRef.current = next;
-    setSave(next);
-    const active = isBeesmasActive(next, now);
-    soundEngine.playBeesmasChime();
-    engineRef.current?.announceBanner(
-      active ? 'Сезон Пчелождества (Beesmas) включён!' : 'Сезон Пчелождества выключен',
-      '#38BDF8',
-    );
-  };
-
-  const handleClaimBeesmasGift = () => {
-    const res = claimBeesmasGiftSave(saveRef.current, Date.now());
-    if (!res.ok || !res.summary) return;
-    saveRef.current = res.state;
-    setSave(res.state);
-    soundEngine.playBeesmasChime();
-    engineRef.current?.triggerBeesmasGiftEffect();
-    if (res.summary.giftedFestiveBee) {
-      setTimeout(() => engineRef.current?.syncBees(res.state), 0);
-    }
-    engineRef.current?.announceBanner(
-      res.summary.giftedFestiveBee
-        ? 'Подарок Beesmas: Праздничная пчела и дары!'
-        : `Подарок Beesmas: +${res.summary.honey} мёда и +${res.summary.tickets}🎫!`,
-      '#FB7185',
-    );
   };
 
   const handleOpenMemoryMatch = (tierId: MemoryMatchTierId) => {
@@ -1042,19 +1001,6 @@ export default function App() {
     if (ok) {
       setActiveTab(null);
     }
-  };
-
-  const handleClaimBearQuest = (bearId: BearId) => {
-    const res = claimBearQuest(saveRef.current, bearId);
-    if (!res.ok) return;
-    saveRef.current = res.state;
-    setSave(res.state);
-    soundEngine.playQuestComplete();
-    const bear = BEAR_BY_ID[bearId];
-    engineRef.current?.announceBanner(
-      `${bear.name}: «${res.questTitle}» сдан!`,
-      bear.accentColor,
-    );
   };
 
   const handleBuyBeequip = (beequipId: BeequipId) => {
@@ -1246,7 +1192,8 @@ export default function App() {
     saveRef.current = res.state;
     setSave(res.state);
     setActiveTab(null);
-    setDialogBearId(null);
+    setSelectedBeeUid(null);
+    setSwapSourceUid(null);
     try {
       window.localStorage.setItem(SAVE_STORAGE_KEY, serializeSaveState(res.state));
     } catch {
@@ -1264,7 +1211,8 @@ export default function App() {
     saveRef.current = fresh;
     setSave(fresh);
     setActiveTab(null);
-    setDialogBearId(null);
+    setSelectedBeeUid(null);
+    setSwapSourceUid(null);
     engineRef.current?.syncBees(fresh);
     engineRef.current?.notifyLocationChanged();
     setPhase('playing');
@@ -1294,6 +1242,10 @@ export default function App() {
           pointerDownRef.current = false;
           engineRef.current?.handlePointerUp();
         }}
+        onWheel={(e) => {
+          if (phaseRef.current !== 'playing') return;
+          engineRef.current?.adjustZoom(e.deltaY < 0 ? 0.1 : -0.1);
+        }}
         className="block w-full h-full cursor-pointer touch-none"
       />
 
@@ -1320,10 +1272,7 @@ export default function App() {
           }
           onUseHotbarSlot={(slot) => engineRef.current?.useHotbarSlot(slot)}
           onInteractNearby={() => engineRef.current?.interactNearby()}
-          onOpenBearDialog={(bearId) => {
-            engineRef.current?.clearInputs();
-            setDialogBearId(bearId);
-          }}
+          onSetZoomScale={(z) => engineRef.current?.setZoomScale(z)}
         />
       )}
 
@@ -1337,6 +1286,12 @@ export default function App() {
           rogueHint={hud.rogueHint}
           hud={hud}
           openRoboSectionTrigger={openRoboSectionTrigger}
+          selectedBeeUid={selectedBeeUid}
+          onSelectBeeUid={setSelectedBeeUid}
+          swapSourceUid={swapSourceUid}
+          onSetSwapSourceUid={setSwapSourceUid}
+          replaceSelectedSlot={replaceSelectedSlot}
+          onSetReplaceSelectedSlot={setReplaceSelectedSlot}
           onClose={() => setActiveTab(null)}
           onSwitchTab={handleSwitchTab}
           onBuyAndHatchEgg={handleBuyAndHatchEgg}
@@ -1344,13 +1299,7 @@ export default function App() {
           onBuyHiveSlot={handleBuyHiveSlot}
           onBuyTreats={handleBuyTreats}
           onBuyStarTreat={handleBuyStarTreat}
-          onFeedBee={handleFeedBee}
-          onGiveStarTreat={handleGiveStarTreat}
-          onTransformBeeWithJelly={handleTransformBeeWithJelly}
-          onAutoTransformBeeWithJelly={handleAutoTransformBeeWithJelly}
           onSwapHiveBees={handleSwapHiveBees}
-          onFeedNeonberry={handleFeedNeonberry}
-          onFeedBitterberry={handleFeedBitterberry}
           onBuyOrEquipTool={handleBuyOrEquipTool}
           onBuyOrEquipBackpack={handleBuyOrEquipBackpack}
           onBuyOrEquipSprinkler={handleBuyOrEquipSprinkler}
@@ -1372,23 +1321,15 @@ export default function App() {
           onSwapHotbarSlots={handleSwapHotbarSlots}
           onTeleportToField={handleTeleportToField}
           onTeleportToHive={handleTeleportToHive}
-          onLaunchCannon={handleLaunchCannon}
           onPlantMagicBean={handlePlantMagicBean}
           onStartHoneystorm={handleStartHoneystorm}
           onStartStickBug={handleStartStickBug}
           onStartMeteorShower={handleStartMeteorShower}
           onStartGumdropRain={handleStartGumdropRain}
-          onToggleBeesmas={handleToggleBeesmas}
-          onClaimBeesmasGift={handleClaimBeesmasGift}
           onOpenMemoryMatch={handleOpenMemoryMatch}
           onClaimFreeAntPass={handleClaimFreeAntPass}
           onBuyAntPass={handleBuyAntPass}
           onStartAntChallenge={handleStartAntChallenge}
-          onOpenBearDialog={(bearId) => {
-            engineRef.current?.clearInputs();
-            setDialogBearId(bearId);
-          }}
-          onClaimBearQuest={handleClaimBearQuest}
           onBuyBeequip={handleBuyBeequip}
           onBuyWax={handleBuyWax}
           onEquipBeequip={handleEquipBeequip}
@@ -1410,14 +1351,32 @@ export default function App() {
         />
       )}
 
-      {phase === 'playing' && dialogBearId && (
-        <BearDialogModal
-          bearId={dialogBearId}
-          save={save}
-          onClaimQuest={handleClaimBearQuest}
-          onClose={() => setDialogBearId(null)}
-        />
-      )}
+      {phase === 'playing' &&
+        selectedBeeUid &&
+        !hatchResult &&
+        !memoryMatchSession && (
+          <BeeInspectorPanel
+            save={save}
+            beeUid={selectedBeeUid}
+            swapSourceUid={swapSourceUid}
+            replaceSelectedSlot={replaceSelectedSlot}
+            onSetReplaceSelectedSlot={setReplaceSelectedSlot}
+            onStartSwap={(uid) => {
+              setSwapSourceUid((prev) => (prev === uid ? null : uid));
+              setActiveTab('swarm');
+            }}
+            onFeedBee={handleFeedBee}
+            onGiveStarTreat={handleGiveStarTreat}
+            onTransformBeeWithJelly={handleTransformBeeWithJelly}
+            onAutoTransformBeeWithJelly={handleAutoTransformBeeWithJelly}
+            onFeedNeonberry={handleFeedNeonberry}
+            onFeedBitterberry={handleFeedBitterberry}
+            onEquipBeequip={handleEquipBeequip}
+            onUnequipBeequip={handleUnequipBeequip}
+            onApplyWax={handleApplyWax}
+            onClose={() => setSelectedBeeUid(null)}
+          />
+        )}
 
       {phase === 'playing' && hatchResult && (
         <EggHatchModal
@@ -1441,7 +1400,8 @@ export default function App() {
           onResume={() => setPhase('playing')}
           onTitle={() => {
             setActiveTab(null);
-            setDialogBearId(null);
+            setSelectedBeeUid(null);
+            setSwapSourceUid(null);
             setPhase('title');
           }}
           onReset={handleResetProgress}

@@ -91,6 +91,14 @@ export interface EngineRuntimeContext {
   getTokens(): AbilityTokenEntity[];
   activateToken(token: AbilityTokenEntity): void;
   getActiveField(save: GameSaveState): FieldDef;
+  isPlayerOnField(): boolean;
+  isConverting(): boolean;
+  onBeeConvertedAtHive(
+    bee: BeeActor,
+    pollenAmount: number,
+    cellPos: { x: number; y: number },
+  ): void;
+  tryAwakenStingerNear(x: number, y: number, range: number): boolean;
   onFieldPollenGathered(fieldId: FieldId, amount: number): void;
   tryAttackWorldEventTarget(
     playerX: number,

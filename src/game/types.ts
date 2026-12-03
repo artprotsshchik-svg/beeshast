@@ -333,6 +333,7 @@ export type ActiveBuffs = Record<BuffId, BuffStackState>;
 export interface BuffHudEntry {
   id: BuffId;
   label: string;
+  shortDesc?: string;
   stacks: number;
   sec: number;
   maxSec: number;
@@ -1447,7 +1448,7 @@ export interface TabBadgeCounts {
   shop: number;
   inventory: number;
   map: number;
-  quests: number;
+  ranks: number;
   newLocations: number;
 }
 
@@ -1500,30 +1501,16 @@ export interface HudSnapshot {
   hotbarSlots: HotbarAssignableId[];
   hotbarCounts: Record<HotbarAssignableId, number>;
   blenderQueue: BlenderJob | null;
-  activeQuests: ActiveQuestTrackerEntry[];
-  nearBear: {
-    id: BearId;
-    name: string;
-    role: string;
-    questTitle: string;
-    canComplete: boolean;
-  } | null;
   nearDispenser: {
     id: DispenserId;
     name: string;
     ready: boolean;
     remainingSec: number;
   } | null;
-  nearCannon?: {
-    id: CannonId;
-    name: string;
-    targetFieldId: FieldId;
-    targetFieldName: string;
-    unlocked: boolean;
-    requiredBees: number;
-  } | null;
   converting: boolean;
   banner: BannerMessage | null;
+  zoomScale: number;
+  selectedBeeUid?: string | null;
   bossBar: {
     kind: BossKind;
     name: string;
@@ -1535,7 +1522,7 @@ export interface HudSnapshot {
     isRogue?: boolean;
   } | null;
   rogueHint?: {
-    kind: 'stinger' | 'vicious_bee' | 'windy_bee';
+    kind: 'stinger' | 'vicious_bee';
     fieldId: FieldId;
     label: string;
   } | null;
@@ -1607,7 +1594,6 @@ export interface HudSnapshot {
   meteorShowerCooldownSec?: number;
   gumdropRainRemainingSec?: number;
   gumdropRainCooldownSec?: number;
-  beesmasActive?: boolean;
   antChallenge?: {
     active: boolean;
     wave: number;

@@ -3,6 +3,8 @@ import { THEME } from '../theme';
 import type { FlowerStyle, PollenColor } from '../types';
 import type { FlowerEntity } from './types';
 
+const FLOWER_INK = 'rgba(35, 23, 15, 0.52)';
+
 function drawBlossomShape(
   sctx: CanvasRenderingContext2D,
   cx: number,
@@ -21,104 +23,153 @@ function drawBlossomShape(
         ? THEME.flowers.specialCores.buff
         : pal.core;
 
-  // Soft plastic underside shade for subtle 2.5D depth (no dark outlines)
+  // Crisp 2-leaf basal foliage under blooms (skip mushroom/cactus)
+  if (style !== 'mushroom' && style !== 'cactus') {
+    sctx.fillStyle = isWilted ? '#94A3B8' : '#16A34A';
+    sctx.strokeStyle = FLOWER_INK;
+    sctx.lineWidth = 1;
+    sctx.beginPath();
+    sctx.ellipse(cx - radius * 0.62, cy + radius * 0.44, radius * 0.5, radius * 0.25, -0.45, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.stroke();
+    sctx.beginPath();
+    sctx.ellipse(cx + radius * 0.62, cy + radius * 0.44, radius * 0.5, radius * 0.25, 0.45, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.stroke();
+  }
+
   if (style === 'mushroom') {
+    // Plump cream mushroom stalk with outline
+    sctx.fillStyle = isWilted ? '#CBD5E1' : '#FEF3C7';
+    sctx.strokeStyle = FLOWER_INK;
+    sctx.lineWidth = 1.2;
+    sctx.beginPath();
+    sctx.roundRect(cx - radius * 0.28, cy - 1, radius * 0.56, radius * 0.74, 3);
+    sctx.fill();
+    sctx.stroke();
+
+    // Underside gills shade
     sctx.fillStyle = pal.shade;
     sctx.beginPath();
-    sctx.ellipse(cx, cy + 2, radius * 0.92, radius * 0.56, 0, 0, Math.PI * 2);
+    sctx.ellipse(cx, cy + 2, radius * 0.96, radius * 0.56, 0, 0, Math.PI * 2);
     sctx.fill();
 
+    // Sculpted mushroom cap with outline
     const grad = sctx.createRadialGradient(
-      cx - radius * 0.25,
-      cy - radius * 0.35,
-      radius * 0.1,
+      cx - radius * 0.28,
+      cy - radius * 0.4,
+      radius * 0.12,
       cx,
       cy,
-      radius,
+      radius * 1.04,
     );
     grad.addColorStop(0, pal.highlight);
     grad.addColorStop(0.55, pal.petal);
     grad.addColorStop(1, pal.shade);
     sctx.fillStyle = grad;
     sctx.beginPath();
-    sctx.ellipse(cx, cy - 1, radius * 0.94, radius * 0.68, 0, Math.PI, 0);
-    sctx.quadraticCurveTo(cx + radius * 0.94, cy + 4, cx, cy + 4);
-    sctx.quadraticCurveTo(cx - radius * 0.94, cy + 4, cx - radius * 0.94, cy - 1);
+    sctx.ellipse(cx, cy - 1, radius * 0.98, radius * 0.74, 0, Math.PI, 0);
+    sctx.quadraticCurveTo(cx + radius * 0.98, cy + 4.5, cx, cy + 4.5);
+    sctx.quadraticCurveTo(cx - radius * 0.98, cy + 4.5, cx - radius * 0.98, cy - 1);
     sctx.closePath();
     sctx.fill();
+    sctx.stroke();
 
+    // Polka dots
     sctx.fillStyle = isWilted
       ? pal.highlight
       : pal.petal === '#FFFFFF'
         ? THEME.flowers.specialCores.mushroomDotOnWhite
         : THEME.flowers.specialCores.mushroomDotDefault;
     sctx.beginPath();
-    sctx.arc(cx - radius * 0.38, cy - 2.2, radius * 0.19, 0, Math.PI * 2);
-    sctx.arc(cx + radius * 0.36, cy - 3.2, radius * 0.17, 0, Math.PI * 2);
-    sctx.arc(cx, cy - 5.2, radius * 0.16, 0, Math.PI * 2);
+    sctx.arc(cx - radius * 0.44, cy - 2.6, radius * 0.21, 0, Math.PI * 2);
+    sctx.arc(cx + radius * 0.4, cy - 3.6, radius * 0.19, 0, Math.PI * 2);
+    sctx.arc(cx + 0.4, cy - 6.2, radius * 0.17, 0, Math.PI * 2);
     sctx.fill();
     return;
   }
 
   if (style === 'sunflower') {
-    // Sunny yellow outer halo petals + distinct brown seed disc
     const outerColor = isWilted ? pal.petal : pal.petal === '#FFFFFF' ? '#FDE047' : pal.petal;
     const outerShade = isWilted ? pal.shade : pal.petal === '#FFFFFF' ? '#F59E0B' : pal.shade;
-    for (let p = 0; p < 8; p++) {
-      const ang = (p / 8) * Math.PI * 2;
-      const px = cx + Math.cos(ang) * radius * 0.62;
-      const py = cy + Math.sin(ang) * radius * 0.5;
+    const petals = 12;
+    for (let p = 0; p < petals; p++) {
+      const ang = (p / petals) * Math.PI * 2;
+      const px = cx + Math.cos(ang) * radius * 0.66;
+      const py = cy + Math.sin(ang) * radius * 0.54;
       sctx.fillStyle = outerShade;
       sctx.beginPath();
-      sctx.arc(px, py + 1.4, radius * 0.36, 0, Math.PI * 2);
+      sctx.ellipse(px, py + 1.5, radius * 0.34, radius * 0.18, ang, 0, Math.PI * 2);
       sctx.fill();
 
       sctx.fillStyle = outerColor;
+      sctx.strokeStyle = FLOWER_INK;
+      sctx.lineWidth = 0.85;
       sctx.beginPath();
-      sctx.arc(px, py, radius * 0.35, 0, Math.PI * 2);
+      sctx.ellipse(px, py, radius * 0.34, radius * 0.17, ang, 0, Math.PI * 2);
       sctx.fill();
+      sctx.stroke();
     }
     sctx.fillStyle = isWilted ? pal.core : THEME.flowers.specialCores.sunflower;
+    sctx.strokeStyle = FLOWER_INK;
+    sctx.lineWidth = 1.2;
     sctx.beginPath();
-    sctx.ellipse(cx, cy, radius * 0.48, radius * 0.38, 0, 0, Math.PI * 2);
+    sctx.ellipse(cx, cy, radius * 0.5, radius * 0.4, 0, 0, Math.PI * 2);
     sctx.fill();
-    sctx.fillStyle = isWilted ? pal.coreShine : 'rgba(255, 255, 255, 0.22)';
+    sctx.stroke();
+
+    sctx.fillStyle = isWilted ? pal.coreShine : '#B45309';
     sctx.beginPath();
-    sctx.ellipse(cx - radius * 0.12, cy - radius * 0.1, radius * 0.18, radius * 0.12, 0, 0, Math.PI * 2);
+    sctx.arc(cx - radius * 0.16, cy - radius * 0.1, radius * 0.08, 0, Math.PI * 2);
+    sctx.arc(cx + radius * 0.16, cy - radius * 0.06, radius * 0.08, 0, Math.PI * 2);
+    sctx.arc(cx, cy + radius * 0.12, radius * 0.08, 0, Math.PI * 2);
     sctx.fill();
     return;
   }
 
   if (style === 'clover') {
-    for (let p = 0; p < 3; p++) {
-      const ang = (p / 3) * Math.PI * 2 - Math.PI / 2;
-      const px = cx + Math.cos(ang) * radius * 0.44;
-      const py = cy + Math.sin(ang) * radius * 0.37;
+    for (let p = 0; p < 4; p++) {
+      const ang = (p / 4) * Math.PI * 2 - Math.PI / 4;
+      const px = cx + Math.cos(ang) * radius * 0.46;
+      const py = cy + Math.sin(ang) * radius * 0.38;
       sctx.fillStyle = pal.shade;
       sctx.beginPath();
-      sctx.arc(px, py + 1.5, radius * 0.44, 0, Math.PI * 2);
+      sctx.arc(px, py + 1.6, radius * 0.4, 0, Math.PI * 2);
       sctx.fill();
 
       sctx.fillStyle = pal.petal;
+      sctx.strokeStyle = FLOWER_INK;
+      sctx.lineWidth = 1;
       sctx.beginPath();
-      sctx.arc(px, py, radius * 0.43, 0, Math.PI * 2);
+      sctx.arc(px, py, radius * 0.39, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.stroke();
+
+      sctx.fillStyle = pal.highlight;
+      sctx.beginPath();
+      sctx.arc(px - radius * 0.09, py - radius * 0.09, radius * 0.16, 0, Math.PI * 2);
       sctx.fill();
     }
     sctx.fillStyle = coreColor;
+    sctx.strokeStyle = FLOWER_INK;
+    sctx.lineWidth = 1;
     sctx.beginPath();
-    sctx.arc(cx, cy, radius * 0.27, 0, Math.PI * 2);
+    sctx.arc(cx, cy, radius * 0.25, 0, Math.PI * 2);
     sctx.fill();
+    sctx.stroke();
     return;
   }
 
   if (style === 'spider' || style === 'mountain_top') {
+    const pts = style === 'mountain_top' ? 12 : 16;
+    const innerR = style === 'mountain_top' ? 0.42 : 0.34;
     sctx.fillStyle = pal.shade;
     sctx.beginPath();
-    for (let p = 0; p < 12; p++) {
-      const ang = (p / 12) * Math.PI * 2 - Math.PI / 2;
-      const r = p % 2 === 0 ? radius * 0.98 : radius * 0.42;
+    for (let p = 0; p < pts; p++) {
+      const ang = (p / pts) * Math.PI * 2 - Math.PI / 2;
+      const r = p % 2 === 0 ? radius * 1.02 : radius * innerR;
       const px = cx + Math.cos(ang) * r;
-      const py = cy + 1.6 + Math.sin(ang) * r * 0.84;
+      const py = cy + 1.8 + Math.sin(ang) * r * 0.84;
       if (p === 0) sctx.moveTo(px, py);
       else sctx.lineTo(px, py);
     }
@@ -126,10 +177,12 @@ function drawBlossomShape(
     sctx.fill();
 
     sctx.fillStyle = pal.petal;
+    sctx.strokeStyle = FLOWER_INK;
+    sctx.lineWidth = 1;
     sctx.beginPath();
-    for (let p = 0; p < 12; p++) {
-      const ang = (p / 12) * Math.PI * 2 - Math.PI / 2;
-      const r = p % 2 === 0 ? radius * 0.96 : radius * 0.42;
+    for (let p = 0; p < pts; p++) {
+      const ang = (p / pts) * Math.PI * 2 - Math.PI / 2;
+      const r = p % 2 === 0 ? radius : radius * innerR;
       const px = cx + Math.cos(ang) * r;
       const py = cy + Math.sin(ang) * r * 0.84;
       if (p === 0) sctx.moveTo(px, py);
@@ -137,117 +190,180 @@ function drawBlossomShape(
     }
     sctx.closePath();
     sctx.fill();
+    sctx.stroke();
 
+    sctx.fillStyle = coreColor;
+    sctx.beginPath();
+    sctx.arc(cx, cy, radius * 0.27, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.stroke();
+    sctx.fillStyle = pal.coreShine;
+    sctx.beginPath();
+    sctx.arc(cx - radius * 0.08, cy - radius * 0.08, radius * 0.1, 0, Math.PI * 2);
+    sctx.fill();
+    return;
+  }
+
+  if (style === 'rose') {
+    sctx.fillStyle = pal.shade;
+    sctx.strokeStyle = FLOWER_INK;
+    sctx.lineWidth = 1.1;
+    sctx.beginPath();
+    sctx.ellipse(cx, cy + 1.6, radius * 0.94, radius * 0.78, 0, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.stroke();
+
+    for (let p = 0; p < 5; p++) {
+      const ang = (p / 5) * Math.PI * 2;
+      sctx.fillStyle = pal.petal;
+      sctx.beginPath();
+      sctx.ellipse(
+        cx + Math.cos(ang) * radius * 0.28,
+        cy + Math.sin(ang) * radius * 0.22,
+        radius * 0.64,
+        radius * 0.5,
+        ang,
+        0,
+        Math.PI * 2,
+      );
+      sctx.fill();
+      sctx.stroke();
+    }
+
+    sctx.fillStyle = pal.highlight;
+    sctx.beginPath();
+    sctx.ellipse(cx, cy - 1.2, radius * 0.48, radius * 0.38, 0, 0, Math.PI * 2);
+    sctx.fill();
+
+    sctx.fillStyle = coreColor;
+    sctx.beginPath();
+    sctx.arc(cx, cy - 1, radius * 0.22, 0, Math.PI * 2);
+    sctx.fill();
+    return;
+  }
+
+  if (style === 'strawberry') {
+    for (let p = 0; p < 5; p++) {
+      const ang = (p / 5) * Math.PI * 2 - Math.PI / 2;
+      const px = cx + Math.cos(ang) * radius * 0.46;
+      const py = cy + Math.sin(ang) * radius * 0.38;
+      sctx.fillStyle = pal.shade;
+      sctx.beginPath();
+      sctx.arc(px, py + 1.5, radius * 0.39, 0, Math.PI * 2);
+      sctx.fill();
+
+      sctx.fillStyle = pal.petal;
+      sctx.strokeStyle = FLOWER_INK;
+      sctx.lineWidth = 1;
+      sctx.beginPath();
+      sctx.arc(px, py, radius * 0.38, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.stroke();
+    }
     sctx.fillStyle = coreColor;
     sctx.beginPath();
     sctx.arc(cx, cy, radius * 0.28, 0, Math.PI * 2);
     sctx.fill();
-    return;
-  }
-
-  if (style === 'rose' || style === 'strawberry') {
-    sctx.fillStyle = pal.shade;
-    sctx.beginPath();
-    sctx.ellipse(cx, cy + 1.4, radius * 0.9, radius * 0.74, 0, 0, Math.PI * 2);
-    sctx.fill();
-
-    sctx.fillStyle = pal.petal;
-    sctx.beginPath();
-    sctx.ellipse(cx, cy - 0.5, radius * 0.86, radius * 0.7, 0, 0, Math.PI * 2);
-    sctx.fill();
-
-    sctx.fillStyle = pal.highlight;
-    sctx.beginPath();
-    sctx.ellipse(cx, cy - 1.5, radius * 0.56, radius * 0.44, 0, 0, Math.PI * 2);
-    sctx.fill();
-
-    sctx.fillStyle = coreColor;
-    sctx.beginPath();
-    sctx.arc(cx, cy - 1, radius * 0.24, 0, Math.PI * 2);
-    sctx.fill();
+    sctx.stroke();
+    if (!isWilted) {
+      sctx.fillStyle = '#E11D48';
+      sctx.beginPath();
+      sctx.arc(cx + radius * 0.52, cy + radius * 0.36, radius * 0.24, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.stroke();
+    }
     return;
   }
 
   if (style === 'bamboo' || style === 'pine_tree') {
-    for (const [dx, dy] of [
-      [-radius * 0.42, 1.2],
-      [radius * 0.42, 1.2],
-      [0, -radius * 0.44],
-    ] as const) {
+    for (const ang of [-2.2, -0.9, 0.35]) {
+      const px = cx + Math.cos(ang) * radius * 0.48;
+      const py = cy + Math.sin(ang) * radius * 0.38;
       sctx.fillStyle = pal.shade;
       sctx.beginPath();
-      sctx.ellipse(cx + dx, cy + dy + 1.5, radius * 0.42, radius * 0.34, 0, 0, Math.PI * 2);
+      sctx.ellipse(px, py + 1.5, radius * 0.46, radius * 0.26, ang, 0, Math.PI * 2);
       sctx.fill();
 
       sctx.fillStyle = pal.petal;
+      sctx.strokeStyle = FLOWER_INK;
+      sctx.lineWidth = 1;
       sctx.beginPath();
-      sctx.ellipse(cx + dx, cy + dy, radius * 0.42, radius * 0.34, 0, 0, Math.PI * 2);
+      sctx.ellipse(px, py, radius * 0.46, radius * 0.26, ang, 0, Math.PI * 2);
       sctx.fill();
+      sctx.stroke();
     }
     sctx.fillStyle = coreColor;
     sctx.beginPath();
-    sctx.arc(cx, cy - 0.8, radius * 0.26, 0, Math.PI * 2);
+    sctx.arc(cx, cy - 0.5, radius * 0.28, 0, Math.PI * 2);
     sctx.fill();
+    sctx.stroke();
     return;
   }
 
   if (style === 'pumpkin' || style === 'pineapple') {
     for (let p = 0; p < 6; p++) {
       const ang = (p / 6) * Math.PI * 2;
-      const px = cx + Math.cos(ang) * radius * 0.48;
-      const py = cy + Math.sin(ang) * radius * 0.4;
+      const px = cx + Math.cos(ang) * radius * 0.5;
+      const py = cy + Math.sin(ang) * radius * 0.42;
       sctx.fillStyle = pal.shade;
       sctx.beginPath();
-      sctx.ellipse(px, py + 1.5, radius * 0.42, radius * 0.32, ang, 0, Math.PI * 2);
+      sctx.ellipse(px, py + 1.5, radius * 0.42, radius * 0.3, ang, 0, Math.PI * 2);
       sctx.fill();
 
       sctx.fillStyle = pal.petal;
+      sctx.strokeStyle = FLOWER_INK;
+      sctx.lineWidth = 1;
       sctx.beginPath();
-      sctx.ellipse(px, py, radius * 0.42, radius * 0.32, ang, 0, Math.PI * 2);
+      sctx.ellipse(px, py, radius * 0.42, radius * 0.3, ang, 0, Math.PI * 2);
       sctx.fill();
+      sctx.stroke();
     }
     sctx.fillStyle = isWilted
       ? pal.core
       : style === 'pumpkin'
         ? THEME.flowers.specialCores.pumpkin
         : THEME.flowers.specialCores.pineapple;
+    sctx.strokeStyle = FLOWER_INK;
+    sctx.lineWidth = 1.1;
     sctx.beginPath();
-    sctx.ellipse(cx, cy, radius * 0.4, radius * 0.32, 0, 0, Math.PI * 2);
+    sctx.ellipse(cx, cy, radius * 0.42, radius * 0.33, 0, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.stroke();
+    sctx.fillStyle = 'rgba(255,255,255,0.35)';
+    sctx.beginPath();
+    sctx.ellipse(cx - radius * 0.12, cy - radius * 0.08, radius * 0.14, radius * 0.1, 0, 0, Math.PI * 2);
     sctx.fill();
     return;
   }
 
   if (style === 'cactus') {
-    sctx.fillStyle = pal.shade;
+    sctx.fillStyle = isWilted ? '#94A3B8' : '#15803D';
+    sctx.strokeStyle = FLOWER_INK;
+    sctx.lineWidth = 1.1;
     sctx.beginPath();
-    for (let p = 0; p < 10; p++) {
-      const ang = (p / 10) * Math.PI * 2 - Math.PI / 2;
-      const r = p % 2 === 0 ? radius * 0.96 : radius * 0.52;
-      const px = cx + Math.cos(ang) * r;
-      const py = cy + 1.5 + Math.sin(ang) * r * 0.82;
-      if (p === 0) sctx.moveTo(px, py);
-      else sctx.lineTo(px, py);
-    }
-    sctx.closePath();
+    sctx.ellipse(cx, cy + 2, radius * 0.88, radius * 0.68, 0, 0, Math.PI * 2);
     sctx.fill();
+    sctx.stroke();
 
     sctx.fillStyle = pal.petal;
     sctx.beginPath();
     for (let p = 0; p < 10; p++) {
       const ang = (p / 10) * Math.PI * 2 - Math.PI / 2;
-      const r = p % 2 === 0 ? radius * 0.94 : radius * 0.52;
+      const r = p % 2 === 0 ? radius * 0.88 : radius * 0.46;
       const px = cx + Math.cos(ang) * r;
-      const py = cy + Math.sin(ang) * r * 0.82;
+      const py = cy - 0.5 + Math.sin(ang) * r * 0.8;
       if (p === 0) sctx.moveTo(px, py);
       else sctx.lineTo(px, py);
     }
     sctx.closePath();
     sctx.fill();
+    sctx.stroke();
 
     sctx.fillStyle = isWilted ? pal.core : THEME.flowers.specialCores.cactus;
     sctx.beginPath();
-    sctx.arc(cx, cy, radius * 0.3, 0, Math.PI * 2);
+    sctx.arc(cx, cy - 0.5, radius * 0.3, 0, Math.PI * 2);
     sctx.fill();
+    sctx.stroke();
     return;
   }
 
@@ -258,70 +374,88 @@ function drawBlossomShape(
       const py = cy + Math.sin(ang) * radius * 0.42;
       sctx.fillStyle = pal.shade;
       sctx.beginPath();
-      sctx.ellipse(px, py + 1.4, radius * 0.48, radius * 0.24, ang, 0, Math.PI * 2);
+      sctx.ellipse(px, py + 1.5, radius * 0.48, radius * 0.27, ang, 0, Math.PI * 2);
       sctx.fill();
 
       sctx.fillStyle = pal.petal;
+      sctx.strokeStyle = FLOWER_INK;
+      sctx.lineWidth = 1;
       sctx.beginPath();
-      sctx.ellipse(px, py, radius * 0.48, radius * 0.24, ang, 0, Math.PI * 2);
+      sctx.ellipse(px, py, radius * 0.48, radius * 0.27, ang, 0, Math.PI * 2);
       sctx.fill();
+      sctx.stroke();
     }
     sctx.fillStyle = isWilted ? pal.core : THEME.flowers.specialCores.coconut;
     sctx.beginPath();
     sctx.arc(cx, cy, radius * 0.3, 0, Math.PI * 2);
     sctx.fill();
+    sctx.stroke();
     return;
   }
 
   if (style === 'pepper') {
     for (const [dx, dy] of [
-      [-radius * 0.42, 0.8],
-      [radius * 0.42, 0.8],
-      [0, -radius * 0.42],
-      [0, radius * 0.42],
+      [-radius * 0.44, 0.8],
+      [radius * 0.44, 0.8],
+      [0, -radius * 0.44],
+      [0, radius * 0.44],
     ] as const) {
       sctx.fillStyle = pal.shade;
       sctx.beginPath();
-      sctx.ellipse(cx + dx, cy + dy + 1.4, radius * 0.4, radius * 0.3, 0, 0, Math.PI * 2);
+      sctx.ellipse(cx + dx, cy + dy + 1.5, radius * 0.42, radius * 0.3, 0, 0, Math.PI * 2);
       sctx.fill();
 
       sctx.fillStyle = pal.petal;
+      sctx.strokeStyle = FLOWER_INK;
+      sctx.lineWidth = 1;
       sctx.beginPath();
-      sctx.ellipse(cx + dx, cy + dy, radius * 0.4, radius * 0.3, 0, 0, Math.PI * 2);
+      sctx.ellipse(cx + dx, cy + dy, radius * 0.42, radius * 0.3, 0, 0, Math.PI * 2);
       sctx.fill();
+      sctx.stroke();
     }
     sctx.fillStyle = isWilted ? pal.core : THEME.flowers.specialCores.pepper;
     sctx.beginPath();
-    sctx.ellipse(cx, cy, radius * 0.32, radius * 0.28, 0, 0, Math.PI * 2);
+    sctx.ellipse(cx, cy, radius * 0.34, radius * 0.3, 0, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.stroke();
+    sctx.fillStyle = '#FACC15';
+    sctx.beginPath();
+    sctx.arc(cx, cy, radius * 0.14, 0, Math.PI * 2);
     sctx.fill();
     return;
   }
 
-  // Smooth rounded plastic petals (dandelion, blue_flower, stump)
-  const petals = style === 'dandelion' ? 7 : 5;
-  const pDist = radius * 0.52;
-  const pRad = style === 'dandelion' ? radius * 0.37 : radius * 0.45;
+  // Smooth sculpted petals with crisp outline for dandelion (8), blue_flower (5), stump (6)
+  const petals = style === 'dandelion' ? 8 : style === 'stump' ? 6 : 5;
+  const pDist = radius * 0.54;
+  const pRad = style === 'dandelion' ? radius * 0.35 : radius * 0.45;
   for (let p = 0; p < petals; p++) {
     const ang = (p / petals) * Math.PI * 2 - Math.PI / 2;
     const px = cx + Math.cos(ang) * pDist;
-    const py = cy + Math.sin(ang) * pDist * 0.78;
+    const py = cy + Math.sin(ang) * pDist * 0.8;
     sctx.fillStyle = pal.shade;
     sctx.beginPath();
-    sctx.ellipse(px, py + 1.5, pRad, pRad * 0.82, ang, 0, Math.PI * 2);
+    sctx.ellipse(px, py + 1.6, pRad, pRad * 0.8, ang, 0, Math.PI * 2);
     sctx.fill();
 
     sctx.fillStyle = pal.petal;
+    sctx.strokeStyle = FLOWER_INK;
+    sctx.lineWidth = 1;
     sctx.beginPath();
-    sctx.ellipse(px, py, pRad, pRad * 0.82, ang, 0, Math.PI * 2);
+    sctx.ellipse(px, py, pRad, pRad * 0.8, ang, 0, Math.PI * 2);
     sctx.fill();
+    sctx.stroke();
   }
   sctx.fillStyle = coreColor;
+  sctx.strokeStyle = FLOWER_INK;
+  sctx.lineWidth = 1.1;
   sctx.beginPath();
-  sctx.ellipse(cx, cy, radius * 0.34, radius * 0.28, 0, 0, Math.PI * 2);
+  sctx.ellipse(cx, cy, radius * 0.36, radius * 0.3, 0, 0, Math.PI * 2);
   sctx.fill();
+  sctx.stroke();
   sctx.fillStyle = pal.coreShine;
   sctx.beginPath();
-  sctx.ellipse(cx - radius * 0.08, cy - radius * 0.07, radius * 0.14, radius * 0.1, 0, 0, Math.PI * 2);
+  sctx.ellipse(cx - radius * 0.09, cy - radius * 0.08, radius * 0.14, radius * 0.1, 0, 0, Math.PI * 2);
   sctx.fill();
 }
 
@@ -351,29 +485,45 @@ function createFlowerStamp(
   const cx = c.width * 0.5;
   const cy = c.height * 0.54;
 
-  // Soft stem stub for taller flowers, zero dark outlines
-  sctx.fillStyle = isWilted ? '#94A3B8' : '#22C55E';
+  // Sculpted green stem with subtle outline
+  sctx.fillStyle = isWilted ? '#94A3B8' : '#16A34A';
+  sctx.strokeStyle = FLOWER_INK;
+  sctx.lineWidth = 1;
   sctx.beginPath();
-  sctx.roundRect(cx - 2, cy - 2, 4, 11, 2);
+  sctx.roundRect(cx - 2.6, cy - 2, 5.2, 15, 2.5);
   sctx.fill();
+  sctx.stroke();
 
   if (tier === 0) {
-    drawBlossomShape(sctx, cx, cy, 10.6, style, pal, special, isWilted);
+    drawBlossomShape(sctx, cx, cy, 13.8, style, pal, special, isWilted);
   } else if (tier === 1) {
-    drawBlossomShape(sctx, cx - 4, cy + 2, 8.8, style, pal, special, isWilted);
-    drawBlossomShape(sctx, cx + 3.8, cy - 4, 9.6, style, pal, special, isWilted);
+    drawBlossomShape(sctx, cx - 5.5, cy + 3, 11.4, style, pal, special, isWilted);
+    drawBlossomShape(sctx, cx + 5.2, cy - 5, 12.6, style, pal, special, isWilted);
   } else {
-    drawBlossomShape(sctx, cx - 6, cy + 2.5, 8.0, style, pal, special, isWilted);
-    drawBlossomShape(sctx, cx + 6, cy + 2.5, 8.0, style, pal, special, isWilted);
-    drawBlossomShape(sctx, cx, cy - 5.5, 10.6, style, pal, special, isWilted);
+    drawBlossomShape(sctx, cx - 8.2, cy + 3.5, 10.6, style, pal, special, isWilted);
+    drawBlossomShape(sctx, cx + 8.2, cy + 3.5, 10.6, style, pal, special, isWilted);
+    drawBlossomShape(sctx, cx, cy - 7.5, 14.2, style, pal, special, isWilted);
   }
 
   if (special && !isWilted) {
     sctx.fillStyle = THEME.flowers.sparkles[special];
-    sctx.beginPath();
-    sctx.arc(6.5, 7.5, 2.2, 0, Math.PI * 2);
-    sctx.arc(36.5, 9.5, 1.8, 0, Math.PI * 2);
-    sctx.fill();
+    for (const [sx, sy, sr] of [
+      [11, 12, 3.2],
+      [53, 15, 2.6],
+      [48, 49, 2.2],
+    ] as const) {
+      sctx.beginPath();
+      sctx.moveTo(sx, sy - sr * 1.4);
+      sctx.lineTo(sx + sr * 0.5, sy - sr * 0.5);
+      sctx.lineTo(sx + sr * 1.4, sy);
+      sctx.lineTo(sx + sr * 0.5, sy + sr * 0.5);
+      sctx.lineTo(sx, sy + sr * 1.4);
+      sctx.lineTo(sx - sr * 0.5, sy + sr * 0.5);
+      sctx.lineTo(sx - sr * 1.4, sy);
+      sctx.lineTo(sx - sr * 0.5, sy - sr * 0.5);
+      sctx.closePath();
+      sctx.fill();
+    }
   }
 
   return c;
@@ -444,16 +594,15 @@ export function drawVisibleFlowersAndPlayer(
     }
 
     const bounce = f.bounce > 0.01 ? f.bounce : 0;
-    const hopY = bounce * -5.5;
+    const hopY = bounce * -5.8;
     scale *= 1 + bounce * 0.16;
 
-    // Cheap per-flower wind sway (only computed for flowers inside camera frustum)
     const swayAngle = Math.sin(elapsedSec * 2.1 + f.id * 0.67) * (active ? 0.085 : 0.04);
 
-    // Soft ground shadow directly on bright lawn (no dark cushion pad)
+    // Soft ground shadow directly on bright lawn
     ctx.fillStyle = THEME.flowers.shadow;
     ctx.beginPath();
-    ctx.ellipse(f.x, f.y + 7, 11.5 * scale, 4.8 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(f.x, f.y + 8, 13 * scale, 5.4 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
 
     const dw = f.drawSize * scale;

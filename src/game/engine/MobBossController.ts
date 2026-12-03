@@ -35,7 +35,7 @@ import type { EngineRuntimeContext } from './EngineContext';
 const TELEGRAPH_POOL_SIZE = 12;
 
 export interface RogueHintSnapshot {
-  kind: 'stinger' | 'vicious_bee' | 'windy_bee';
+  kind: 'stinger' | 'vicious_bee';
   fieldId: FieldId;
   label: string;
 }
@@ -50,7 +50,6 @@ export class MobBossController {
 
   private telegraphCursor = 0;
   private nextStingerTimer = 14;
-  private nextWindyTimer = 42;
   private stingerIdSeq = 1;
 
   public init(save: GameSaveState) {
@@ -78,7 +77,6 @@ export class MobBossController {
 
     this.stingers = [];
     this.nextStingerTimer = 14;
-    this.nextWindyTimer = 42;
 
     this.mobs = FIELD_MOB_SPAWNS.map((sp) => {
       const f = FIELD_BY_ID[sp.fieldId];
@@ -99,6 +97,9 @@ export class MobBossController {
         respawnTimer: 0,
         hitFlash: 0,
         bobPhase: Math.random() * Math.PI * 2,
+        patternTimer: 1.8 + Math.random() * 1.4,
+        windupTimer: 0,
+        windupDuration: 0,
       };
     });
 
@@ -163,14 +164,6 @@ export class MobBossController {
         kind: 'vicious_bee',
         fieldId: vicious.fieldId,
         label: `Злая пчела: ${FIELD_BY_ID[vicious.fieldId].shortName}`,
-      };
-    }
-    const windy = this.bosses.find((b) => b.kind === 'windy_bee');
-    if (windy && windy.active && windy.hp > 0 && windy.fieldId) {
-      return {
-        kind: 'windy_bee',
-        fieldId: windy.fieldId,
-        label: `Ветреная пчела: ${FIELD_BY_ID[windy.fieldId].shortName}`,
       };
     }
     if (this.stingers.length > 0) {
@@ -271,12 +264,6 @@ export class MobBossController {
     soundEngine.playGateOpen();
     ctx.spawnShockwave(sx, sy, 145, def.accentColor);
     ctx.spawnParticles(sx, sy - 10, def.accentColor, 10, 175);
-    ctx.showBanner(
-      `${def.name} (Ур. ${lvl})!`,
-      `Появилась на поле: ${field.name}`,
-      def.accentColor,
-      3.0,
-    );
   }
 
   private spawnTelegraph(
@@ -323,25 +310,25 @@ export class MobBossController {
         this.spawnTelegraph(
           playerX,
           playerY,
-          104,
+          126,
           durBase,
           strikeDmg,
           def.accentColor,
           true,
-          185,
+          215,
           def.name,
         );
         if (phase === 2) {
           const ang = Math.random() * Math.PI * 2;
           this.spawnTelegraph(
-            playerX + Math.cos(ang) * 95,
-            playerY + Math.sin(ang) * 95,
-            88,
+            playerX + Math.cos(ang) * 115,
+            playerY + Math.sin(ang) * 115,
+            106,
             durBase + 0.15,
             Math.round(strikeDmg * 0.85),
             def.accentColor,
             true,
-            165,
+            190,
             def.name,
           );
         }
@@ -351,11 +338,11 @@ export class MobBossController {
         const count = phase === 2 ? 3 : 2;
         for (let i = 0; i < count; i++) {
           const offsetAngle = (i / count) * Math.PI * 2 + boss.bobPhase * 0.3;
-          const dist = i === 0 ? 18 : 74;
+          const dist = i === 0 ? 22 : 90;
           this.spawnTelegraph(
             playerX + Math.cos(offsetAngle) * dist,
             playerY + Math.sin(offsetAngle) * dist,
-            66,
+            82,
             durBase + i * 0.12,
             strikeDmg,
             def.accentColor,
@@ -370,16 +357,16 @@ export class MobBossController {
         const drops = phase === 2 ? 3 : 2;
         for (let i = 0; i < drops; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const r = i === 0 ? 14 : 65 + Math.random() * 50;
+          const r = i === 0 ? 18 : 80 + Math.random() * 65;
           this.spawnTelegraph(
             playerX + Math.cos(ang) * r,
             playerY + Math.sin(ang) * r,
-            82,
+            102,
             1.1 + i * 0.15,
             strikeDmg,
             def.accentColor,
             false,
-            90,
+            110,
             def.name,
           );
         }
@@ -389,7 +376,7 @@ export class MobBossController {
         this.spawnTelegraph(
           boss.x,
           boss.y,
-          phase === 2 ? 145 : 118,
+          phase === 2 ? 176 : 142,
           1.2,
           strikeDmg,
           def.accentColor,
@@ -403,17 +390,17 @@ export class MobBossController {
       case 'mondo_chick': {
         const bombs = phase === 2 ? 2 : 1;
         for (let i = 0; i < bombs; i++) {
-          const spread = i === 0 ? 0 : 84;
+          const spread = i === 0 ? 0 : 105;
           const ang = Math.random() * Math.PI * 2;
           this.spawnTelegraph(
             playerX + Math.cos(ang) * spread,
             playerY + Math.sin(ang) * spread,
-            86,
+            104,
             durBase + i * 0.2,
             strikeDmg,
             def.accentColor,
             false,
-            110,
+            130,
             def.name,
           );
         }
@@ -424,12 +411,12 @@ export class MobBossController {
         this.spawnTelegraph(
           playerX,
           playerY,
-          phase === 2 ? 102 : 84,
+          phase === 2 ? 124 : 102,
           durBase,
           strikeDmg,
           def.accentColor,
           false,
-          80,
+          96,
           def.name,
         );
         break;
@@ -455,7 +442,7 @@ export class MobBossController {
         this.stingers.splice(i, 1);
         continue;
       }
-      if (Math.hypot(pos.x - st.x, pos.y - st.y) <= 32) {
+      if (Math.hypot(pos.x - st.x, pos.y - st.y) <= 42) {
         this.stingers.splice(i, 1);
         this.awakenViciousBee(st, save, ctx);
       }
@@ -483,27 +470,6 @@ export class MobBossController {
           maxLife: 75,
           pulse: Math.random() * Math.PI * 2,
         });
-        ctx.showBanner(
-          'Замечен острый шип!',
-          `Поле: ${targetField.name} — найдите шип`,
-          '#F43F5E',
-          2.6,
-        );
-      }
-    }
-
-    // Periodic rogue Windy Bee spawn
-    const windyBoss = this.bosses.find((b) => b.kind === 'windy_bee');
-    if (windyBoss && !windyBoss.active) {
-      this.nextWindyTimer -= dt;
-      if (this.nextWindyTimer <= 0) {
-        this.nextWindyTimer = 65;
-        const targetField = pickRogueField(
-          save,
-          ['dandelion', 'clover', 'pineapple', 'pumpkin', 'cactus', 'coconut'],
-          Math.random(),
-        );
-        this.spawnWildWindyBeeOnField(targetField.id, save, ctx);
       }
     }
 
@@ -533,7 +499,7 @@ export class MobBossController {
     const gifted = getGiftedBonuses(save.bees);
     const respawnSpeed = 1 / Math.max(0.5, 1 - gifted.mobRespawnBonus);
 
-    // Update mobs
+    // Update mobs with patterned attacks
     for (const mob of this.mobs) {
       mob.bobPhase += dt * 4.5;
       mob.hitFlash = Math.max(0, mob.hitFlash - dt);
@@ -541,12 +507,14 @@ export class MobBossController {
 
       const def = MOBS[mob.kind];
       if (mob.hp <= 0) {
+        mob.windupTimer = 0;
         mob.respawnTimer -= dt * respawnSpeed;
         if (mob.respawnTimer <= 0) {
           mob.hp = def.maxHp;
           mob.maxHp = def.maxHp;
           mob.x = mob.homeX;
           mob.y = mob.homeY;
+          mob.patternTimer = 1.8 + Math.random() * 1.2;
         }
         continue;
       }
@@ -554,32 +522,137 @@ export class MobBossController {
       const field = FIELD_BY_ID[mob.fieldId];
       if (!isFieldGateOpen(save, field.requiredBees)) continue;
 
+      if (mob.windupTimer && mob.windupTimer > 0) {
+        mob.windupTimer -= dt;
+        if (mob.windupTimer <= 0) {
+          mob.windupTimer = 0;
+          const tx = mob.targetX ?? pos.x;
+          const ty = mob.targetY ?? pos.y;
+          const ldx = tx - mob.x;
+          const ldy = ty - mob.y;
+          const lDist = Math.hypot(ldx, ldy);
+          const dashDist = Math.min(185, Math.max(70, lDist + 18));
+          const ux = lDist > 1 ? ldx / lDist : 1;
+          const uy = lDist > 1 ? ldy / lDist : 0;
+          mob.x = Math.max(
+            field.cx - field.halfW - 48,
+            Math.min(field.cx + field.halfW + 48, mob.x + ux * dashDist),
+          );
+          mob.y = Math.max(
+            field.cy - field.halfH - 48,
+            Math.min(field.cy + field.halfH + 48, mob.y + uy * dashDist),
+          );
+          ctx.spawnShockwave(mob.x, mob.y, 58, def.accentColor);
+          ctx.spawnParticles(mob.x, mob.y - 8, def.accentColor, 6, 145);
+          if (Math.hypot(pos.x - mob.x, pos.y - mob.y) <= 52) {
+            mob.attackTimer = def.attackCooldown;
+            this.damagePlayer(Math.round(def.damage * 1.2), def.name, ctx);
+          }
+        }
+        continue;
+      }
+
       const dx = pos.x - mob.x;
       const dy = pos.y - mob.y;
       const dist = Math.hypot(dx, dy);
       const playerNearField =
-        Math.abs(pos.x - field.cx) <= field.halfW + 90 &&
-        Math.abs(pos.y - field.cy) <= field.halfH + 90;
+        Math.abs(pos.x - field.cx) <= field.halfW + 120 &&
+        Math.abs(pos.y - field.cy) <= field.halfH + 120;
 
       if (playerNearField && dist <= def.aggroRadius) {
-        if (dist > 22) {
+        mob.patternTimer = (mob.patternTimer ?? 2.4) - dt;
+        if (mob.patternTimer <= 0 && dist <= Math.max(180, def.aggroRadius * 0.85)) {
+          if (mob.kind === 'spider') {
+            mob.patternTimer = 3.2;
+            this.spawnTelegraph(
+              pos.x,
+              pos.y,
+              86,
+              0.92,
+              Math.round(def.damage * 1.15),
+              '#A855F7',
+              false,
+              0,
+              def.name,
+            );
+          } else if (mob.kind === 'scorpion') {
+            mob.patternTimer = 3.1;
+            const ang = Math.atan2(dy, dx);
+            for (const side of [-0.45, 0.45]) {
+              this.spawnTelegraph(
+                pos.x + Math.cos(ang + side) * 44,
+                pos.y + Math.sin(ang + side) * 44,
+                56,
+                0.88,
+                def.damage,
+                '#22C55E',
+                false,
+                0,
+                def.name,
+              );
+            }
+          } else if (mob.kind === 'mantis') {
+            mob.patternTimer = 2.9;
+            const ang = Math.atan2(dy, dx);
+            this.spawnTelegraph(
+              pos.x + Math.cos(ang) * 18,
+              pos.y + Math.sin(ang) * 18,
+              76,
+              0.78,
+              Math.round(def.damage * 1.2),
+              '#84CC16',
+              false,
+              95,
+              def.name,
+            );
+          } else if (mob.kind === 'cave_monster') {
+            mob.patternTimer = 3.0;
+            this.spawnTelegraph(
+              pos.x,
+              pos.y,
+              92,
+              0.85,
+              Math.round(def.damage * 1.25),
+              '#38BDF8',
+              false,
+              110,
+              def.name,
+            );
+          } else {
+            mob.patternTimer = 2.8;
+            mob.patternKind =
+              mob.kind === 'werewolf'
+                ? 'lunge'
+                : mob.kind === 'mini_crab'
+                  ? 'pinch'
+                  : 'charge';
+            mob.windupDuration = mob.kind === 'werewolf' ? 0.52 : 0.64;
+            mob.windupTimer = mob.windupDuration;
+            mob.targetX = pos.x;
+            mob.targetY = pos.y;
+            continue;
+          }
+        }
+
+        if (dist > 26) {
           const step = Math.min(dist, def.speed * dt);
           mob.x += (dx / dist) * step;
           mob.y += (dy / dist) * step;
           mob.x = Math.max(
-            field.cx - field.halfW - 40,
-            Math.min(field.cx + field.halfW + 40, mob.x),
+            field.cx - field.halfW - 48,
+            Math.min(field.cx + field.halfW + 48, mob.x),
           );
           mob.y = Math.max(
-            field.cy - field.halfH - 40,
-            Math.min(field.cy + field.halfH + 40, mob.y),
+            field.cy - field.halfH - 48,
+            Math.min(field.cy + field.halfH + 48, mob.y),
           );
         }
-        if (dist <= 30 && mob.attackTimer <= 0) {
+        if (dist <= 40 && mob.attackTimer <= 0) {
           mob.attackTimer = def.attackCooldown;
           this.damagePlayer(def.damage, def.name, ctx);
         }
       } else {
+        mob.patternTimer = Math.max(1.2, mob.patternTimer ?? 1.8);
         const patrolX = mob.homeX + Math.cos(elapsedSec * 0.9 + mob.bobPhase * 0.2) * 34;
         const patrolY = mob.homeY + Math.sin(elapsedSec * 0.8 + mob.bobPhase * 0.2) * 26;
         const pdx = patrolX - mob.x;
@@ -642,14 +715,14 @@ export class MobBossController {
       const dist = Math.hypot(dx, dy);
       const fromHome = Math.hypot(curPos.x - boss.homeX, curPos.y - boss.homeY);
 
-      if (dist <= def.aggroRadius && fromHome <= 480) {
-        if (dist > 34) {
+      if (dist <= def.aggroRadius && fromHome <= 760) {
+        if (dist > 42) {
           const speedBoost = boss.phase === 2 ? 1.15 : 1.0;
           const step = Math.min(dist, def.speed * speedBoost * dt);
           boss.x += (dx / dist) * step;
           boss.y += (dy / dist) * step;
         }
-        if (dist <= 46 && boss.attackTimer <= 0) {
+        if (dist <= 56 && boss.attackTimer <= 0) {
           boss.attackTimer = def.attackCooldown / (boss.phase === 2 ? 1.25 : 1.0);
           const dmg = computeBossStrikeDamage(def.damage, boss.phase, def.phase2Mult ?? 1.3);
           this.damagePlayer(dmg, def.name, ctx);

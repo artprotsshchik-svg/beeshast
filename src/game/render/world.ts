@@ -1,5 +1,4 @@
 import {
-  CANNONS,
   DISPENSERS,
   FIELD_BY_ID,
   FIELD_NECTAR_MAP,
@@ -9,17 +8,18 @@ import {
   PLANTER_BY_ID,
   POLLEN_COLOR_META,
   SPRINKLER_BY_ID,
+  WIND_SHRINE_POS,
   WORLD_HALF_SIZE,
 } from '../catalog';
 import {
-  canUseCannon,
   getDispenserStatus,
   getNearestField,
+  getWindShrineCooldownRemainingSec,
   isFieldGateOpen,
+  isWindShrineUnlocked,
 } from '../logic';
 import { CHUNK_SIZE, THEME, TILE_GRID } from '../theme';
 import type {
-  CannonId,
   DispenserId,
   FieldDef,
   FieldId,
@@ -31,37 +31,60 @@ import type {
 import type { RoadRect } from './types';
 
 export const ROAD_SEGMENTS: RoadRect[] = [
-  // Central North-South Spine: Mountain Top (-1792) <-> Hive (-64) <-> Dandelion (416) <-> South Clearing (1024)
-  { x1: -44, y1: -1540, x2: 44, y2: 1060 },
-  // Central East-West Spine: Strawberry (-1568) <-> Sunflower (-768) <-> Hive (0) <-> Blue Flower (768) <-> Rose (1728)
-  { x1: -1320, y1: -260, x2: 1420, y2: -176 },
-  // West Corridor (Spider <-> Sunflower <-> Pineapple <-> Clover)
-  { x1: -540, y1: -672, x2: -452, y2: 460 },
-  { x1: -1340, y1: -360, x2: -1252, y2: 720 },
-  { x1: -1340, y1: 632, x2: -460, y2: 716 },
-  { x1: -520, y1: 632, x2: -436, y2: 816 },
-  // Northwest Spur to Pumpkin (-1632, -1408)
-  { x1: -1676, y1: -1190, x2: -1588, y2: -560 },
-  { x1: -1676, y1: -980, x2: 44, y2: -896 },
-  // East Corridor (Pine Tree <-> Bamboo <-> Blue Flower <-> Mushroom <-> Stump)
-  { x1: 452, y1: -880, x2: 536, y2: 420 },
-  { x1: 724, y1: -1120, x2: 1676, y2: -1036 },
-  { x1: 1588, y1: -1120, x2: 1676, y2: -440 },
-  { x1: 452, y1: 340, x2: 1320, y2: 424 },
-  { x1: 1236, y1: 340, x2: 1324, y2: 910 },
-  // South Bear Clearing Spur (Dandelion <-> Clover <-> Bear Pedestal <-> Stump)
-  { x1: -480, y1: 980, x2: 1320, y2: 1064 },
-  // Commando Chick lair spur west of Spider Field (-1180, -672)
-  { x1: -1240, y1: -712, x2: -1056, y2: -632 },
-  // Cactus Field (-832, -1472) south gate down to NW spur
-  { x1: -876, y1: -1248, x2: -788, y2: -896 },
-  // Coconut Field (-1408, 1536) north gate up to Pineapple Field
-  { x1: -1452, y1: 896, x2: -1364, y2: 1280 },
-  // Pepper Field (832, -1728) south gate down to East Corridor
-  { x1: 788, y1: -1472, x2: 876, y2: -1088 },
+  // Central North-South Spine: Mountain Top (-2780) <-> Hive Plaza (-110) <-> Dandelion (420)
+  { x1: -56, y1: -2790, x2: 56, y2: 432 },
+  // Central East-West Spine: West Trunk (-760) <-> Hive Plaza <-> East Trunk (760)
+  { x1: -760, y1: -160, x2: 760, y2: -50 },
+  // West N-S Trunk Corridor
+  { x1: -810, y1: -2080, x2: -700, y2: 1400 },
+  // Sunflower east gate <-> West Trunk
+  { x1: -910, y1: 305, x2: -700, y2: 415 },
+  // Strawberry east gate <-> West Trunk
+  { x1: -2310, y1: -655, x2: -700, y2: -545 },
+  // Spider south gate <-> Strawberry-West road
+  { x1: -1415, y1: -830, x2: -1305, y2: -545 },
+  // Commando Chick lair west of Spider Field
+  { x1: -2220, y1: -1250, x2: -1850, y2: -1150 },
+  // Pineapple east gate <-> West Trunk
+  { x1: -2370, y1: 1145, x2: -700, y2: 1255 },
+  // Coconut north gate loop around Pineapple Field
+  { x1: -2575, y1: 1960, x2: -2465, y2: 2330 },
+  { x1: -2575, y1: 1960, x2: -2060, y2: 2070 },
+  { x1: -2170, y1: 1145, x2: -2060, y2: 2070 },
+  // NW Plateau: Pumpkin / Cactus / Wind Shrine / Central Spine
+  { x1: -2995, y1: -2120, x2: 56, y2: -2010 },
+  { x1: -2995, y1: -2150, x2: -2885, y2: -2010 },
+  { x1: -1675, y1: -2270, x2: -1565, y2: -2010 },
+  // Wind Shrine plateau pass between Cactus & Mountain Top
+  { x1: -970, y1: -3280, x2: -870, y2: -2010 },
+  // East N-S Trunk Corridor
+  { x1: 700, y1: -2120, x2: 810, y2: 1400 },
+  // Blue Flower west gate <-> East Trunk
+  { x1: 700, y1: -475, x2: 910, y2: -365 },
+  // Mushroom west gate <-> East Trunk
+  { x1: 700, y1: 625, x2: 910, y2: 735 },
+  // Rose avenue weaving between Blue Flower & Mushroom
+  { x1: 700, y1: 45, x2: 2235, y2: 155 },
+  { x1: 2125, y1: -395, x2: 2235, y2: 155 },
+  { x1: 2125, y1: -395, x2: 2530, y2: -285 },
+  // South Bear Clearing: Clover <-> King Beetle <-> Stump approach
+  { x1: -915, y1: 1290, x2: 2235, y2: 1400 },
+  { x1: -915, y1: 1290, x2: -805, y2: 1470 },
+  { x1: 505, y1: 1290, x2: 615, y2: 1840 },
+  { x1: 2125, y1: 1290, x2: 2235, y2: 1575 },
+  { x1: 2125, y1: 1465, x2: 2350, y2: 1575 },
+  // Bamboo south gate <-> Pine Tree south gate corridor
+  { x1: 700, y1: -1150, x2: 2975, y2: -1040 },
+  { x1: 1305, y1: -1190, x2: 1415, y2: -1040 },
+  { x1: 2865, y1: -1990, x2: 2975, y2: -1040 },
+  // Pepper plateau avenue
+  { x1: -56, y1: -2120, x2: 810, y2: -2010 },
+  { x1: 700, y1: -2360, x2: 810, y2: -2010 },
+  { x1: 700, y1: -2360, x2: 1575, y2: -2250 },
+  { x1: 1465, y1: -2670, x2: 1575, y2: -2250 },
 ];
 
-// Vivid, clean Roblox-plastic lawn palettes per field (replacing muddy/dark soil beds)
+// Vivid, clean stylized lawn palettes per field
 const FIELD_LAWN_THEME: Record<FieldId, { a: string; b: string }> = {
   dandelion: { a: '#6DD35F', b: '#78DC6A' },
   sunflower: { a: '#A8D84E', b: '#B4E15A' },
@@ -103,19 +126,19 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
       const wx = baseX + (tx + 0.5) * tileSz;
       const wy = baseY + (ty + 0.5) * tileSz;
       const near = getNearestField(wx, wy);
-      const stripe = ((cx * TILE_GRID + tx) & 1) === 0;
-      bctx.fillStyle = getSurroundingLawnTile(near, stripe);
+      const checker = ((cx * TILE_GRID + tx + cy * TILE_GRID + ty) & 1) === 0;
+      bctx.fillStyle = getSurroundingLawnTile(near, checker);
       bctx.fillRect(tx * tileSz, ty * tileSz, tileSz, tileSz);
     }
   }
 
-  // Smooth rounded cobblestone paths (no dark strokes)
+  // Smooth rounded cobblestone paths with sculpted flagstones
   for (const road of ROAD_SEGMENTS) {
     if (
-      road.x2 < baseX - 14 ||
-      road.x1 > baseX + CHUNK_SIZE + 14 ||
-      road.y2 < baseY - 14 ||
-      road.y1 > baseY + CHUNK_SIZE + 14
+      road.x2 < baseX - 18 ||
+      road.x1 > baseX + CHUNK_SIZE + 18 ||
+      road.y2 < baseY - 18 ||
+      road.y1 > baseY + CHUNK_SIZE + 18
     ) {
       continue;
     }
@@ -126,105 +149,230 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
 
     bctx.fillStyle = THEME.world.roadShadow;
     bctx.beginPath();
-    bctx.roundRect(rx - 4, ry - 2, rw + 8, rh + 8, 12);
+    bctx.roundRect(rx - 5, ry - 2, rw + 10, rh + 9, 14);
     bctx.fill();
 
     bctx.fillStyle = THEME.world.roadCobble;
     bctx.beginPath();
-    bctx.roundRect(rx, ry, rw, rh, 10);
+    bctx.roundRect(rx, ry, rw, rh, 12);
     bctx.fill();
 
     bctx.fillStyle = THEME.world.roadHighlight;
     bctx.beginPath();
-    bctx.roundRect(rx + 6, ry + 6, Math.max(4, rw - 12), Math.max(4, rh - 14), 6);
+    bctx.roundRect(rx + 8, ry + 8, Math.max(4, rw - 16), Math.max(4, rh - 16), 8);
     bctx.fill();
+
+    // Flagstone pavers inside road strip
+    bctx.save();
+    bctx.beginPath();
+    bctx.roundRect(rx + 6, ry + 6, Math.max(4, rw - 12), Math.max(4, rh - 12), 8);
+    bctx.clip();
+    bctx.fillStyle = 'rgba(212, 195, 157, 0.42)';
+    const stepX = 56;
+    const stepY = 56;
+    const gx0 = Math.floor(Math.max(road.x1, baseX) / stepX) * stepX;
+    const gy0 = Math.floor(Math.max(road.y1, baseY) / stepY) * stepY;
+    const gx1 = Math.min(road.x2, baseX + CHUNK_SIZE);
+    const gy1 = Math.min(road.y2, baseY + CHUNK_SIZE);
+    for (let gy = gy0; gy <= gy1; gy += stepY) {
+      const rowIdx = Math.round(gy / stepY);
+      const stagger = (rowIdx & 1) * 26;
+      for (let gx = gx0 - stepX; gx <= gx1 + stepX; gx += stepX) {
+        if (((gx / stepX + rowIdx) & 1) === 0) continue;
+        bctx.beginPath();
+        bctx.roundRect(gx + stagger - baseX + 4, gy - baseY + 4, 42, 36, 7);
+        bctx.fill();
+      }
+    }
+    bctx.restore();
   }
 
-  // Outer Park Hedge Wall around 5120x5120 map edge (smooth plastic top bevel, no harsh black stroke)
-  const wallInset = WORLD_HALF_SIZE - 44;
+  // Outer Park Hedge Wall around 8640x8640 map edge with leafy scallops
+  const wallInset = WORLD_HALF_SIZE - 56;
   bctx.fillStyle = THEME.world.outerWall;
   if (baseX < -wallInset) {
     const w = Math.min(CHUNK_SIZE, -wallInset - baseX);
     bctx.fillRect(0, 0, w, CHUNK_SIZE);
     bctx.fillStyle = THEME.world.outerWallTop;
-    bctx.fillRect(Math.max(0, w - 10), 0, 10, CHUNK_SIZE);
+    bctx.fillRect(Math.max(0, w - 12), 0, 12, CHUNK_SIZE);
+    for (let y = 18; y < CHUNK_SIZE; y += 36) {
+      bctx.beginPath();
+      bctx.arc(Math.max(0, w - 8), y, 12, 0, Math.PI * 2);
+      bctx.fill();
+    }
   }
   if (baseX + CHUNK_SIZE > wallInset) {
     const sx = Math.max(0, wallInset - baseX);
     bctx.fillStyle = THEME.world.outerWall;
     bctx.fillRect(sx, 0, CHUNK_SIZE - sx, CHUNK_SIZE);
     bctx.fillStyle = THEME.world.outerWallTop;
-    bctx.fillRect(sx, 0, 10, CHUNK_SIZE);
+    bctx.fillRect(sx, 0, 12, CHUNK_SIZE);
+    for (let y = 18; y < CHUNK_SIZE; y += 36) {
+      bctx.beginPath();
+      bctx.arc(sx + 8, y, 12, 0, Math.PI * 2);
+      bctx.fill();
+    }
   }
   if (baseY < -wallInset) {
     const h = Math.min(CHUNK_SIZE, -wallInset - baseY);
     bctx.fillStyle = THEME.world.outerWall;
     bctx.fillRect(0, 0, CHUNK_SIZE, h);
     bctx.fillStyle = THEME.world.outerWallTop;
-    bctx.fillRect(0, Math.max(0, h - 10), CHUNK_SIZE, 10);
+    bctx.fillRect(0, Math.max(0, h - 12), CHUNK_SIZE, 12);
+    for (let x = 18; x < CHUNK_SIZE; x += 36) {
+      bctx.beginPath();
+      bctx.arc(x, Math.max(0, h - 8), 12, 0, Math.PI * 2);
+      bctx.fill();
+    }
   }
   if (baseY + CHUNK_SIZE > wallInset) {
     const sy = Math.max(0, wallInset - baseY);
     bctx.fillStyle = THEME.world.outerWall;
     bctx.fillRect(0, sy, CHUNK_SIZE, CHUNK_SIZE - sy);
     bctx.fillStyle = THEME.world.outerWallTop;
-    bctx.fillRect(0, sy, CHUNK_SIZE, 10);
+    bctx.fillRect(0, sy, CHUNK_SIZE, 12);
+    for (let x = 18; x < CHUNK_SIZE; x += 36) {
+      bctx.beginPath();
+      bctx.arc(x, sy + 8, 12, 0, Math.PI * 2);
+      bctx.fill();
+    }
   }
 
-  // Central Hive Plaza Terrace (smooth light stone terrace without dark borders)
+  // Central Hive Plaza Terrace (carved limestone courtyard with honey-hex medallion)
   const plazaX = HIVE_PLAZA.cx - HIVE_PLAZA.halfW - baseX;
   const plazaY = HIVE_PLAZA.cy - HIVE_PLAZA.halfH - baseY;
   const plazaW = HIVE_PLAZA.halfW * 2;
   const plazaH = HIVE_PLAZA.halfH * 2;
   if (
-    plazaX + plazaW >= -24 &&
-    plazaX <= CHUNK_SIZE + 24 &&
-    plazaY + plazaH >= -24 &&
-    plazaY <= CHUNK_SIZE + 24
+    plazaX + plazaW >= -36 &&
+    plazaX <= CHUNK_SIZE + 36 &&
+    plazaY + plazaH >= -36 &&
+    plazaY <= CHUNK_SIZE + 36
   ) {
     bctx.fillStyle = THEME.world.plazaShadow;
     bctx.beginPath();
-    bctx.roundRect(plazaX - 4, plazaY + 14, plazaW + 8, plazaH + 8, 26);
+    bctx.roundRect(plazaX - 6, plazaY + 16, plazaW + 12, plazaH + 10, 32);
     bctx.fill();
 
     bctx.fillStyle = THEME.world.plazaSkirt;
     bctx.beginPath();
-    bctx.roundRect(plazaX, plazaY + 10, plazaW, plazaH, 24);
+    bctx.roundRect(plazaX, plazaY + 12, plazaW, plazaH, 28);
     bctx.fill();
 
     bctx.fillStyle = THEME.world.plazaSurface;
     bctx.beginPath();
-    bctx.roundRect(plazaX, plazaY, plazaW, plazaH, 24);
+    bctx.roundRect(plazaX, plazaY, plazaW, plazaH, 28);
     bctx.fill();
 
     bctx.fillStyle = THEME.world.plazaTrim;
     bctx.beginPath();
-    bctx.roundRect(plazaX + 10, plazaY + 10, plazaW - 20, plazaH - 22, 18);
+    bctx.roundRect(plazaX + 14, plazaY + 14, plazaW - 28, plazaH - 28, 22);
     bctx.fill();
 
-    // Warm steps leading south toward Dandelion Field
+    // Subtle limestone paving grid on plaza
+    bctx.save();
+    bctx.beginPath();
+    bctx.roundRect(plazaX + 14, plazaY + 14, plazaW - 28, plazaH - 28, 22);
+    bctx.clip();
+    bctx.strokeStyle = 'rgba(212, 195, 157, 0.34)';
+    bctx.lineWidth = 2;
+    for (let px = -HIVE_PLAZA.halfW; px <= HIVE_PLAZA.halfW; px += 90) {
+      const lx = HIVE_PLAZA.cx + px - baseX;
+      bctx.beginPath();
+      bctx.moveTo(lx, plazaY);
+      bctx.lineTo(lx, plazaY + plazaH);
+      bctx.stroke();
+    }
+    for (let py = -HIVE_PLAZA.halfH; py <= HIVE_PLAZA.halfH; py += 75) {
+      const ly = HIVE_PLAZA.cy + py - baseY;
+      bctx.beginPath();
+      bctx.moveTo(plazaX, ly);
+      bctx.lineTo(plazaX + plazaW, ly);
+      bctx.stroke();
+    }
+
+    // Center hexagonal mosaic inlay under the convert pad
+    const padLocalX = HIVE_PLAZA.padX - baseX;
+    const padLocalY = HIVE_PLAZA.padY - baseY;
+    bctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+    bctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const hx = padLocalX + Math.cos(a) * 145;
+      const hy = padLocalY + Math.sin(a) * 84;
+      if (i === 0) bctx.moveTo(hx, hy);
+      else bctx.lineTo(hx, hy);
+    }
+    bctx.closePath();
+    bctx.fill();
+    bctx.restore();
+
+    // Ornamental stone corner bollards on plaza
+    for (const [bx, by] of [
+      [plazaX + 26, plazaY + 26],
+      [plazaX + plazaW - 26, plazaY + 26],
+      [plazaX + 26, plazaY + plazaH - 26],
+      [plazaX + plazaW - 26, plazaY + plazaH - 26],
+    ] as const) {
+      bctx.fillStyle = THEME.world.plazaSkirt;
+      bctx.beginPath();
+      bctx.arc(bx, by + 3, 12, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.fillStyle = THEME.world.plazaSurface;
+      bctx.beginPath();
+      bctx.arc(bx, by, 10, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.fillStyle = THEME.world.plazaStepsLight;
+      bctx.beginPath();
+      bctx.arc(bx, by, 5, 0, Math.PI * 2);
+      bctx.fill();
+    }
+
+    // Warm steps leading south toward Dandelion Field & north toward Mountain Top
     bctx.fillStyle = THEME.world.plazaSteps;
     bctx.beginPath();
-    bctx.roundRect(-50 - baseX, plazaY + plazaH - 10, 100, 22, 8);
+    bctx.roundRect(-64 - baseX, plazaY + plazaH - 12, 128, 26, 9);
+    bctx.roundRect(-64 - baseX, plazaY - 12, 128, 22, 9);
     bctx.fill();
 
     bctx.fillStyle = THEME.world.plazaStepsLight;
     bctx.beginPath();
-    bctx.roundRect(-46 - baseX, plazaY + plazaH - 10, 92, 11, 6);
+    bctx.roundRect(-58 - baseX, plazaY + plazaH - 12, 116, 12, 6);
+    bctx.roundRect(-58 - baseX, plazaY - 10, 116, 10, 5);
     bctx.fill();
   }
 
-  // Bright, Smooth Striped Lawns for Fields (zero dark soil boxes, zero dark outlines)
+  // Wind Shrine Stone Dais Footprint in background terrain
+  const wsX = WIND_SHRINE_POS.x - baseX;
+  const wsY = WIND_SHRINE_POS.y - baseY;
+  if (wsX >= -180 && wsX <= CHUNK_SIZE + 180 && wsY >= -180 && wsY <= CHUNK_SIZE + 180) {
+    bctx.fillStyle = THEME.world.windShrineShadow;
+    bctx.beginPath();
+    bctx.ellipse(wsX, wsY + 18, 126, 78, 0, 0, Math.PI * 2);
+    bctx.fill();
+
+    bctx.fillStyle = THEME.world.windShrineMarbleShade;
+    bctx.beginPath();
+    bctx.ellipse(wsX, wsY + 12, 116, 70, 0, 0, Math.PI * 2);
+    bctx.fill();
+
+    bctx.fillStyle = THEME.world.windShrineMarble;
+    bctx.beginPath();
+    bctx.ellipse(wsX, wsY + 4, 112, 66, 0, 0, Math.PI * 2);
+    bctx.fill();
+  }
+
+  // Bright, Smooth Striped Lawns for Fields with beveled curbs & sturdy double-rail fences
   for (const field of FIELDS) {
     const rx = field.cx - field.halfW - baseX;
     const ry = field.cy - field.halfH - baseY;
     const rw = field.halfW * 2;
     const rh = field.halfH * 2;
     if (
-      rx + rw < -40 ||
-      rx > CHUNK_SIZE + 40 ||
-      ry + rh < -40 ||
-      ry > CHUNK_SIZE + 40
+      rx + rw < -48 ||
+      rx > CHUNK_SIZE + 48 ||
+      ry + rh < -48 ||
+      ry > CHUNK_SIZE + 48
     ) {
       continue;
     }
@@ -232,52 +380,51 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
     // Soft ambient lawn drop shadow
     bctx.fillStyle = THEME.world.fieldShadow;
     bctx.beginPath();
-    bctx.roundRect(rx - 14, ry - 4, rw + 28, rh + 24, 22);
+    bctx.roundRect(rx - 18, ry - 4, rw + 36, rh + 28, 26);
     bctx.fill();
 
-    // Clean plastic timber/stone curb
+    // Sculpted timber/stone curb
     bctx.fillStyle =
       field.id === 'mountain_top' ? THEME.world.curbMountain : THEME.world.curbTimber;
     bctx.beginPath();
-    bctx.roundRect(rx - 9, ry - 1, rw + 18, rh + 14, 18);
+    bctx.roundRect(rx - 12, ry - 1, rw + 24, rh + 17, 20);
     bctx.fill();
 
     bctx.fillStyle =
       field.id === 'mountain_top' ? THEME.world.curbMountainTop : THEME.world.curbTimberTop;
     bctx.beginPath();
-    bctx.roundRect(rx - 9, ry - 8, rw + 18, rh + 14, 18);
+    bctx.roundRect(rx - 12, ry - 9, rw + 24, rh + 17, 20);
     bctx.fill();
 
-    // Bright clipped field lawn with subtle diagonal/striped lawn pattern
+    // Bright clipped field lawn with crisp stripes
     const palette = FIELD_LAWN_THEME[field.id];
     bctx.save();
     bctx.beginPath();
-    bctx.roundRect(rx - 3, ry - 3, rw + 6, rh + 6, 13);
+    bctx.roundRect(rx - 4, ry - 4, rw + 8, rh + 8, 15);
     bctx.clip();
 
     bctx.fillStyle = palette.a;
-    bctx.fillRect(rx - 4, ry - 4, rw + 8, rh + 8);
+    bctx.fillRect(rx - 5, ry - 5, rw + 10, rh + 10);
 
-    // Subtle smooth lawn stripes (clean, zero noise)
     bctx.fillStyle = palette.b;
-    const stripeW = 48;
+    const stripeW = 54;
     const startStripe = Math.floor((field.cx - field.halfW) / stripeW) * stripeW;
     for (let sxWorld = startStripe; sxWorld < field.cx + field.halfW + stripeW; sxWorld += stripeW * 2) {
       const localX = sxWorld - baseX;
-      bctx.fillRect(localX, ry - 4, stripeW, rh + 8);
+      bctx.fillRect(localX, ry - 5, stripeW, rh + 10);
     }
 
     // Gentle top highlight sheen across lawn edge
-    bctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-    bctx.fillRect(rx - 4, ry - 4, rw + 8, 12);
+    bctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    bctx.fillRect(rx - 5, ry - 5, rw + 10, 15);
     bctx.restore();
 
-    // Clean smooth perimeter fence (no dark outlines)
-    const fTop = ry - 11;
-    const fBot = ry + rh + 11;
-    const fLeft = rx - 11;
-    const fRight = rx + rw + 11;
-    const gateHalf = 48;
+    // Clean perimeter fence with double rails & capped posts
+    const fTop = ry - 13;
+    const fBot = ry + rh + 13;
+    const fLeft = rx - 13;
+    const fRight = rx + rw + 13;
+    const gateHalf = 56;
     const midX = rx + rw * 0.5;
     const midY = ry + rh * 0.5;
 
@@ -289,19 +436,25 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
           : THEME.world.railDefault;
 
     const drawRail = (x1: number, y1: number, x2: number, y2: number) => {
-      bctx.strokeStyle = 'rgba(20, 48, 18, 0.16)';
-      bctx.lineWidth = 5;
+      bctx.strokeStyle = 'rgba(20, 48, 18, 0.18)';
+      bctx.lineWidth = 6;
       bctx.lineCap = 'round';
       bctx.beginPath();
-      bctx.moveTo(x1, y1 - 3);
-      bctx.lineTo(x2, y2 - 3);
+      bctx.moveTo(x1, y1 - 2);
+      bctx.lineTo(x2, y2 - 2);
       bctx.stroke();
 
       bctx.strokeStyle = railColor;
-      bctx.lineWidth = 4;
+      bctx.lineWidth = 4.5;
       bctx.beginPath();
-      bctx.moveTo(x1, y1 - 6);
-      bctx.lineTo(x2, y2 - 6);
+      bctx.moveTo(x1, y1 - 8);
+      bctx.lineTo(x2, y2 - 8);
+      bctx.stroke();
+
+      bctx.lineWidth = 3.2;
+      bctx.beginPath();
+      bctx.moveTo(x1, y1 - 3);
+      bctx.lineTo(x2, y2 - 3);
       bctx.stroke();
     };
 
@@ -314,63 +467,89 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
     drawRail(fRight, fTop, fRight, midY - gateHalf);
     drawRail(fRight, midY + gateHalf, fRight, fBot);
 
-    const drawPost = (px: number, py: number) => {
-      bctx.fillStyle = 'rgba(20, 48, 18, 0.16)';
+    const drawPost = (px: number, py: number, isCorner = false) => {
+      bctx.fillStyle = 'rgba(20, 48, 18, 0.18)';
       bctx.beginPath();
-      bctx.ellipse(px, py + 4, 6, 3, 0, 0, Math.PI * 2);
+      bctx.ellipse(px, py + 4, isCorner ? 8 : 6.5, 3.5, 0, 0, Math.PI * 2);
       bctx.fill();
 
+      const w = isCorner ? 12 : 10;
+      const h = isCorner ? 20 : 18;
       bctx.fillStyle = THEME.world.postBody;
       bctx.beginPath();
-      bctx.roundRect(px - 4.5, py - 14, 9, 17, 3.5);
+      bctx.roundRect(px - w * 0.5, py - h + 3, w, h, 4);
       bctx.fill();
 
       bctx.fillStyle = THEME.world.postTop;
       bctx.beginPath();
-      bctx.roundRect(px - 4.5, py - 14, 9, 6, 3);
+      bctx.roundRect(px - w * 0.5 - 0.5, py - h + 2, w + 1, 7, 3.5);
       bctx.fill();
 
       bctx.fillStyle = field.accentColor;
       bctx.beginPath();
-      bctx.arc(px, py - 11, 2.2, 0, Math.PI * 2);
+      bctx.arc(px, py - h + 5.5, isCorner ? 3 : 2.3, 0, Math.PI * 2);
       bctx.fill();
     };
 
-    for (let x = fLeft; x <= fRight; x += 64) {
-      if (Math.abs(x - midX) >= gateHalf - 4) {
+    drawPost(fLeft, fTop, true);
+    drawPost(fRight, fTop, true);
+    drawPost(fLeft, fBot, true);
+    drawPost(fRight, fBot, true);
+
+    for (let x = fLeft + 76; x <= fRight - 76; x += 76) {
+      if (Math.abs(x - midX) >= gateHalf + 6) {
         drawPost(x, fTop);
         drawPost(x, fBot);
       }
     }
-    for (let y = fTop; y <= fBot; y += 64) {
-      if (Math.abs(y - midY) >= gateHalf - 4) {
+    for (let y = fTop + 76; y <= fBot - 76; y += 76) {
+      if (Math.abs(y - midY) >= gateHalf + 6) {
         drawPost(fLeft, y);
         drawPost(fRight, y);
       }
     }
-    drawPost(midX - gateHalf, fTop);
-    drawPost(midX + gateHalf, fTop);
-    drawPost(midX - gateHalf, fBot);
-    drawPost(midX + gateHalf, fBot);
-    drawPost(fLeft, midY - gateHalf);
-    drawPost(fLeft, midY + gateHalf);
-    drawPost(fRight, midY - gateHalf);
-    drawPost(fRight, midY + gateHalf);
+    drawPost(midX - gateHalf, fTop, true);
+    drawPost(midX + gateHalf, fTop, true);
+    drawPost(midX - gateHalf, fBot, true);
+    drawPost(midX + gateHalf, fBot, true);
+    drawPost(fLeft, midY - gateHalf, true);
+    drawPost(fLeft, midY + gateHalf, true);
+    drawPost(fRight, midY - gateHalf, true);
+    drawPost(fRight, midY + gateHalf, true);
 
     if (field.landmark === 'webs') {
       bctx.strokeStyle = THEME.world.spiderWeb;
-      bctx.lineWidth = 1.8;
+      bctx.lineWidth = 2;
       for (const [wx, wy, sxDir, syDir] of [
-        [fLeft + 4, fTop + 4, 1, 1],
-        [fRight - 4, fTop + 4, -1, 1],
-        [fLeft + 4, fBot - 4, 1, -1],
-        [fRight - 4, fBot - 4, -1, -1],
+        [fLeft + 6, fTop + 6, 1, 1],
+        [fRight - 6, fTop + 6, -1, 1],
+        [fLeft + 6, fBot - 6, 1, -1],
+        [fRight - 6, fBot - 6, -1, -1],
       ] as const) {
         bctx.beginPath();
         bctx.moveTo(wx, wy);
-        bctx.lineTo(wx + 34 * sxDir, wy + 12 * syDir);
+        bctx.lineTo(wx + 56 * sxDir, wy + 16 * syDir);
         bctx.moveTo(wx, wy);
-        bctx.lineTo(wx + 12 * sxDir, wy + 34 * syDir);
+        bctx.lineTo(wx + 42 * sxDir, wy + 42 * syDir);
+        bctx.moveTo(wx, wy);
+        bctx.lineTo(wx + 16 * sxDir, wy + 56 * syDir);
+        bctx.stroke();
+
+        bctx.beginPath();
+        bctx.moveTo(wx + 24 * sxDir, wy + 6 * syDir);
+        bctx.quadraticCurveTo(
+          wx + 22 * sxDir,
+          wy + 22 * syDir,
+          wx + 6 * sxDir,
+          wy + 24 * syDir,
+        );
+        bctx.moveTo(wx + 42 * sxDir, wy + 12 * syDir);
+        bctx.quadraticCurveTo(
+          wx + 36 * sxDir,
+          wy + 36 * syDir,
+          wx + 12 * sxDir,
+          wy + 42 * syDir,
+        );
         bctx.stroke();
       }
     }
@@ -378,6 +557,8 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
 
   return bgCanvas;
 }
+
+const WORLD_INK = '#23170F';
 
 export function drawFieldGatesSignsAndLandmarks(
   ctx: CanvasRenderingContext2D,
@@ -394,163 +575,307 @@ export function drawFieldGatesSignsAndLandmarks(
     const fTop = field.cy - field.halfH;
     const fBot = field.cy + field.halfH;
     if (
-      fRight < viewMinX - 180 ||
-      fLeft > viewMaxX + 180 ||
-      fBot < viewMinY - 180 ||
-      fTop > viewMaxY + 180
+      fRight < viewMinX - 240 ||
+      fLeft > viewMaxX + 240 ||
+      fBot < viewMinY - 240 ||
+      fTop > viewMaxY + 240
     ) {
       continue;
     }
 
-    // Smooth plastic Landmarks (zero dark outlines, soft ground shadows)
+    // Rich 2.5D Sculpted & Outlined Landmarks
     if (field.landmark === 'stump') {
       const sx = field.cx;
-      const sy = fTop - 42;
+      const sy = fTop - 54;
       ctx.fillStyle = THEME.world.stumpShadow;
       ctx.beginPath();
-      ctx.ellipse(sx, sy + 16, 56, 19, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy + 24, 82, 26, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.fillStyle = '#7C4A22';
+      ctx.strokeStyle = WORLD_INK;
+      ctx.lineWidth = 2;
+      for (const ang of [-2.4, -0.7, 0.7, 2.4]) {
+        ctx.beginPath();
+        ctx.ellipse(sx + Math.cos(ang) * 46, sy + 14 + Math.sin(ang) * 10, 22, 10, ang * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
 
       ctx.fillStyle = THEME.world.stumpBark;
       ctx.beginPath();
-      ctx.roundRect(sx - 40, sy - 26, 80, 40, 12);
+      ctx.moveTo(sx - 56, sy + 18);
+      ctx.quadraticCurveTo(sx - 48, sy - 10, sx - 46, sy - 34);
+      ctx.lineTo(sx + 46, sy - 34);
+      ctx.quadraticCurveTo(sx + 48, sy - 10, sx + 56, sy + 18);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(69, 26, 3, 0.36)';
+      ctx.lineWidth = 3;
+      for (const ox of [-28, -8, 12, 30]) {
+        ctx.beginPath();
+        ctx.moveTo(sx + ox, sy - 22);
+        ctx.lineTo(sx + ox * 1.12, sy + 14);
+        ctx.stroke();
+      }
 
       ctx.fillStyle = THEME.world.stumpTop;
+      ctx.strokeStyle = WORLD_INK;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(sx, sy - 24, 40, 15, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy - 34, 48, 19, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
 
       ctx.strokeStyle = THEME.world.stumpRing;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.ellipse(sx, sy - 24, 24, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(sx, sy - 34, 34, 13, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 34, 18, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#4ADE80';
+      ctx.strokeStyle = WORLD_INK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(sx - 28, sy + 8, 14, 7, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.ellipse(sx + 38, sy - 6, 10, 5, 0.1, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     } else if (field.landmark === 'pine') {
       for (const [px, py] of [
-        [fLeft - 38, fTop - 24],
-        [fRight + 38, fTop - 24],
-        [fLeft - 38, fBot + 24],
-        [fRight + 38, fBot + 24],
+        [fLeft - 52, fTop - 28],
+        [fRight + 52, fTop - 28],
+        [fLeft - 52, fBot + 28],
+        [fRight + 52, fBot + 28],
       ] as const) {
         ctx.fillStyle = THEME.world.pineShadow;
         ctx.beginPath();
-        ctx.ellipse(px, py + 14, 26, 9, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py + 18, 34, 12, 0, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = THEME.world.pineTrunk;
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.roundRect(px - 6, py - 4, 12, 18, 4);
+        ctx.roundRect(px - 8, py - 6, 16, 24, 5);
         ctx.fill();
+        ctx.stroke();
 
-        ctx.fillStyle = THEME.world.pineFoliage;
-        ctx.beginPath();
-        ctx.moveTo(px - 27, py - 2);
-        ctx.lineTo(px, py - 52);
-        ctx.lineTo(px + 27, py - 2);
-        ctx.closePath();
-        ctx.fill();
+        for (const [tierY, halfW, tierH, col, hiCol] of [
+          [py - 2, 34, 34, '#236B43', THEME.world.pineFoliage],
+          [py - 22, 28, 32, THEME.world.pineFoliage, THEME.world.pineFoliageLight],
+          [py - 42, 20, 28, THEME.world.pineFoliageLight, '#6EE7B7'],
+        ] as const) {
+          ctx.fillStyle = col;
+          ctx.strokeStyle = WORLD_INK;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(px - halfW, tierY);
+          ctx.lineTo(px, tierY - tierH);
+          ctx.lineTo(px + halfW, tierY);
+          ctx.quadraticCurveTo(px, tierY + 7, px - halfW, tierY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
 
-        ctx.fillStyle = THEME.world.pineFoliageLight;
-        ctx.beginPath();
-        ctx.moveTo(px - 19, py - 18);
-        ctx.lineTo(px, py - 52);
-        ctx.lineTo(px + 19, py - 18);
-        ctx.closePath();
-        ctx.fill();
+          ctx.fillStyle = hiCol;
+          ctx.beginPath();
+          ctx.moveTo(px - halfW * 0.55, tierY - 3);
+          ctx.lineTo(px, tierY - tierH + 2);
+          ctx.lineTo(px + halfW * 0.2, tierY - 3);
+          ctx.closePath();
+          ctx.fill();
+        }
       }
     } else if (field.landmark === 'mountain') {
-      for (const [mx, my] of [
-        [fLeft - 42, fTop - 20],
-        [fRight + 42, fTop - 20],
-        [field.cx, fTop - 44],
+      for (const [mx, my, mScale] of [
+        [fLeft - 56, fTop - 24, 1.0],
+        [fRight + 56, fTop - 24, 1.0],
+        [field.cx, fTop - 54, 1.25],
       ] as const) {
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.scale(mScale, mScale);
+
         ctx.fillStyle = THEME.world.mountainShadow;
         ctx.beginPath();
-        ctx.ellipse(mx, my + 12, 38, 10, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 14, 48, 13, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        ctx.fillStyle = '#64748B';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(6, 12);
+        ctx.lineTo(28, -30);
+        ctx.lineTo(48, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
 
         ctx.fillStyle = THEME.world.mountainRock;
         ctx.beginPath();
-        ctx.moveTo(mx - 36, my + 10);
-        ctx.lineTo(mx, my - 42);
-        ctx.lineTo(mx + 36, my + 10);
+        ctx.moveTo(-46, 12);
+        ctx.lineTo(-2, -54);
+        ctx.lineTo(42, 12);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
 
         ctx.fillStyle = THEME.world.mountainRockLight;
         ctx.beginPath();
-        ctx.moveTo(mx - 36, my + 10);
-        ctx.lineTo(mx, my - 42);
-        ctx.lineTo(mx, my + 10);
+        ctx.moveTo(-45, 11);
+        ctx.lineTo(-2, -52);
+        ctx.lineTo(0, 11);
         ctx.closePath();
         ctx.fill();
 
         ctx.fillStyle = THEME.world.mountainSnow;
         ctx.beginPath();
-        ctx.moveTo(mx - 13, my - 22);
-        ctx.lineTo(mx, my - 42);
-        ctx.lineTo(mx + 13, my - 22);
+        ctx.moveTo(-19, -26);
+        ctx.lineTo(-2, -54);
+        ctx.lineTo(17, -25);
+        ctx.lineTo(7, -19);
+        ctx.lineTo(-1, -27);
+        ctx.lineTo(-10, -18);
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
       }
     } else if (field.landmark === 'cactus') {
       for (const [cxPos, cyPos] of [
-        [fLeft - 34, fTop - 16],
-        [fRight + 34, fTop - 16],
-        [fLeft - 34, fBot + 16],
-        [fRight + 34, fBot + 16],
+        [fLeft - 46, fTop - 20],
+        [fRight + 46, fTop - 20],
+        [fLeft - 46, fBot + 20],
+        [fRight + 46, fBot + 20],
       ] as const) {
         ctx.fillStyle = THEME.world.pineShadow;
         ctx.beginPath();
-        ctx.ellipse(cxPos, cyPos + 12, 20, 7, 0, 0, Math.PI * 2);
+        ctx.ellipse(cxPos, cyPos + 15, 26, 9, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        ctx.fillStyle = '#15803D';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(cxPos - 23, cyPos - 24, 15, 9, 4.5);
+        ctx.roundRect(cxPos - 23, cyPos - 36, 9.5, 18, 4.5);
+        ctx.roundRect(cxPos + 8, cyPos - 19, 15, 9, 4.5);
+        ctx.roundRect(cxPos + 13.5, cyPos - 33, 9.5, 20, 4.5);
+        ctx.fill();
+        ctx.stroke();
 
         ctx.fillStyle = THEME.world.cactusBody;
         ctx.beginPath();
-        ctx.roundRect(cxPos - 7, cyPos - 34, 14, 46, 7);
-        ctx.roundRect(cxPos - 18, cyPos - 22, 12, 8, 4);
-        ctx.roundRect(cxPos - 18, cyPos - 30, 8, 14, 4);
-        ctx.roundRect(cxPos + 6, cyPos - 18, 12, 8, 4);
-        ctx.roundRect(cxPos + 10, cyPos - 28, 8, 16, 4);
+        ctx.roundRect(cxPos - 9, cyPos - 44, 18, 58, 9);
         ctx.fill();
+        ctx.stroke();
 
         ctx.fillStyle = THEME.world.cactusHighlight;
         ctx.beginPath();
-        ctx.roundRect(cxPos - 3, cyPos - 31, 4, 38, 2);
+        ctx.roundRect(cxPos - 4, cyPos - 40, 5, 48, 2.5);
         ctx.fill();
 
+        ctx.strokeStyle = '#FEF9C3';
+        ctx.lineWidth = 1.6;
+        for (const sy of [-32, -20, -8]) {
+          ctx.beginPath();
+          ctx.moveTo(cxPos - 9, cyPos + sy);
+          ctx.lineTo(cxPos - 13, cyPos + sy - 2);
+          ctx.moveTo(cxPos + 9, cyPos + sy);
+          ctx.lineTo(cxPos + 13, cyPos + sy - 2);
+          ctx.stroke();
+        }
+
         ctx.fillStyle = THEME.world.cactusBloom;
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.arc(cxPos, cyPos - 36, 4.5, 0, Math.PI * 2);
+        ctx.arc(cxPos - 3, cyPos - 46, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cxPos + 3, cyPos - 46, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(cxPos, cyPos - 49, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FDE047';
+        ctx.beginPath();
+        ctx.arc(cxPos, cyPos - 46, 2.5, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (field.landmark === 'coconut') {
       for (const [px, py] of [
-        [fLeft - 36, fTop - 16],
-        [fRight + 36, fTop - 16],
-        [fLeft - 36, fBot + 20],
-        [fRight + 36, fBot + 20],
+        [fLeft - 50, fTop - 18],
+        [fRight + 50, fTop - 18],
+        [fLeft - 50, fBot + 24],
+        [fRight + 50, fBot + 24],
       ] as const) {
         ctx.fillStyle = THEME.world.pineShadow;
         ctx.beginPath();
-        ctx.ellipse(px, py + 14, 24, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py + 17, 30, 10, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = THEME.world.coconutTrunk;
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 15;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.roundRect(px - 5, py - 24, 10, 38, 5);
-        ctx.fill();
+        ctx.moveTo(px, py + 14);
+        ctx.quadraticCurveTo(px - 6, py - 10, px + 3, py - 34);
+        ctx.stroke();
 
-        ctx.fillStyle = THEME.world.coconutFrond;
-        for (let f = 0; f < 5; f++) {
-          const ang = (f / 5) * Math.PI * 2 - 0.3;
+        ctx.strokeStyle = THEME.world.coconutTrunk;
+        ctx.lineWidth = 11.5;
+        ctx.beginPath();
+        ctx.moveTo(px, py + 14);
+        ctx.quadraticCurveTo(px - 6, py - 10, px + 3, py - 34);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#B45309';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(px - 1, py + 10);
+        ctx.quadraticCurveTo(px - 7, py - 10, px + 1, py - 32);
+        ctx.stroke();
+
+        for (let f = 0; f < 6; f++) {
+          const ang = (f / 6) * Math.PI * 2 - 0.25;
+          ctx.fillStyle = f % 2 === 0 ? THEME.world.coconutFrond : '#16A34A';
+          ctx.strokeStyle = WORLD_INK;
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.ellipse(
-            px + Math.cos(ang) * 16,
-            py - 26 + Math.sin(ang) * 9,
-            18,
-            6.5,
+            px + 3 + Math.cos(ang) * 20,
+            py - 36 + Math.sin(ang) * 11,
+            23,
+            7.5,
+            ang,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = THEME.world.coconutFrondLight;
+          ctx.beginPath();
+          ctx.ellipse(
+            px + 3 + Math.cos(ang) * 15,
+            py - 37 + Math.sin(ang) * 8,
+            13,
+            3.2,
             ang,
             0,
             Math.PI * 2,
@@ -558,40 +883,78 @@ export function drawFieldGatesSignsAndLandmarks(
           ctx.fill();
         }
         ctx.fillStyle = THEME.world.coconutFruit;
-        ctx.beginPath();
-        ctx.arc(px - 5, py - 20, 4.2, 0, Math.PI * 2);
-        ctx.arc(px + 5, py - 19, 4.2, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.4;
+        for (const [cxOff, cyOff, r] of [
+          [-3, -27, 5],
+          [7, -26, 5],
+          [2, -22, 4.8],
+        ] as const) {
+          ctx.beginPath();
+          ctx.arc(px + cxOff, py + cyOff, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
       }
     } else if (field.landmark === 'pepper') {
       for (const [px, py] of [
-        [fLeft - 34, fTop - 18],
-        [fRight + 34, fTop - 18],
-        [fLeft - 34, fBot + 18],
-        [fRight + 34, fBot + 18],
+        [fLeft - 46, fTop - 22],
+        [fRight + 46, fTop - 22],
+        [fLeft - 46, fBot + 22],
+        [fRight + 46, fBot + 22],
       ] as const) {
         ctx.fillStyle = THEME.world.pineShadow;
         ctx.beginPath();
-        ctx.ellipse(px, py + 11, 22, 7.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(px, py + 14, 28, 9.5, 0, 0, Math.PI * 2);
         ctx.fill();
+
+        ctx.fillStyle = '#14532D';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(px - 10, py, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(px + 10, py, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
 
         ctx.fillStyle = THEME.world.pepperBush;
         ctx.beginPath();
-        ctx.arc(px - 7, py - 2, 11, 0, Math.PI * 2);
-        ctx.arc(px + 7, py - 2, 11, 0, Math.PI * 2);
-        ctx.arc(px, py - 10, 12, 0, Math.PI * 2);
+        ctx.arc(px - 7, py - 5, 13, 0, Math.PI * 2);
         ctx.fill();
-
-        ctx.fillStyle = THEME.world.pepperPod;
+        ctx.stroke();
         ctx.beginPath();
-        ctx.ellipse(px - 6, py - 4, 4, 7.5, 0.25, 0, Math.PI * 2);
-        ctx.ellipse(px + 5, py - 6, 4, 7.5, -0.25, 0, Math.PI * 2);
+        ctx.arc(px + 7, py - 5, 13, 0, Math.PI * 2);
         ctx.fill();
-
-        ctx.fillStyle = THEME.world.pepperPodHot;
+        ctx.stroke();
         ctx.beginPath();
-        ctx.ellipse(px, py - 12, 3.5, 6.5, 0, 0, Math.PI * 2);
+        ctx.arc(px, py - 14, 14, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
+
+        for (const [ox, oy, rot, col] of [
+          [-9, -3, 0.35, THEME.world.pepperPod],
+          [8, -5, -0.35, THEME.world.pepperPod],
+          [0, -14, 0.08, THEME.world.pepperPodHot],
+        ] as const) {
+          ctx.save();
+          ctx.translate(px + ox, py + oy);
+          ctx.rotate(rot);
+          ctx.fillStyle = col;
+          ctx.strokeStyle = WORLD_INK;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.8, 9.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.42)';
+          ctx.beginPath();
+          ctx.ellipse(-1.4, -2.5, 1.4, 3.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
       }
     }
 
@@ -619,74 +982,85 @@ export function drawFieldGatesSignsAndLandmarks(
 
     const open = isFieldGateOpen(save, field.requiredBees);
 
-    // Light plastic signpost (zero dark outline)
-    const signX = isHoriz ? gx - 118 : gx + (field.gateSide === 'west' ? -62 : 62);
-    const signY = isHoriz ? gy + (field.gateSide === 'north' ? -14 : 16) : gy - 58;
+    // Ornate wooden signpost with field color gem & multiplier
+    const signX = isHoriz ? gx - 134 : gx + (field.gateSide === 'west' ? -68 : 68);
+    const signY = isHoriz ? gy + (field.gateSide === 'north' ? -18 : 18) : gy - 72;
 
     ctx.fillStyle = THEME.world.signShadow;
     ctx.beginPath();
-    ctx.ellipse(signX, signY + 11, 14, 5, 0, 0, Math.PI * 2);
+    ctx.ellipse(signX, signY + 13, 17, 6, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = THEME.world.signPost;
+    ctx.strokeStyle = WORLD_INK;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.roundRect(signX - 3.5, signY - 6, 7, 17, 2.5);
+    ctx.roundRect(signX - 4.5, signY - 8, 9, 21, 3);
     ctx.fill();
+    ctx.stroke();
 
     ctx.fillStyle = THEME.world.signPlaqueBorder;
     ctx.beginPath();
-    ctx.roundRect(signX - 75, signY - 32, 150, 27, 9);
+    ctx.roundRect(signX - 84, signY - 36, 168, 30, 10);
     ctx.fill();
+    ctx.stroke();
 
     ctx.fillStyle = THEME.world.signPlaqueBg;
     ctx.beginPath();
-    ctx.roundRect(signX - 72, signY - 29.5, 144, 22, 7);
+    ctx.roundRect(signX - 80.5, signY - 33, 161, 24, 8);
     ctx.fill();
 
     ctx.fillStyle =
       field.dominantColor === 'mixed'
         ? THEME.world.mixedPollenDot
         : POLLEN_COLOR_META[field.dominantColor].softHex;
+    ctx.strokeStyle = WORLD_INK;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(signX - 60, signY - 18.5, 4.5, 0, Math.PI * 2);
+    ctx.arc(signX - 67, signY - 21, 5.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.arc(signX - 68.6, signY - 22.5, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = THEME.world.signText;
-    ctx.font = '800 10.5px "Rubik", sans-serif';
+    ctx.font = '800 11px "Rubik", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(
       `${field.shortName} · ×${field.pollenMult.toFixed(1)}`,
       signX + 5,
-      signY - 18.5,
+      signY - 21,
     );
 
     if (!open) {
       ctx.save();
       ctx.translate(gx, gy);
 
-      ctx.strokeStyle = 'rgba(20, 48, 18, 0.2)';
-      ctx.lineWidth = 10;
+      ctx.strokeStyle = 'rgba(20, 48, 18, 0.24)';
+      ctx.lineWidth = 12;
       ctx.lineCap = 'round';
       ctx.beginPath();
       if (isHoriz) {
-        ctx.moveTo(-54, -1);
-        ctx.lineTo(54, -1);
+        ctx.moveTo(-60, 0);
+        ctx.lineTo(60, 0);
       } else {
-        ctx.moveTo(0, -51);
-        ctx.lineTo(0, 57);
+        ctx.moveTo(0, -57);
+        ctx.lineTo(0, 61);
       }
       ctx.stroke();
 
       ctx.strokeStyle = THEME.world.gatePoleRed;
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 8.5;
       ctx.beginPath();
       if (isHoriz) {
-        ctx.moveTo(-54, -4);
-        ctx.lineTo(54, -4);
+        ctx.moveTo(-60, -4);
+        ctx.lineTo(60, -4);
       } else {
-        ctx.moveTo(0, -54);
-        ctx.lineTo(0, 54);
+        ctx.moveTo(0, -60);
+        ctx.lineTo(0, 60);
       }
       ctx.stroke();
 
@@ -696,24 +1070,184 @@ export function drawFieldGatesSignsAndLandmarks(
       ctx.setLineDash([]);
 
       ctx.fillStyle = THEME.world.gatePlaqueBorder;
+      ctx.strokeStyle = WORLD_INK;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.roundRect(-67, -38, 134, 28, 9);
+      ctx.roundRect(-72, -43, 144, 31, 10);
       ctx.fill();
+      ctx.stroke();
 
       ctx.fillStyle = THEME.world.gatePlaqueBg;
       ctx.beginPath();
-      ctx.roundRect(-64, -35.5, 128, 23, 7);
+      ctx.roundRect(-69, -40, 138, 25, 8);
       ctx.fill();
 
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.ellipse(-54, -27.5, 6, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#1E293B';
+      ctx.fillRect(-55, -31.5, 2.2, 8);
+
       ctx.fillStyle = THEME.world.gatePlaqueText;
-      ctx.font = '900 11px "Rubik", sans-serif';
+      ctx.font = '900 11.5px "Rubik", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`Нужно ${field.requiredBees} пчёл`, 0, -24);
+      ctx.fillText(`Нужно ${field.requiredBees} пчёл`, 6, -27.5);
 
       ctx.restore();
     }
   }
+  ctx.restore();
+}
+
+export function drawWindShrine(
+  ctx: CanvasRenderingContext2D,
+  save: GameSaveState,
+  nearWindShrine: boolean,
+  elapsedSec: number,
+  viewMinX?: number,
+  viewMaxX?: number,
+  viewMinY?: number,
+  viewMaxY?: number,
+) {
+  const sx = WIND_SHRINE_POS.x;
+  const sy = WIND_SHRINE_POS.y;
+  if (
+    viewMinX !== undefined &&
+    viewMaxX !== undefined &&
+    viewMinY !== undefined &&
+    viewMaxY !== undefined &&
+    (sx < viewMinX - 180 ||
+      sx > viewMaxX + 180 ||
+      sy < viewMinY - 180 ||
+      sy > viewMaxY + 180)
+  ) {
+    return;
+  }
+
+  const unlocked = isWindShrineUnlocked(save);
+  const cooldownRem = getWindShrineCooldownRemainingSec(save, Date.now());
+  const ready = unlocked && cooldownRem <= 0;
+  const pulse = 1 + Math.sin(elapsedSec * 3.2) * 0.05;
+
+  ctx.save();
+  ctx.translate(sx, sy);
+
+  ctx.fillStyle = unlocked ? THEME.world.windShrineCyanGlow : 'rgba(148, 163, 184, 0.2)';
+  ctx.strokeStyle = nearWindShrine
+    ? '#FDE047'
+    : ready
+      ? THEME.world.windShrineCrystal
+      : THEME.world.windShrineLocked;
+  ctx.lineWidth = nearWindShrine ? 3.8 : 2.5;
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 86 * pulse, 50 * pulse, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (unlocked) {
+    for (let w = 0; w < 3; w++) {
+      const ang = elapsedSec * 1.9 + (w * Math.PI * 2) / 3;
+      const rx = Math.cos(ang) * 58;
+      const ry = Math.sin(ang) * 28 - 18;
+      ctx.fillStyle = w % 2 === 0 ? 'rgba(224, 242, 254, 0.85)' : 'rgba(125, 211, 252, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, 14, 5, ang + 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Outlined marble chime pillars
+  ctx.strokeStyle = WORLD_INK;
+  ctx.lineWidth = 2;
+  for (const side of [-1, 1] as const) {
+    const px = side * 46;
+    ctx.fillStyle = THEME.world.windShrineMarbleShade;
+    ctx.beginPath();
+    ctx.roundRect(px - 10, -48, 20, 56, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = THEME.world.windShrineMarble;
+    ctx.beginPath();
+    ctx.roundRect(px - 8, -46, 16, 50, 5);
+    ctx.fill();
+    ctx.fillStyle = THEME.world.windShrineGold;
+    ctx.beginPath();
+    ctx.roundRect(px - 12, -53, 24, 8, 4);
+    ctx.fill();
+    ctx.stroke();
+    const chimeSway = Math.sin(elapsedSec * 4 + side) * 2;
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.roundRect(px - 4 + chimeSway, -44, 3, 18, 1.5);
+    ctx.roundRect(px + 1 + chimeSway, -44, 3, 14, 1.5);
+    ctx.fill();
+  }
+
+  // Tiered central marble altar
+  ctx.fillStyle = THEME.world.windShrineMarbleShade;
+  ctx.beginPath();
+  ctx.roundRect(-34, -22, 68, 30, 10);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = THEME.world.windShrineMarble;
+  ctx.beginPath();
+  ctx.roundRect(-30, -28, 60, 28, 9);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = THEME.world.windShrineGold;
+  ctx.beginPath();
+  ctx.roundRect(-26, -32, 52, 7, 3.5);
+  ctx.fill();
+  ctx.stroke();
+
+  // Floating rotating Wind Crystal orb
+  const crystalY = -58 + Math.sin(elapsedSec * 2.8) * 5;
+  ctx.fillStyle = unlocked ? THEME.world.windShrineCrystal : THEME.world.windShrineLocked;
+  ctx.beginPath();
+  ctx.moveTo(0, crystalY - 22);
+  ctx.lineTo(15, crystalY);
+  ctx.lineTo(0, crystalY + 20);
+  ctx.lineTo(-15, crystalY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = unlocked ? THEME.world.windShrineCrystalLight : '#E2E8F0';
+  ctx.beginPath();
+  ctx.moveTo(0, crystalY - 19);
+  ctx.lineTo(6, crystalY - 1);
+  ctx.lineTo(0, crystalY + 13);
+  ctx.lineTo(-9, crystalY - 1);
+  ctx.closePath();
+  ctx.fill();
+
+  const label = !unlocked
+    ? `Храм Ветра · ${WIND_SHRINE_POS.requiredBees} пчёл`
+    : nearWindShrine
+      ? ready
+        ? 'Храм Ветра · ДАР [E]'
+        : `Храм Ветра · [E] (${Math.ceil(cooldownRem / 60)}м)`
+      : ready
+        ? 'Храм Ветра · ГОТОВО'
+        : `Храм Ветра (${Math.ceil(cooldownRem / 60)}м)`;
+
+  ctx.font = '800 11.5px "Rubik", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = THEME.world.hivePadTextStroke;
+  ctx.lineWidth = 3.6;
+  ctx.strokeText(label, 0, -94);
+  ctx.fillStyle = !unlocked
+    ? '#FECDD3'
+    : nearWindShrine
+      ? '#FDE047'
+      : ready
+        ? '#E0F2FE'
+        : '#FFFBEB';
+  ctx.fillText(label, 0, -94);
+
   ctx.restore();
 }
 
@@ -734,10 +1268,10 @@ export function drawDispensers(
       viewMaxX !== undefined &&
       viewMinY !== undefined &&
       viewMaxY !== undefined &&
-      (disp.x < viewMinX - 80 ||
-        disp.x > viewMaxX + 80 ||
-        disp.y < viewMinY - 80 ||
-        disp.y > viewMaxY + 80)
+      (disp.x < viewMinX - 100 ||
+        disp.x > viewMaxX + 100 ||
+        disp.y < viewMinY - 100 ||
+        disp.y > viewMaxY + 100)
     ) {
       continue;
     }
@@ -749,7 +1283,7 @@ export function drawDispensers(
 
     ctx.fillStyle = THEME.world.dispenserShadow;
     ctx.beginPath();
-    ctx.ellipse(0, 16, 30, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 19, 34, 14, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = status.ready ? THEME.world.dispenserReadyFill : THEME.world.dispenserIdleFill;
@@ -758,199 +1292,129 @@ export function drawDispensers(
       : near
         ? THEME.world.dispenserNearStroke
         : THEME.world.dispenserIdleStroke;
-    ctx.lineWidth = near ? 3.2 : 2.2;
+    ctx.lineWidth = near ? 3.6 : 2.4;
     ctx.beginPath();
-    ctx.ellipse(0, 14, 30, 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 16, 33, 15, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = disp.color;
-    ctx.beginPath();
-    ctx.roundRect(-17, -23, 34, 34, 9);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-    ctx.beginPath();
-    ctx.roundRect(-15, -22, 30, 10, 6);
-    ctx.fill();
-
-    ctx.fillStyle = disp.accentColor;
-    ctx.beginPath();
-    ctx.roundRect(-11, -17, 22, 12, 5);
-    ctx.fill();
-
-    ctx.fillStyle = '#FFFFFF';
-    if (disp.id === 'glue_dispenser' || disp.id === 'blueberry_dispenser' || disp.id === 'strawberry_dispenser') {
-      ctx.beginPath();
-      ctx.arc(0, -11, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (disp.id === 'royal_jelly_dispenser') {
-      ctx.beginPath();
-      ctx.moveTo(-5, -9);
-      ctx.lineTo(-3, -15);
-      ctx.lineTo(0, -11);
-      ctx.lineTo(3, -15);
-      ctx.lineTo(5, -9);
-      ctx.closePath();
-      ctx.fill();
-    } else if (
-      disp.id === 'red_field_booster' ||
-      disp.id === 'blue_field_booster' ||
-      disp.id === 'mountain_field_booster' ||
-      disp.id === 'field_booster'
-    ) {
-      ctx.beginPath();
-      ctx.moveTo(0, -16);
-      ctx.lineTo(4.5, -11);
-      ctx.lineTo(0, -6);
-      ctx.lineTo(-4.5, -11);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    ctx.font = '800 10px "Rubik", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = THEME.world.hivePadTextStroke;
-    ctx.lineWidth = 3;
-    const label = status.ready
-      ? `${disp.shortName} · ГОТОВО`
-      : `${disp.shortName} (${Math.ceil(status.remainingSec / 60)}м)`;
-    ctx.strokeText(label, 0, -30);
-    ctx.fillStyle = status.ready ? THEME.world.dispenserReadyLabel : THEME.world.dispenserIdleLabel;
-    ctx.fillText(label, 0, -30);
-
-    ctx.restore();
-  }
-  ctx.restore();
-}
-
-export function drawCannons(
-  ctx: CanvasRenderingContext2D,
-  save: GameSaveState,
-  nearCannonId: CannonId | null,
-  elapsedSec: number,
-  viewMinX?: number,
-  viewMaxX?: number,
-  viewMinY?: number,
-  viewMaxY?: number,
-) {
-  ctx.save();
-  for (const cannon of CANNONS) {
-    if (
-      viewMinX !== undefined &&
-      viewMaxX !== undefined &&
-      viewMinY !== undefined &&
-      viewMaxY !== undefined &&
-      (cannon.x < viewMinX - 110 ||
-        cannon.x > viewMaxX + 110 ||
-        cannon.y < viewMinY - 110 ||
-        cannon.y > viewMaxY + 110)
-    ) {
-      continue;
-    }
-
-    const check = canUseCannon(save, cannon.id);
-    const unlocked = check.ok;
-    const near = nearCannonId === cannon.id;
-    const targetField = FIELD_BY_ID[cannon.targetFieldId];
-    const dirSign = targetField && targetField.cx < cannon.x ? -1 : 1;
-
-    ctx.save();
-    ctx.translate(cannon.x, cannon.y);
-
-    // Base shadow & launch pad ring
-    ctx.fillStyle = THEME.world.dispenserShadow;
-    ctx.beginPath();
-    ctx.ellipse(0, 18, 38, 15, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const pulse = near && unlocked ? 1 + Math.sin(elapsedSec * 6) * 0.06 : 1;
-    ctx.fillStyle = unlocked ? `${cannon.color}2A` : 'rgba(100, 116, 139, 0.24)';
-    ctx.strokeStyle = near
-      ? '#FDE047'
-      : unlocked
-        ? cannon.color
-        : '#94A3B8';
-    ctx.lineWidth = near ? 3.4 : 2.2;
-    ctx.beginPath();
-    ctx.ellipse(0, 14, 34 * pulse, 15 * pulse, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Wooden carriage base
-    ctx.fillStyle = '#92400E';
-    ctx.beginPath();
-    ctx.roundRect(-22, -2, 44, 14, 6);
-    ctx.fill();
-    ctx.fillStyle = '#B45309';
-    ctx.beginPath();
-    ctx.roundRect(-19, -1, 38, 5, 3);
-    ctx.fill();
-
-    // Tilted 2.5D Roblox-plastic barrel pointing toward target
-    ctx.save();
-    ctx.translate(0, -6);
-    ctx.scale(dirSign, 1);
-    ctx.rotate(-0.56);
-
-    // Main barrel body
-    ctx.fillStyle = unlocked ? cannon.color : '#64748B';
-    ctx.beginPath();
-    ctx.roundRect(-14, -14, 42, 26, 11);
-    ctx.fill();
-
-    // Top specular gloss
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.beginPath();
-    ctx.roundRect(-10, -11, 34, 8, 5);
-    ctx.fill();
-
-    // Accent trim band
-    ctx.fillStyle = unlocked ? cannon.accentColor : '#CBD5E1';
-    ctx.beginPath();
-    ctx.roundRect(-2, -14.5, 8, 27, 3);
-    ctx.fill();
-
-    // Muzzle rim + dark bore
-    ctx.fillStyle = unlocked ? '#FACC15' : '#94A3B8';
-    ctx.beginPath();
-    ctx.roundRect(24, -15.5, 9, 29, 4);
-    ctx.fill();
-
-    ctx.fillStyle = '#1E293B';
-    ctx.beginPath();
-    ctx.ellipse(30, -1, 3.4, 9.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-
-    // Front wheel
+    ctx.strokeStyle = WORLD_INK;
+    ctx.lineWidth = 2;
     ctx.fillStyle = '#334155';
     ctx.beginPath();
-    ctx.arc(-8, 12, 9, 0, Math.PI * 2);
-    ctx.arc(10, 12, 9, 0, Math.PI * 2);
+    ctx.roundRect(-21, 5, 42, 12, 5);
     ctx.fill();
-    ctx.fillStyle = '#CBD5E1';
-    ctx.beginPath();
-    ctx.arc(-8, 12, 3.6, 0, Math.PI * 2);
-    ctx.arc(10, 12, 3.6, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.stroke();
 
-    // Label plaque above cannon
-    const badgeText = unlocked
-      ? near
-        ? `${cannon.shortName} → ${targetField?.shortName ?? ''} [F]`
-        : `${cannon.shortName} → ${targetField?.shortName ?? ''}`
-      : `${cannon.shortName} · ${cannon.requiredBees} пч.`;
+    const isClock = disp.id === 'ticket_clock';
+
+    if (isClock) {
+      ctx.fillStyle = disp.color;
+      ctx.beginPath();
+      ctx.roundRect(-16, -24, 32, 33, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = disp.accentColor;
+      ctx.beginPath();
+      ctx.arc(0, -26, 17, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFBEB';
+      ctx.beginPath();
+      ctx.arc(0, -26, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1E293B';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, -26);
+      ctx.lineTo(0, -34);
+      ctx.moveTo(0, -26);
+      ctx.lineTo(6.5, -23);
+      ctx.stroke();
+    } else if (
+      disp.id === 'honey_dispenser' ||
+      disp.id === 'glue_dispenser' ||
+      disp.id === 'royal_jelly_dispenser'
+    ) {
+      ctx.fillStyle = disp.color;
+      ctx.beginPath();
+      ctx.roundRect(-18, -28, 36, 37, 13);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.beginPath();
+      ctx.roundRect(-14, -24, 10, 26, 5);
+      ctx.fill();
+      ctx.fillStyle = disp.accentColor;
+      ctx.beginPath();
+      ctx.roundRect(-15, -34, 30, 8, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#E2E8F0';
+      ctx.beginPath();
+      ctx.roundRect(-4, -5, 8, 10, 2);
+      ctx.fill();
+      ctx.stroke();
+      if (disp.id === 'royal_jelly_dispenser') {
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.moveTo(-7, -34);
+        ctx.lineTo(-5, -42);
+        ctx.lineTo(0, -37);
+        ctx.lineTo(5, -42);
+        ctx.lineTo(7, -34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = disp.color;
+      ctx.beginPath();
+      ctx.roundRect(-18, -24, 36, 33, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = disp.accentColor;
+      ctx.beginPath();
+      ctx.arc(0, -25, 14, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.beginPath();
+      ctx.arc(-5, -28, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFBEB';
+      ctx.beginPath();
+      ctx.roundRect(-11, -16, 22, 13, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = disp.accentColor;
+      ctx.beginPath();
+      ctx.arc(0, -9.5, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = status.ready ? '#22C55E' : '#F59E0B';
+    ctx.strokeStyle = WORLD_INK;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(13, -24, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.font = '800 10.5px "Rubik", sans-serif';
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
     ctx.strokeStyle = THEME.world.hivePadTextStroke;
     ctx.lineWidth = 3.2;
-    ctx.strokeText(badgeText, 0, -40);
-    ctx.fillStyle = unlocked ? (near ? '#FDE047' : '#FFFBEB') : '#FECDD3';
-    ctx.fillText(badgeText, 0, -40);
+    const label = status.ready
+      ? near
+        ? `${disp.shortName} · ГОТОВО [E]`
+        : `${disp.shortName} · ГОТОВО`
+      : `${disp.shortName} (${Math.ceil(status.remainingSec / 60)}м)`;
+    ctx.strokeText(label, 0, -45);
+    ctx.fillStyle = status.ready ? THEME.world.dispenserReadyLabel : THEME.world.dispenserIdleLabel;
+    ctx.fillText(label, 0, -45);
 
     ctx.restore();
   }
@@ -985,9 +1449,9 @@ export function drawSprinklers(
     ctx.translate(sp.x, sp.y);
 
     ctx.strokeStyle = `${def.accentColor}66`;
-    ctx.fillStyle = `${def.color}18`;
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([7, 6]);
+    ctx.fillStyle = `${def.color}16`;
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([8, 6]);
     ctx.beginPath();
     ctx.arc(0, 0, def.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -997,27 +1461,55 @@ export function drawSprinklers(
     ctx.fillStyle = def.accentColor;
     for (let k = 0; k < 4; k++) {
       const ang = sprinklerAnimPhase + (k * Math.PI) / 2;
-      const r = 18 + ((elapsedSec * 45 + k * 22) % (def.radius * 0.68));
-      ctx.beginPath();
-      ctx.arc(Math.cos(ang) * r, Math.sin(ang) * r, 3.2, 0, Math.PI * 2);
-      ctx.fill();
+      for (let d = 0; d < 2; d++) {
+        const r = 20 + ((elapsedSec * 65 + k * 24 + d * 42) % (def.radius * 0.72));
+        ctx.globalAlpha = Math.max(0.25, 1 - r / def.radius);
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * r, Math.sin(ang) * r, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    ctx.globalAlpha = 1;
 
     ctx.fillStyle = THEME.world.fieldShadow;
     ctx.beginPath();
-    ctx.ellipse(0, 5, 13, 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 7, 17, 7, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.strokeStyle = WORLD_INK;
+    ctx.lineWidth = 1.8;
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 15, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.fillStyle = def.color;
     ctx.beginPath();
-    ctx.arc(0, 0, 12.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.34)';
+    ctx.beginPath();
+    ctx.arc(-4, -4, 5, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.rotate(sprinklerAnimPhase);
     ctx.fillStyle = def.accentColor;
     ctx.beginPath();
-    ctx.roundRect(-14, -3.5, 28, 7, 3.5);
+    ctx.roundRect(-17, -3.5, 34, 7, 3.5);
     ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(-3.5, -17, 7, 34, 3.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -1043,10 +1535,10 @@ export function drawPlanters(
     const px = entry.x ?? field.cx;
     const py = entry.y ?? field.cy;
     if (
-      px < viewMinX - 80 ||
-      px > viewMaxX + 80 ||
-      py < viewMinY - 80 ||
-      py > viewMaxY + 80
+      px < viewMinX - 90 ||
+      px > viewMaxX + 90 ||
+      py < viewMinY - 90 ||
+      py > viewMaxY + 90
     ) {
       continue;
     }
@@ -1060,87 +1552,120 @@ export function drawPlanters(
     ctx.translate(px, py);
 
     if (ready) {
-      const pulse = 26 + Math.sin(elapsedSec * 5) * 4;
+      const pulse = 30 + Math.sin(elapsedSec * 5) * 4.5;
       ctx.fillStyle = THEME.world.planterReadyGlow;
       ctx.beginPath();
-      ctx.arc(0, -6, pulse, 0, Math.PI * 2);
+      ctx.arc(0, -8, pulse, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Soft ground shadow
     ctx.fillStyle = THEME.world.fieldShadow;
     ctx.beginPath();
-    ctx.ellipse(0, 14, 21, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 16, 24, 9, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rounded plastic pot body
+    ctx.strokeStyle = WORLD_INK;
+    ctx.lineWidth = 1.8;
     ctx.fillStyle = def.color;
     ctx.beginPath();
-    ctx.roundRect(-15, -4, 30, 18, 6);
+    ctx.moveTo(-18, -5);
+    ctx.lineTo(18, -5);
+    ctx.lineTo(13, 15);
+    ctx.lineTo(-13, 15);
+    ctx.closePath();
     ctx.fill();
-
-    // Pot rim
-    ctx.fillStyle = def.accentColor;
-    ctx.beginPath();
-    ctx.roundRect(-18, -9, 36, 8, 4);
-    ctx.fill();
-
-    // Soil oval
-    ctx.fillStyle = THEME.world.planterSoil;
-    ctx.beginPath();
-    ctx.ellipse(0, -7, 13, 4.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Sprout & blossom scaled by growth ratio
-    const stemH = 10 + ratio * 18;
-    ctx.strokeStyle = THEME.world.planterSprout;
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(0, -8 - stemH);
     ctx.stroke();
 
-    const leafScale = 0.55 + ratio * 0.55;
-    ctx.fillStyle = THEME.world.planterSproutLeaf;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
     ctx.beginPath();
-    ctx.ellipse(-7 * leafScale, -12 - stemH * 0.45, 7 * leafScale, 3.8 * leafScale, -0.4, 0, Math.PI * 2);
-    ctx.ellipse(7 * leafScale, -12 - stemH * 0.45, 7 * leafScale, 3.8 * leafScale, 0.4, 0, Math.PI * 2);
+    ctx.roundRect(-12, -2, 6, 14, 3);
     ctx.fill();
 
-    if (ratio >= 0.5) {
-      const bloomR = 4.5 + ratio * 4;
-      const sway = ready ? Math.sin(elapsedSec * 4.5) * 1.5 : 0;
-      ctx.fillStyle = nectar?.color ?? def.accentColor;
+    ctx.fillStyle = def.accentColor;
+    ctx.beginPath();
+    ctx.roundRect(-21, -11, 42, 8.5, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = THEME.world.planterSoil;
+    ctx.beginPath();
+    ctx.ellipse(0, -8.5, 15, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const stemH = 12 + ratio * 22;
+    ctx.strokeStyle = WORLD_INK;
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.quadraticCurveTo(Math.sin(elapsedSec * 2 + px) * 2.5, -9 - stemH * 0.5, 0, -9 - stemH);
+    ctx.stroke();
+    ctx.strokeStyle = THEME.world.planterSprout;
+    ctx.lineWidth = 3.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.quadraticCurveTo(Math.sin(elapsedSec * 2 + px) * 2.5, -9 - stemH * 0.5, 0, -9 - stemH);
+    ctx.stroke();
+
+    const leafScale = 0.6 + ratio * 0.6;
+    ctx.fillStyle = THEME.world.planterSproutLeaf;
+    ctx.strokeStyle = WORLD_INK;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(-9 * leafScale, -13 - stemH * 0.42, 8.5 * leafScale, 4.2 * leafScale, -0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(9 * leafScale, -13 - stemH * 0.42, 8.5 * leafScale, 4.2 * leafScale, 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (ratio >= 0.45) {
+      const bloomR = 5.5 + ratio * 5;
+      const sway = ready ? Math.sin(elapsedSec * 4.5) * 1.8 : 0;
+      const petalCol = nectar?.color ?? def.accentColor;
+      ctx.fillStyle = petalCol;
+      ctx.strokeStyle = WORLD_INK;
+      ctx.lineWidth = 1.3;
+      for (let p = 0; p < 5; p++) {
+        const a = (p / 5) * Math.PI * 2 + elapsedSec * (ready ? 0.8 : 0);
+        ctx.beginPath();
+        ctx.arc(
+          sway + Math.cos(a) * bloomR * 0.55,
+          -12 - stemH + Math.sin(a) * bloomR * 0.55,
+          bloomR * 0.52,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#FEF08A';
       ctx.beginPath();
-      ctx.arc(sway, -10 - stemH, bloomR, 0, Math.PI * 2);
+      ctx.arc(sway, -12 - stemH, bloomR * 0.44, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.arc(sway - 1.5, -11.5 - stemH, bloomR * 0.36, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.stroke();
     }
 
-    // Progress bar + label
     ctx.fillStyle = THEME.world.planterBarBg;
     ctx.beginPath();
-    ctx.roundRect(-22, 18, 44, 6.5, 3);
+    ctx.roundRect(-24, 20, 48, 7, 3.5);
     ctx.fill();
 
     ctx.fillStyle = ready ? THEME.world.planterBarReady : THEME.world.planterBarFill;
-    const barW = Math.max(4, Math.round(40 * ratio));
+    const barW = Math.max(4, Math.round(44 * ratio));
     ctx.beginPath();
-    ctx.roundRect(-20, 19.5, barW, 3.5, 2);
+    ctx.roundRect(-22, 21.5, barW, 4, 2);
     ctx.fill();
 
-    ctx.font = '800 9.5px "Rubik", sans-serif';
+    ctx.font = '800 10px "Rubik", sans-serif';
     ctx.textAlign = 'center';
     ctx.strokeStyle = THEME.world.hivePadTextStroke;
-    ctx.lineWidth = 3;
-    const label = ready ? 'ГОТОВО!' : `${Math.floor(ratio * 100)}%`;
-    ctx.strokeText(label, 0, -18 - stemH);
+    ctx.lineWidth = 3.2;
+    const label = ready ? 'ГОТОВО! [E]' : `${Math.floor(ratio * 100)}%`;
+    ctx.strokeText(label, 0, -24 - stemH);
     ctx.fillStyle = ready ? '#FEF08A' : '#FFFFFF';
-    ctx.fillText(label, 0, -18 - stemH);
+    ctx.fillText(label, 0, -24 - stemH);
 
     ctx.restore();
   }

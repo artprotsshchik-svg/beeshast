@@ -1,6 +1,7 @@
 import React from 'react';
+import { ArrowRight } from 'lucide-react';
 import { BEE_SPECIES_LIST } from '../game/catalog';
-import { BeeAvatarIcon, HoneyJarIcon, ToolSvgIcon, BackpackSvgIcon } from './Icons';
+import { BackpackSvgIcon, BeeAvatarIcon, HoneyJarIcon, ToolSvgIcon } from './Icons';
 
 interface TitleScreenProps {
   onStart: () => void;
@@ -12,106 +13,106 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   hasSavedProgress,
 }) => {
   return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 md:p-10 pointer-events-none">
-      {/* Main Hero Row */}
-      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6 pt-2 md:pt-4">
-        <div className="max-w-xl pointer-events-auto">
-          <div className="inline-flex items-center gap-2 mb-3">
-            <HoneyJarIcon className="w-10 h-10 drop-shadow" />
-            {BEE_SPECIES_LIST.slice(0, 7).map((sp) => (
-              <BeeAvatarIcon
-                key={sp.id}
-                speciesId={sp.id}
-                className="w-10 h-10 md:w-11 md:h-11 drop-shadow-md"
-              />
-            ))}
+    <div className="fixed inset-0 z-20 flex flex-col justify-between p-6 md:p-12 pointer-events-none bg-gradient-to-r from-[#0A140E]/82 via-[#0A140E]/42 to-transparent">
+      {/* Main Hero & Unboxed Loop Overview */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8 my-auto max-w-6xl w-full mx-auto">
+        <div className="max-w-xl pointer-events-auto space-y-6">
+          {/* Swarm Roster Preview Strip */}
+          <div className="inline-flex items-center gap-2">
+            <div className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-300/35 flex items-center justify-center backdrop-blur-xs">
+              <HoneyJarIcon className="w-6 h-6" />
+            </div>
+            <div className="flex items-center -space-x-1.5">
+              {BEE_SPECIES_LIST.slice(0, 6).map((sp) => (
+                <BeeAvatarIcon
+                  key={sp.id}
+                  speciesId={sp.id}
+                  className="w-9 h-9 ring-2 ring-[#0A140E]/80 rounded-xl shadow-md"
+                />
+              ))}
+            </div>
           </div>
 
-          <svg
-            viewBox="0 0 540 105"
-            className="w-full max-w-[460px] h-auto mb-4 drop-shadow-[0_6px_14px_rgba(20,14,6,0.45)]"
-            role="img"
-            aria-label="Рой и Мёд"
-          >
-            <text
-              x="6"
-              y="72"
-              fontFamily="Rubik, sans-serif"
-              fontWeight="800"
-              fontSize="74"
-              fill="#FDE047"
-              stroke="#2D1B0E"
-              strokeWidth="10"
-              paintOrder="stroke fill"
-              letterSpacing="-1"
-            >
-              РОЙ И МЁД
-            </text>
-            <text
-              x="10"
-              y="98"
-              fontFamily="Manrope, sans-serif"
-              fontWeight="800"
-              fontSize="16"
-              fill="#FFFBEB"
-              stroke="#2D1B0E"
-              strokeWidth="4.5"
-              paintOrder="stroke fill"
-            >
-              Собери пыльцу в рюкзак · Отнеси в Улей · Улучши инструмент
-            </text>
-          </svg>
+          <div className="space-y-3">
+            <h1 className="font-display font-extrabold text-5xl sm:text-6xl md:text-7xl tracking-tight leading-[0.95] text-white [text-wrap:balance] drop-shadow-[0_6px_24px_rgba(0,0,0,0.5)]">
+              Рой <span className="text-[#FACC15]">и Мёд</span>
+            </h1>
+            <p className="text-sm sm:text-base md:text-lg font-medium text-emerald-50/85 max-w-md leading-relaxed">
+              Собирайте пыльцу с 17 цветочных полей, перерабатывайте мёд у улья, выводите редких пчёл и открывайте горные ярусы.
+            </p>
+          </div>
 
-          <div className="flex flex-wrap items-center gap-4 mt-2">
+          <div className="flex flex-wrap items-center gap-4 pt-1">
             <button
               type="button"
               data-start="true"
               onClick={onStart}
-              className="px-9 py-4 rounded-2xl bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#F59E0B] hover:brightness-105 active:translate-y-0.5 text-[#3B2313] font-display font-extrabold text-xl shadow-[0_6px_0_#92400E,0_12px_28px_rgba(45,27,14,0.35)] border-[3px] border-[#78350F] transition-transform cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200"
+              className="group inline-flex items-center gap-3 px-7 py-3.5 rounded-xl bss-gloss bg-gradient-to-b from-[#FDE047] to-[#EA8C00] hover:brightness-105 active:translate-y-0.5 text-[#1F150A] border-[1.5px] border-[#78350F] font-display font-extrabold text-lg shadow-[0_10px_28px_rgba(245,158,11,0.38)] transition-[transform,filter] duration-150 cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
             >
-              {hasSavedProgress ? 'Продолжить игру' : 'Начать сбор'}
+              <span>{hasSavedProgress ? 'Продолжить игру' : 'Начать сбор'}</span>
+              <ArrowRight className="w-5 h-5 transition-transform duration-150 group-hover:translate-x-0.5" />
             </button>
           </div>
         </div>
 
-        {/* Procedural BSS Cycle Preview Plaque */}
-        <div className="hidden md:block w-full max-w-[360px] rounded-3xl border-[3px] border-[#92400E] bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] bg-honeycomb p-4 shadow-[0_6px_0_rgba(146,64,14,0.4),0_18px_40px_rgba(45,27,14,0.32)] pointer-events-auto shrink-0 text-[#3B2313]">
-          <div className="text-xs font-display font-extrabold tracking-wider text-[#92400E] mb-3 uppercase">
-            Как играть
+        {/* Clean Unboxed 3-Step Loop Guide (BSS Charcoal Bar Surface) */}
+        <div className="hidden md:block w-full max-w-[340px] bss-bar-shell rounded-2xl p-5 pointer-events-auto shrink-0 text-white">
+          <div className="text-[11px] font-display font-bold tracking-widest text-[#FDE047] uppercase mb-3">
+            Игровой цикл
           </div>
-          <div className="space-y-2.5 text-sm">
-            <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white border-[2px] border-[#D97706]">
-              <ToolSvgIcon toolId="rake" className="w-9 h-9 shrink-0" />
+          <div className="divide-y divide-white/10">
+            <div className="flex items-center gap-3.5 py-3 first:pt-0">
+              <div className="w-10 h-10 rounded-xl bg-white/8 border border-white/10 flex items-center justify-center shrink-0">
+                <ToolSvgIcon toolId="rake" className="w-7 h-7" />
+              </div>
               <div>
-                <div className="font-display font-extrabold text-[#3B2313]">1. Собирай пыльцу</div>
-                <div className="text-xs font-semibold text-[#78350F]">Инструмент бьёт зоной перед тобой</div>
+                <div className="font-display font-bold text-sm text-white">
+                  1. Собирай пыльцу
+                </div>
+                <div className="text-xs text-slate-300/85">
+                  Инструмент работает перед героем
+                </div>
               </div>
             </div>
-            <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white border-[2px] border-[#D97706]">
-              <BackpackSvgIcon backpackId="backpack" className="w-9 h-9 shrink-0" />
+
+            <div className="flex items-center gap-3.5 py-3">
+              <div className="w-10 h-10 rounded-xl bg-white/8 border border-white/10 flex items-center justify-center shrink-0">
+                <BackpackSvgIcon backpackId="backpack" className="w-7 h-7" />
+              </div>
               <div>
-                <div className="font-display font-extrabold text-[#3B2313]">2. Заполняй рюкзак</div>
-                <div className="text-xs font-semibold text-[#78350F]">От Сумки на 200 до Компрессора</div>
+                <div className="font-display font-bold text-sm text-white">
+                  2. Заполняй рюкзак
+                </div>
+                <div className="text-xs text-slate-300/85">
+                  От базовой сумки до топ-ёмкостей
+                </div>
               </div>
             </div>
-            <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-white border-[2px] border-[#D97706]">
-              <HoneyJarIcon className="w-9 h-9 shrink-0" />
+
+            <div className="flex items-center gap-3.5 py-3 last:pb-0">
+              <div className="w-10 h-10 rounded-xl bg-white/8 border border-white/10 flex items-center justify-center shrink-0">
+                <HoneyJarIcon className="w-7 h-7" />
+              </div>
               <div>
-                <div className="font-display font-extrabold text-[#3B2313]">3. Вари мёд у Улья [E]</div>
-                <div className="text-xs font-semibold text-[#78350F]">Выводи новых пчёл и открывай поля</div>
+                <div className="font-display font-bold text-sm text-white">
+                  3. Вари мёд у Улья [E]
+                </div>
+                <div className="text-xs text-slate-300/85">
+                  Выводи пчёл и открывай поля горы
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom safe margin */}
-      <div className="flex items-center justify-between text-xs md:text-sm font-bold text-white text-stroke-sm pointer-events-none">
+      {/* Bottom Controls Strip */}
+      <div className="flex items-center justify-between text-xs font-medium text-emerald-100/75 hud-text-shadow pointer-events-none max-w-6xl w-full mx-auto">
         <span className="hidden md:inline">
-          WASD / стрелки / клик — движение · Авто-сбор перед героем · [E] у улья — сделать мёд
+          WASD / стрелки / клик — движение · Авто-сбор на поле · [E] у улья — сделать мёд · [F] — разговор и пушки
         </span>
         <span className="md:hidden">
-          Тап по экрану — ходьба · Авто-сбор пыльцы · У улья кнопка «Сделать мёд»
+          Тап по экрану — ходьба · У улья кнопка «Сделать мёд»
         </span>
       </div>
     </div>

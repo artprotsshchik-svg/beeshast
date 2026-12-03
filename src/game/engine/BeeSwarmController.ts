@@ -22,7 +22,9 @@ import {
   recordQuestProgress,
 } from '../logic';
 import { soundEngine } from '../audio';
+import { getHiveCellWorldPosition } from '../render/characters';
 import type { BeeActor, FlowerEntity } from '../render/types';
+import { getConvertRatePerSec } from '../logic';
 import type { BeequipId, FieldDef, GameSaveState, PollenByColor } from '../types';
 import type { EngineRuntimeContext } from './EngineContext';
 
@@ -70,6 +72,7 @@ export class BeeSwarmController {
         existing.mutationKind = owned.mutation?.kind;
         existing.radioactive = owned.radioactive;
         existing.beequipColor = bqColor;
+        existing.slotIndex = idx;
         return existing;
       }
       const angle = (idx / Math.max(1, save.bees.length)) * Math.PI * 2;
@@ -98,6 +101,10 @@ export class BeeSwarmController {
         staticCharge: 0,
         divePhase: 0,
         attackTimer: 0.4 + Math.random() * 0.6,
+        slotIndex: idx,
+        convertPhase: 'to_player',
+        convertPollenCarry: 0,
+        convertWaitTimer: 0,
       };
     });
     this.beeActors = nextActors;
@@ -128,6 +135,11 @@ export class BeeSwarmController {
     const phase = ctx.getPhase();
     const buffs = ctx.getBuffs();
     const elapsedSec = ctx.getElapsedSec();
+    const onField = ctx.isPlayerOnField();
+    const converting = phase === 'playing' && ctx.isConverting() && save.pollen > 0;
+    const totalConvertRate = converting
+      ? getConvertRatePerSec(save, buffs, elapsedSec)
+      : 0;
 
     const activeSynergies = getActiveSynergies(save.bees);
     const coeff = getGatherCoefficient(save);
@@ -217,6 +229,14 @@ export class BeeSwarmController {
           bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
           attacked = true;
         }
+        if (
+          !attacked &&
+          Math.hypot(bee.x - pos.x, bee.y - pos.y) <= 280 &&
+          ctx.tryAwakenStingerNear(bee.x, bee.y, 44)
+        ) {
+          bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
+          attacked = true;
+        }
         if (!attacked) {
           for (const rm of roboMobs) {
             if (
@@ -252,21 +272,52 @@ export class BeeSwarmController {
 
       let commanderBoost = royalSwarmSpeedMult;
       for (const rp of royalPositions) {
-        if (Math.hypot(bee.x - rp.x, bee.y - rp.y) <= 145) {
+        if (Math.hypot(bee.x - rp.x, bee.y - rp.y) <= 185) {
           commanderBoost = Math.max(commanderBoost, 1.32);
           break;
         }
       }
 
       const moveSpeed =
-        290 *
+        225 *
         species.gatherSpeed *
         hasteMult *
         commanderBoost *
         mutEnergyMult *
         bqMult.speedMult;
 
-      if (phase === 'playing') {
+      if (converting) {
+        bee.targetFlowerKey = null;
+        bee.state = 'patrol';
+        bee.altitude += (24 - bee.altitude) * Math.min(1, dt * 8);
+        const carryBatch = Math.max(
+          4,
+          (totalConvertRate / Math.max(1, save.bees.length)) * 0.72 * bqMult.convertMult,
+        );
+        if (!bee.convertPhase || bee.convertPhase === 'to_player') {
+          const px = pos.x + Math.cos(i * 1.9) * 18;
+          const py = pos.y - 16 + Math.sin(i * 1.9) * 12;
+          this.steerBeeBySpecies(bee, px, py, moveSpeed * 1.15, dt);
+          if (Math.hypot(px - bee.x, py - bee.y) <= 22) {
+            bee.convertPollenCarry = carryBatch;
+            bee.convertPhase = 'to_hive';
+          }
+        } else {
+          const cellPos = getHiveCellWorldPosition(bee.slotIndex ?? i);
+          this.steerBeeBySpecies(bee, cellPos.x, cellPos.y, moveSpeed * 1.18, dt);
+          if (Math.hypot(cellPos.x - bee.x, cellPos.y - bee.y) <= 18) {
+            ctx.onBeeConvertedAtHive(bee, bee.convertPollenCarry ?? carryBatch, cellPos);
+            bee.convertPollenCarry = 0;
+            bee.convertPhase = 'to_player';
+          }
+        }
+        continue;
+      } else {
+        bee.convertPhase = 'to_player';
+        bee.convertPollenCarry = 0;
+      }
+
+      if (phase === 'playing' && onField && !backpackFull) {
         const giftedCdFactor = bee.gifted ? 1.15 : 1.0;
         bee.abilityTimer -=
           dt *
@@ -280,7 +331,7 @@ export class BeeSwarmController {
         }
       }
 
-      if (phase === 'title' || backpackFull) {
+      if (phase === 'title' || !onField || backpackFull) {
         const targetX = pos.x + Math.cos(bee.orbitAngle + i) * 72;
         const targetY = pos.y - 12 + Math.sin(bee.orbitAngle * 1.3 + i) * 44;
         bee.altitude += (22 - bee.altitude) * Math.min(1, dt * 6);
@@ -297,7 +348,7 @@ export class BeeSwarmController {
             : undefined;
 
         const maxSearchDist =
-          bee.speciesId === 'royal' || bee.speciesId === 'looker' ? 560 : 440;
+          bee.speciesId === 'royal' || bee.speciesId === 'looker' ? 820 : 640;
         if (
           !target ||
           target.pollen <= 0.5 ||
@@ -344,7 +395,7 @@ export class BeeSwarmController {
           if (
             bee.speciesId === 'shocked' &&
             bee.dashCooldown <= 0 &&
-            horizDist > 140
+            horizDist > 175
           ) {
             const oldX = bee.x;
             const oldY = bee.y;
@@ -364,13 +415,13 @@ export class BeeSwarmController {
 
           if (
             (bee.speciesId === 'bomber' || bee.speciesId === 'rascal') &&
-            horizDist < 38
+            horizDist < 46
           ) {
             bee.state = 'dive';
             bee.divePhase = 0;
-          } else if (horizDist < 20) {
+          } else if (horizDist < 24) {
             bee.state = 'harvesting';
-            bee.harvestTimer = 0.24 / (species.gatherSpeed * hasteMult * commanderBoost);
+            bee.harvestTimer = 0.52 / (species.gatherSpeed * hasteMult * commanderBoost);
           }
         }
       } else if (bee.state === 'dive') {
@@ -383,9 +434,9 @@ export class BeeSwarmController {
           bee.targetFlowerKey = null;
           continue;
         }
-        bee.divePhase += dt * 4.8;
+        bee.divePhase += dt * 3.6;
         bee.altitude = Math.max(6, 36 * (1 - bee.divePhase));
-        this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed * 1.45, dt);
+        this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed * 1.15, dt);
 
         if (bee.divePhase >= 1) {
           const owned = save.bees[i];
@@ -405,15 +456,15 @@ export class BeeSwarmController {
 
           let splashHits = 0;
           ctx.forEachFlowerInBox(
-            target.x - 75,
-            target.x + 75,
-            target.y - 75,
-            target.y + 75,
+            target.x - 95,
+            target.x + 95,
+            target.y - 95,
+            target.y + 95,
             (f) => {
               if (f.pollen <= 0.5 || splashHits >= 4 || !ctx.isFlowerAccessible(f, save)) {
                 return true;
               }
-              if (Math.hypot(f.x - target.x, f.y - target.y) <= 78) {
+              if (Math.hypot(f.x - target.x, f.y - target.y) <= 98) {
                 const colorMatch = getBeeFlowerColorMultiplier(species.color, f.pollenColor);
                 const colorBuff = getColorPollenBuffMultiplier(
                   buffs,
@@ -441,12 +492,12 @@ export class BeeSwarmController {
           );
 
           const splashColor = species.color === 'red' ? '#FB7185' : '#FB923C';
-          ctx.spawnShockwave(target.x, target.y, 60, splashColor);
+          ctx.spawnShockwave(target.x, target.y, 78, splashColor);
           ctx.spawnParticles(target.x, target.y - 8, splashColor, 4, 130);
 
           const attackMult = getSwarmAttackMultiplier(buffs, save.bees, elapsedSec, save);
           for (const mob of mobs) {
-            if (mob.hp > 0 && Math.hypot(mob.x - target.x, mob.y - target.y) <= 130) {
+            if (mob.hp > 0 && Math.hypot(mob.x - target.x, mob.y - target.y) <= 165) {
               ctx.damageMob(mob, baseSplash * 0.8 * attackMult);
             }
           }
@@ -454,13 +505,13 @@ export class BeeSwarmController {
             if (
               boss.active &&
               boss.hp > 0 &&
-              Math.hypot(boss.x - target.x, boss.y - target.y) <= 160
+              Math.hypot(boss.x - target.x, boss.y - target.y) <= 195
             ) {
               ctx.damageBoss(boss, baseSplash * 0.9 * attackMult);
             }
           }
           for (const rm of roboMobs) {
-            if (rm.hp > 0 && Math.hypot(rm.x - target.x, rm.y - target.y) <= 145) {
+            if (rm.hp > 0 && Math.hypot(rm.x - target.x, rm.y - target.y) <= 180) {
               ctx.damageRoboMob(rm, baseSplash * 0.85 * attackMult);
             }
           }
@@ -558,10 +609,10 @@ export class BeeSwarmController {
               let chainHits = 0;
               const maxChainHits = gifted.shockedChainBonus > 0 ? 4 : 3;
               ctx.forEachFlowerInBox(
-                target.x - 120,
-                target.x + 120,
-                target.y - 120,
-                target.y + 120,
+                target.x - 150,
+                target.x + 150,
+                target.y - 150,
+                target.y + 150,
                 (f) => {
                   if (
                     f.key === target.key ||
@@ -611,7 +662,7 @@ export class BeeSwarmController {
       }
     }
 
-    if (phase === 'playing') {
+    if (phase === 'playing' && onField && !backpackFull && !converting) {
       if (
         this.chainExplosionCooldown <= 0 &&
         activeSynergies.some((s) => s.id === 'chain_explosion')
@@ -621,7 +672,7 @@ export class BeeSwarmController {
         let pairMid: { x: number; y: number } | null = null;
         for (const b of bombers) {
           for (const s of shockeds) {
-            if (Math.hypot(b.x - s.x, b.y - s.y) <= 145) {
+            if (Math.hypot(b.x - s.x, b.y - s.y) <= 185) {
               pairMid = { x: (b.x + s.x) * 0.5, y: (b.y + s.y) * 0.5 };
               break;
             }
@@ -642,10 +693,10 @@ export class BeeSwarmController {
         this.stormHasteCooldown = 2.6;
         let sparkTarget: FlowerEntity | undefined;
         ctx.forEachFlowerInBox(
-          pos.x - 300,
-          pos.x + 300,
-          pos.y - 300,
-          pos.y + 300,
+          pos.x - 380,
+          pos.x + 380,
+          pos.y - 380,
+          pos.y + 380,
           (f) => {
             if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) {
               sparkTarget = f;
@@ -739,7 +790,7 @@ export class BeeSwarmController {
   ) {
     const coeff = getGatherCoefficient(save);
     const nearby: FlowerEntity[] = [];
-    ctx.forEachFlowerInBox(cx - 220, cx + 220, cy - 220, cy + 220, (f) => {
+    ctx.forEachFlowerInBox(cx - 280, cx + 280, cy - 280, cy + 280, (f) => {
       if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) nearby.push(f);
       return true;
     });
@@ -847,7 +898,7 @@ export class BeeSwarmController {
     let bestScore = Infinity;
     const pos = ctx.getPlayerPos();
     const species = BEE_SPECIES[bee.speciesId];
-    const maxR = bee.speciesId === 'royal' || bee.speciesId === 'looker' ? 500 : 400;
+    const maxR = bee.speciesId === 'royal' || bee.speciesId === 'looker' ? 760 : 600;
     const maxDistSq = maxR * maxR;
     const anchorX =
       bee.speciesId === 'basic' && bee.chainRemaining > 0 ? bee.x : pos.x;

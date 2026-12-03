@@ -13,16 +13,16 @@ export const TREAT_PACKS = [
   { id: 'treat_250', amount: 250, cost: 2500, label: '250 угощений' },
 ] as const;
 
-export const WORLD_HALF_SIZE = 2560; // 5120x5120 px (~5000x5000) handcrafted map
+export const WORLD_HALF_SIZE = 4320; // 8640x8640 px expanded mountain map
 export const HIVE_PLAZA = {
   cx: 0,
-  cy: -64,
-  halfW: 352,
-  halfH: 192,
+  cy: -110,
+  halfW: 540,
+  halfH: 300,
   hiveX: 0,
-  hiveY: -176,
+  hiveY: -290,
   padX: 0,
-  padY: -44,
+  padY: -40,
 };
 
 export const POLLEN_COLOR_META: Record<

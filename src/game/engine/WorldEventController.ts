@@ -457,8 +457,8 @@ export class WorldEventController {
     this.stickTotems = [];
     const totemHp = Math.max(180, Math.round(bugMaxHp * 0.2));
     const offsets = [
-      { dx: -95, dy: -55 },
-      { dx: 95, dy: 55 },
+      { dx: -155, dy: -85 },
+      { dx: 155, dy: 85 },
     ];
     for (const off of offsets) {
       this.stickTotems.push({
@@ -583,7 +583,7 @@ export class WorldEventController {
         this.honeystormDropTimer = HONEYSTORM_DROP_INTERVAL_SEC;
         for (let i = 0; i < 2; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const dist = 55 + Math.random() * 210;
+          const dist = 70 + Math.random() * 275;
           this.honeyDrops.push({
             id: ctx.nextId(),
             x: pos.x + Math.cos(ang) * dist,
@@ -620,7 +620,7 @@ export class WorldEventController {
       }
       if (
         drop.fallProgress >= 0.75 &&
-        Math.hypot(drop.x - pos.x, drop.y - pos.y) <= 44
+        Math.hypot(drop.x - pos.x, drop.y - pos.y) <= 52
       ) {
         this.collectHoneyDrop(drop, save, activeField, ctx);
         this.honeyDrops.splice(i, 1);
@@ -1203,13 +1203,13 @@ export class WorldEventController {
       if (this.meteorDropTimer <= 0) {
         this.meteorDropTimer = METEOR_DROP_INTERVAL_SEC;
         const ang = Math.random() * Math.PI * 2;
-        const dist = 60 + Math.random() * 210;
+        const dist = 75 + Math.random() * 270;
         this.meteors.push({
           id: ctx.nextId(),
           x: pos.x + Math.cos(ang) * dist,
           y: pos.y + Math.sin(ang) * dist,
           fallProgress: 0,
-          radius: 36,
+          radius: 42,
           pulse: Math.random() * Math.PI * 2,
           landed: false,
           collectLife: 13,
@@ -1233,7 +1233,7 @@ export class WorldEventController {
           m.landed = true;
           soundEngine.playMeteorImpact();
           ctx.addTrauma(0.14);
-          ctx.spawnShockwave(m.x, m.y, 76, '#C084FC');
+          ctx.spawnShockwave(m.x, m.y, 92, '#C084FC');
           ctx.spawnParticles(m.x, m.y, '#E879F9', 9, 160);
         }
       } else {
@@ -1242,7 +1242,7 @@ export class WorldEventController {
           this.meteors.splice(i, 1);
           continue;
         }
-        if (Math.hypot(m.x - pos.x, m.y - pos.y) <= 46) {
+        if (Math.hypot(m.x - pos.x, m.y - pos.y) <= 54) {
           const reward = computeMeteorDropReward(save.bees.length, Math.random());
           ctx.setSaveState((prev) => {
             let next = addDirectHoney(prev, reward.honey);
@@ -1330,7 +1330,7 @@ export class WorldEventController {
         const palette = THEME.effects.gumdropPalette;
         for (let i = 0; i < 2; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const dist = 48 + Math.random() * 195;
+          const dist = 62 + Math.random() * 250;
           this.gumdrops.push({
             id: ctx.nextId(),
             x: pos.x + Math.cos(ang) * dist,
@@ -1356,7 +1356,7 @@ export class WorldEventController {
         this.gumdrops.splice(i, 1);
         continue;
       }
-      if (drop.fallProgress >= 0.75 && Math.hypot(drop.x - pos.x, drop.y - pos.y) <= 44) {
+      if (drop.fallProgress >= 0.75 && Math.hypot(drop.x - pos.x, drop.y - pos.y) <= 52) {
         const reward = computeGumdropDropReward(save.bees.length, Math.random());
         ctx.setSaveState((prev) => {
           let next = addDirectHoney(prev, reward.honey);
@@ -1570,11 +1570,11 @@ export class WorldEventController {
       const dx = pos.x - mob.x;
       const dy = pos.y - mob.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 26 && dist < 560) {
+      if (dist > 30 && dist < 820) {
         const step = Math.min(dist, def.speed * dt);
         mob.x += (dx / dist) * step;
         mob.y += (dy / dist) * step;
-      } else if (dist >= 560) {
+      } else if (dist >= 820) {
         const hdx = field.cx - mob.x;
         const hdy = field.cy - mob.y;
         const hd = Math.hypot(hdx, hdy);

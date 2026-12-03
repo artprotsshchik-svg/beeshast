@@ -93,6 +93,10 @@ export interface BeeActor {
   staticCharge: number;
   divePhase: number;
   attackTimer: number;
+  slotIndex: number;
+  convertPhase?: 'to_player' | 'to_hive';
+  convertPollenCarry?: number;
+  convertWaitTimer?: number;
 }
 
 export interface Particle {
@@ -206,6 +210,12 @@ export interface MobEntity {
   respawnTimer: number;
   hitFlash: number;
   bobPhase: number;
+  patternTimer?: number;
+  windupTimer?: number;
+  windupDuration?: number;
+  patternKind?: 'charge' | 'web' | 'venom' | 'slash' | 'lunge' | 'crystal' | 'pinch';
+  targetX?: number;
+  targetY?: number;
 }
 
 export interface RoboMobEntity {

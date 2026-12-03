@@ -48,7 +48,6 @@ import {
   canStartMeteorShower,
   canStartStickBug,
   canTeleportToField,
-  canUseCannon,
   claimBadgeReward,
   claimBearQuest,
   claimBeesmasGiftSave,
@@ -131,7 +130,6 @@ import {
   getMasteryRankSummary,
   getMetaMilestoneViews,
   getMountainZoneSummary,
-  getNearestCannon,
   getNectarBonuses,
   getNectarHudEntries,
   getPlanterOwnedCount,
@@ -224,7 +222,6 @@ import {
   BOOTS,
   BOSS_BY_ID,
   BOSSES,
-  CANNONS,
   COG_AMULET_TIERS,
   DEFAULT_HOTBAR_SLOTS,
   DIGITAL_BEE_UNLOCK_REQUIREMENT,
@@ -572,10 +569,23 @@ test('world contains all 17 BSS fields inside 5120x5120 map without overlaps and
   assert.equal(getField('cactus').dominantColor, 'mixed');
   assert.equal(getField('cactus').requiredBees, 15);
 
-  assert.equal(getFieldAt(0, 416)?.id, 'dandelion');
-  assert.equal(getFieldAt(-832, -1472)?.id, 'cactus');
-  assert.equal(getFieldAt(-1408, 1536)?.id, 'coconut');
-  assert.equal(getFieldAt(832, -1728)?.id, 'pepper');
+  assert.equal(getFieldAt(0, 760)?.id, 'dandelion');
+  assert.equal(getFieldAt(-1620, -2640)?.id, 'cactus');
+  assert.equal(getFieldAt(-2520, 2760)?.id, 'coconut');
+  assert.equal(getFieldAt(1520, -3100)?.id, 'pepper');
+
+  // Verify every field stays strictly inside WORLD_HALF_SIZE and no two fields overlap
+  for (let i = 0; i < FIELDS.length; i++) {
+    const a = FIELDS[i];
+    assert.ok(Math.abs(a.cx) + a.halfW <= WORLD_HALF_SIZE - 100);
+    assert.ok(Math.abs(a.cy) + a.halfH <= WORLD_HALF_SIZE - 100);
+    for (let j = i + 1; j < FIELDS.length; j++) {
+      const b = FIELDS[j];
+      const overlapX = Math.abs(a.cx - b.cx) < a.halfW + b.halfW;
+      const overlapY = Math.abs(a.cy - b.cy) < a.halfH + b.halfH;
+      assert.equal(overlapX && overlapY, false, `${a.id} overlaps ${b.id}`);
+    }
+  }
 });
 
 test('field gates check hive bee count against BSS thresholds 5/10/15/25/35', () => {
@@ -764,7 +774,7 @@ test('bear quests track field/color/honey/mobs/bosses, grant egg inventory, and 
   assert.ok(repeatView.objectives[0].target > 500);
 });
 
-test('dispensers honor cooldowns and grant honey, treats, field boost, and tickets', () => {
+test('dispensers honor cooldowns and grant honey, treats, and tickets', () => {
   const s = createInitialSaveState();
   const now = 1_000_000_000;
 
@@ -774,10 +784,9 @@ test('dispensers honor cooldowns and grant honey, treats, field boost, and ticke
   assert.ok(c1.state.honey > 0);
   assert.equal(getDispenserStatus(c1.state, 'honey_dispenser', now + 10_000).ready, false);
 
-  const c2 = claimDispenser(c1.state, 'field_booster', now);
+  const c2 = claimDispenser(c1.state, 'treat_dispenser', now);
   assert.equal(c2.ok, true);
-  assert.ok(c2.boostedFieldId);
-  assert.equal(c2.state.fieldBoosterFieldId, c2.boostedFieldId);
+  assert.ok(c2.state.treats > c1.state.treats);
 
   const c3 = claimDispenser(c2.state, 'ticket_clock', now);
   assert.equal(c3.ok, true);
@@ -1755,7 +1764,7 @@ test('Phase 4 badges: progression Кадет -> Грандмастер, claim re
   assert.ok(s.achievements!.unlockedIds.includes('quests:1'));
   assert.ok(s.achievements!.unlockedIds.includes('hive:1'));
   assert.equal(getClaimableBadgesCount(s), 4);
-  assert.ok(getTabBadgeCounts(s).quests >= 4);
+  assert.ok(getTabBadgeCounts(s).ranks >= 4);
 
   // Claim Pollen tier 1 (Кадет) then tier 2 (Горячий)
   const c1 = claimBadgeReward(s, 'pollen');
@@ -1804,8 +1813,8 @@ test('Phase 4 badges: progression Кадет -> Грандмастер, claim re
   assert.deepEqual(sanitized.achievements?.claimedIds, ['pollen:1']);
 });
 
-test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed blender queue, 12 dispensers, 10-slot hotbar, and v6 persistence', () => {
-  assert.equal(DISPENSERS.length, 12);
+test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed blender queue, 8 dispensers, 10-slot hotbar, and v6 persistence', () => {
+  assert.equal(DISPENSERS.length, 8);
   assert.equal(DEFAULT_HOTBAR_SLOTS.length, 10);
 
   let s = createInitialSaveState(1_000_000);
@@ -1905,7 +1914,7 @@ test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed 
   assert.equal(getItemCount(spedUp.state, 'enzymes'), 1);
   s = spedUp.state;
 
-  // All 8 new Phase 4 dispensers grant their expected rewards
+  // Timed Phase 4 dispensers grant their expected rewards
   const nowDisp = 5_000_000_000;
   const glueRes = claimDispenser(s, 'glue_dispenser', nowDisp, 0.2);
   assert.equal(glueRes.ok, true);
@@ -1929,19 +1938,7 @@ test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed 
   const rjDisp = claimDispenser(bbRes.state, 'royal_jelly_dispenser', nowDisp, 0.5);
   assert.equal(rjDisp.ok, true);
   assert.ok(getItemCount(rjDisp.state, 'royal_jelly') > getItemCount(bbRes.state, 'royal_jelly'));
-
-  const redBoost = claimDispenser(rjDisp.state, 'red_field_booster', nowDisp, 0.2);
-  assert.equal(redBoost.ok, true);
-  assert.ok(['mushroom', 'strawberry', 'rose', 'pepper'].includes(redBoost.boostedFieldId!));
-
-  const blueBoost = claimDispenser(redBoost.state, 'blue_field_booster', nowDisp, 0.2);
-  assert.equal(blueBoost.ok, true);
-  assert.ok(['blue_flower', 'bamboo', 'stump', 'pine_tree'].includes(blueBoost.boostedFieldId!));
-
-  const mtnBoost = claimDispenser(blueBoost.state, 'mountain_field_booster', nowDisp, 0.2);
-  assert.equal(mtnBoost.ok, true);
-  assert.ok(mtnBoost.boostedFieldId);
-  s = mtnBoost.state;
+  s = rjDisp.state;
 
   // 10-slot customizable hotbar: assign & swap + save v6 persistence
   assert.equal(getHotbarSlots(s).length, 10);
@@ -1957,7 +1954,7 @@ test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed 
   const restoredV6 = deserializeSaveState(rawV6);
   assert.equal(restoredV6.saveVersion, SAVE_VERSION);
   assert.equal(restoredV6.hotbarSlots?.[0], 'super_smoothie');
-  assert.equal(restoredV6.fieldBoosterFieldId, mtnBoost.boostedFieldId);
+  assert.equal(restoredV6.fieldBoosterFieldId, 'clover');
 });
 
 test('Phase 5 gear & beequips: 16 tools (+pulse_ring), 10 backpacks, 5 guards, 4 equipment sets, beequip rolls, swirled reroll, capacity 24, and sortBeequips', () => {
@@ -2599,7 +2596,7 @@ test('Phase 8 Mastery Ranks, 16 Meta Milestones, Collection Index, Economy scali
 
   const claimableBefore = getClaimableMetaMilestonesCount(s);
   assert.ok(claimableBefore >= 6);
-  assert.ok(getTabBadgeCounts(s).quests >= claimableBefore);
+  assert.ok(getTabBadgeCounts(s).ranks >= claimableBefore);
 
   // Claim all currently reached milestones (excluding grand_beekeeper)
   const viewsBefore = getMetaMilestoneViews(s);
@@ -2760,7 +2757,7 @@ test('Step 1 Hive: swapHiveBees & autoTransformBeeWithJelly', () => {
   assert.equal(exhaustRes.becameGifted, true);
 });
 
-test('Step 2 Mountain Map & Cannons: gates, nearest cannon, field teleport, and zone tiers', () => {
+test('Step 2 Mountain Map: gates, field teleport, and zone tiers', () => {
   // Every field in FIELDS belongs to exactly one MOUNTAIN_ZONE_TIERS entry matching its requiredBees
   const tierFieldIds = MOUNTAIN_ZONE_TIERS.flatMap((t) => t.fieldIds);
   assert.equal(tierFieldIds.length, FIELDS.length);
@@ -2771,25 +2768,12 @@ test('Step 2 Mountain Map & Cannons: gates, nearest cannon, field teleport, and 
     }
   }
 
-  // Every cannon respects target field's bee gate
-  for (const c of CANNONS) {
-    const target = FIELD_BY_ID[c.targetFieldId];
-    assert.ok(target);
-    assert.ok(c.requiredBees >= target.requiredBees);
-  }
-
   const base = createInitialSaveState();
-  // Proximity lookup
-  assert.equal(getNearestCannon(0, 0), null);
-  assert.equal(getNearestCannon(-380, -215)?.id, 'yellow_cannon');
-  assert.equal(getNearestCannon(410, -215)?.id, 'blue_cannon');
 
-  // With 1 starting bee: 0-bee fields unlocked, cannons & higher gates locked
+  // With 1 starting bee: 0-bee fields unlocked, higher gates locked
   assert.equal(canTeleportToField(base, 'dandelion').ok, true);
   assert.equal(canTeleportToField(base, 'mountain_top').ok, false);
   assert.equal(canTeleportToField(base, 'mountain_top').requiredBees, 35);
-  assert.equal(canUseCannon(base, 'yellow_cannon').ok, false);
-  assert.equal(canUseCannon(base, 'yellow_cannon').reason, 'need_bees');
 
   // Helper to grow swarm cleanly
   const withBees = (count: number): GameSaveState => ({
@@ -2803,13 +2787,10 @@ test('Step 2 Mountain Map & Cannons: gates, nearest cannon, field teleport, and 
   });
 
   const fiveBees = withBees(5);
-  assert.equal(canUseCannon(fiveBees, 'yellow_cannon').ok, true);
-  assert.equal(canUseCannon(fiveBees, 'blue_cannon').ok, false);
   assert.equal(canTeleportToField(fiveBees, 'spider').ok, true);
   assert.equal(canTeleportToField(fiveBees, 'stump').ok, false);
 
   const thirtyFiveBees = withBees(35);
-  assert.equal(canUseCannon(thirtyFiveBees, 'peak_cannon').ok, true);
   assert.equal(canTeleportToField(thirtyFiveBees, 'mountain_top').ok, true);
 
   const summary5 = getMountainZoneSummary(fiveBees);
@@ -2818,6 +2799,34 @@ test('Step 2 Mountain Map & Cannons: gates, nearest cannon, field teleport, and 
   assert.equal(summary5[1].unlocked, true);
   assert.equal(summary5[2].unlocked, false);
   assert.equal(summary5[5].tier.tierBees, 35);
+});
+
+test('Custom per-tool farming patterns match rake lanes, clippers wedge, honey dipper bowl, scythe arc, petal lobes, and pulsar ring', () => {
+  const rake = TOOLS.find((t) => t.id === 'rake')!;
+  // Hits along the 4 parallel rake lanes in front, misses between lanes
+  assert.equal(isPointInToolZone(0, 0, 0, rake, 60, 17), true);
+  assert.equal(isPointInToolZone(0, 0, 0, rake, 60, 0), false);
+  assert.equal(isPointInToolZone(0, 0, 0, rake, -60, 0), false);
+
+  const clippers = TOOLS.find((t) => t.id === 'clippers')!;
+  assert.equal(isPointInToolZone(0, 0, 0, clippers, 55, 10), true);
+  assert.equal(isPointInToolZone(0, 0, 0, clippers, 55, 80), false);
+
+  const dipper = TOOLS.find((t) => t.id === 'honey_dipper')!;
+  assert.equal(isPointInToolZone(0, 0, 0, dipper, dipper.range * 0.5, 0), true);
+  assert.equal(isPointInToolZone(0, 0, 0, dipper, -dipper.range * 0.5, 0), false);
+
+  const scythe = TOOLS.find((t) => t.id === 'scythe')!;
+  // Outer arc hits, inner mid-gap misses beyond close radius
+  assert.equal(isPointInToolZone(0, 0, 0, scythe, scythe.range * 0.75, 0), true);
+  assert.equal(isPointInToolZone(0, 0, 0, scythe, scythe.range * 0.25, 0), false);
+
+  const petal = TOOLS.find((t) => t.id === 'petal_wand')!;
+  assert.equal(isPointInToolZone(0, 0, 0, petal, petal.range * 0.85, 0), true);
+
+  const pulsar = TOOLS.find((t) => t.id === 'pulsar')!;
+  assert.equal(isPointInToolZone(0, 0, 0, pulsar, -pulsar.range * 0.8, 0), true);
+  assert.equal(isPointInToolZone(0, 0, 0, pulsar, 0, pulsar.range * 0.8), true);
 });
 
 

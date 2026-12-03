@@ -6,7 +6,6 @@ import {
   Egg,
   ShoppingBag,
   Map,
-  ScrollText,
   Zap,
   Droplets,
   Sparkles,
@@ -18,10 +17,7 @@ import {
   Heart,
   Swords,
   Flame,
-  MessageCircle,
   Gift,
-  ChevronDown,
-  ChevronUp,
   Cloud,
   CloudRain,
   Sprout,
@@ -29,15 +25,16 @@ import {
   FlaskConical,
   Package,
   Cpu,
-  Snowflake,
   Candy,
   MapPin,
-  Rocket,
   Wind,
+  Trophy,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { DEFAULT_HOTBAR_SLOTS, NECTAR_BY_ID, ROBO_MAX_ROUNDS, UNIFIED_ITEM_DEFS } from '../game/catalog';
 import { formatNum } from '../game/logic';
-import type { BearId, BuffId, HudSnapshot, TabBadgeCounts } from '../game/types';
+import type { BuffId, HudSnapshot, TabBadgeCounts } from '../game/types';
 import {
   CogIcon,
   HoneyJarIcon,
@@ -47,7 +44,7 @@ import {
   TicketIcon,
 } from './Icons';
 
-export type WorkshopTab = 'swarm' | 'shop' | 'inventory' | 'map' | 'quests';
+export type WorkshopTab = 'swarm' | 'shop' | 'inventory' | 'map' | 'ranks';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
@@ -62,11 +59,11 @@ interface HudOverlayProps {
   onToggleMute: () => void;
   onUseHotbarSlot: (slot: number) => void;
   onInteractNearby: () => void;
-  onOpenBearDialog: (bearId: BearId) => void;
+  onSetZoomScale: (zoom: number) => void;
 }
 
 export const TAB_META: Array<{
-  id: WorkshopTab;
+  id: Exclude<WorkshopTab, 'map'>;
   label: string;
   shortLabel: string;
   Icon: React.FC<{ className?: string }>;
@@ -74,8 +71,7 @@ export const TAB_META: Array<{
   { id: 'swarm', label: 'Улей (5×10) и Яйца', shortLabel: 'Улей', Icon: Egg },
   { id: 'shop', label: 'Магазин', shortLabel: 'Магазин', Icon: ShoppingBag },
   { id: 'inventory', label: 'Сумка и Хотбар', shortLabel: 'Сумка', Icon: Package },
-  { id: 'map', label: 'Карта полей', shortLabel: 'Карта', Icon: Map },
-  { id: 'quests', label: 'Квесты и Ранги', shortLabel: 'Квесты', Icon: ScrollText },
+  { id: 'ranks', label: 'Значки и Мастерство', shortLabel: 'Ранги', Icon: Trophy },
 ];
 
 function getBuffIcon(id: BuffId): React.ReactNode {
@@ -139,7 +135,7 @@ function getBuffIcon(id: BuffId): React.ReactNode {
     case 'glitched_drive_boost':
       return <Cpu className="w-4 h-4 text-fuchsia-300" />;
     case 'beesmas_cheer':
-      return <Snowflake className="w-4 h-4 text-sky-200" />;
+      return <Sparkles className="w-4 h-4 text-sky-200" />;
   }
 }
 
@@ -162,11 +158,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   onToggleMute,
   onUseHotbarSlot,
   onInteractNearby,
-  onOpenBearDialog,
+  onSetZoomScale,
 }) => {
-  const [questsOpen, setQuestsOpen] = useState(true);
-  const [questsExpanded, setQuestsExpanded] = useState(false);
-
   // Smooth rolling Honey counter during conversion and purchases
   const [displayHoney, setDisplayHoney] = useState(hud.honey);
   const displayHoneyRef = useRef(hud.honey);
@@ -224,161 +217,191 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     Math.min(100, Math.round((hud.playerHp / Math.max(1, hud.playerMaxHp)) * 100)),
   );
   const canConvertNow = hud.inHiveZone && hud.pollen >= 1;
-
-  const sortedQuests = [...hud.activeQuests].sort(
-    (a, b) => Number(b.canComplete) - Number(a.canComplete),
-  );
-  const readyQuestsCount = sortedQuests.filter((q) => q.canComplete).length;
-  const primaryQuest = sortedQuests[0] ?? null;
-  const extraQuests = sortedQuests.slice(1);
+  const zoomPct = Math.round((hud.zoomScale ?? 1) * 100);
+  const mapActive = activeTab === 'map';
 
   return (
     <div
-      className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 md:p-3.5"
+      className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2.5 md:p-3.5"
       style={{
-        paddingTop: 'max(0.5rem, env(safe-area-inset-top))',
-        paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))',
-        paddingLeft: 'max(0.5rem, env(safe-area-inset-left))',
-        paddingRight: 'max(0.5rem, env(safe-area-inset-right))',
+        paddingTop: 'max(0.55rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(0.55rem, env(safe-area-inset-bottom))',
+        paddingLeft: 'max(0.55rem, env(safe-area-inset-left))',
+        paddingRight: 'max(0.55rem, env(safe-area-inset-right))',
       }}
     >
-      {/* TOP BAR: Location (Left) | Unified BSS Resource Dock (Center) | System Controls (Right) */}
+      {/* TOP BAR: Active Buffs + Menu (Left) | Honey + Pollen Bars (Center) | Map + Zoom + Location + Controls + Sprout (Right) */}
       <div className="flex items-start justify-between gap-2 relative">
-        {/* Top-Left: Location + Swarm quick info (+ HP when damaged) */}
-        <div className="hidden sm:flex flex-col items-start gap-1.5 pointer-events-auto min-w-[140px]">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onOpenMapTab();
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#24150B]/88 hover:bg-[#331E10] border-2 border-[#D97706] text-[#FEF3C7] shadow-[0_3px_0_rgba(20,10,4,0.5)] cursor-pointer transition-colors"
-            title="Открыть карту полей"
-          >
-            <MapPin className="w-3.5 h-3.5 text-[#FACC15] shrink-0" />
-            <div className="text-left leading-tight">
-              <div className="font-display font-extrabold text-xs text-white truncate max-w-[145px]">
-                {hud.locationName}
-              </div>
-              <div className="text-[10px] font-num font-bold text-[#FDE68A]/90">
-                {hud.fieldId ? `${hud.fieldColorLabel} · ${hud.fieldMultLabel}` : `Пчёлы ${hud.beeCount}/${hud.hiveSlots}`}
-              </div>
-            </div>
-          </button>
-
-          {isDamaged && (
+        {/* TOP-LEFT: Active Buff Tiles on top (hover for shortDesc) + 4 BSS Menu Buttons right below */}
+        <div className="flex flex-col items-start gap-1.5 shrink-0 max-w-[330px]">
+          {hud.buffs.length > 0 && (
             <div
-              className="flex items-center gap-2 bg-[#4C0519]/92 border-2 border-[#FB7185] rounded-xl px-2.5 py-1 shadow-[0_3px_0_rgba(76,5,25,0.5)]"
-              title="Здоровье пчеловода (восстанавливается вне боя)"
+              data-testid="hud-buffs"
+              className="flex flex-wrap items-center gap-1.5 pointer-events-none"
             >
-              <Heart className="w-3.5 h-3.5 shrink-0 text-rose-400 fill-rose-500 animate-pulse" />
-              <div className="w-24">
-                <div className="flex items-center justify-between text-[10px] font-num font-extrabold leading-none mb-1 text-rose-100">
-                  <span>HP</span>
-                  <span>
-                    {Math.ceil(hud.playerHp)}/{hud.playerMaxHp}
-                  </span>
-                </div>
-                <div className="w-full h-1.5 bg-[#881337] rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-rose-400 transition-[width] duration-150"
-                    style={{ width: `${hpPct}%` }}
-                  />
-                </div>
-              </div>
+              {hud.buffs.map((buff) => (
+                <SquareBuffTile
+                  key={buff.id}
+                  label={buff.label}
+                  shortDesc={buff.shortDesc}
+                  stacks={buff.stacks}
+                  sec={buff.sec}
+                  maxSec={buff.maxSec}
+                  color={buff.color}
+                  icon={getBuffIcon(buff.id)}
+                />
+              ))}
             </div>
           )}
+
+          <nav
+            aria-label="Меню игры"
+            className="flex items-center gap-1.5 pointer-events-auto"
+          >
+            {TAB_META.map(({ id, label, shortLabel, Icon }) => {
+              const active = activeTab === id;
+              const badge = tabBadges[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={label}
+                  title={label}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onToggleTab(id);
+                  }}
+                  className="group relative flex flex-col items-center gap-0.5 cursor-pointer"
+                >
+                  <div
+                    className={`relative w-10 h-10 md:w-11 md:h-11 rounded-lg border-[1.5px] flex items-center justify-center bss-gloss transition-[transform,background-color,box-shadow,border-color] duration-150 group-active:translate-y-0.5 ${
+                      active
+                        ? 'bg-gradient-to-b from-[#FDE047] to-[#D97706] border-[#78350F] text-[#1F150A] shadow-[0_3px_10px_rgba(245,158,11,0.45)]'
+                        : 'bg-[#25201C]/90 hover:bg-[#332C26] border-black/80 text-white shadow-[0_2px_6px_rgba(0,0,0,0.4)]'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" />
+                    {badge > 0 && (
+                      <span
+                        data-testid={`badge-${id}`}
+                        className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-500 border border-black/70 text-white font-num font-extrabold text-[10px] flex items-center justify-center leading-none shadow-xs"
+                      >
+                        {badge > 9 ? '9+' : badge}
+                      </span>
+                    )}
+                  </div>
+                  <span className="hidden lg:block text-[10px] font-display font-bold text-white/95 hud-text-shadow leading-none">
+                    {shortLabel}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
-        {/* Top-Center: Unified BSS-Style Pollen + Honey + Tickets + Cogs Bar */}
-        <div className="flex flex-wrap items-center justify-center gap-2 mx-auto pointer-events-auto">
-          <div className="flex items-center gap-2 md:gap-3 bg-gradient-to-b from-[#331E10]/95 to-[#221309]/95 border-[2.5px] border-[#D97706] rounded-2xl px-3 py-1.5 shadow-[0_4px_0_rgba(20,10,4,0.55),0_10px_24px_rgba(0,0,0,0.3)] text-white">
-            {/* Segmented Pollen Meter */}
+        {/* TOP-CENTER: Signature BSS Dual Resource Bars (Honey Bar + Pollen Bar) + Tickets/Cogs + Make Honey */}
+        <div className="flex flex-col items-center gap-1.5 mx-auto pointer-events-auto">
+          <div className="flex flex-wrap items-center justify-center gap-2 md:gap-2.5">
+            {/* 1. Honey Bar */}
             <div
-              className={`min-w-[140px] sm:min-w-[185px] ${
-                hud.isBackpackFull ? 'animate-pulse' : ''
+              className="relative flex items-center w-[150px] sm:w-[196px] h-[38px] pl-8 pr-3 rounded-lg bss-bar-shell overflow-visible"
+              title="Ваш накопленный мёд"
+            >
+              <div className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)] pointer-events-none">
+                <HoneyJarIcon className="w-8 h-8" />
+              </div>
+              <div className="w-full">
+                <div className="flex items-baseline justify-between gap-1.5">
+                  <span className="text-[10px] font-display font-bold uppercase tracking-wider text-amber-200/80 leading-none">
+                    Мёд
+                  </span>
+                  <span
+                    data-testid="hud-honey"
+                    className="font-display font-extrabold text-sm sm:text-base text-[#FDE047] font-num hud-text-shadow leading-none"
+                  >
+                    {formatNum(displayHoney)}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-black/55 rounded-sm overflow-hidden mt-1">
+                  <div className="h-full w-full bg-gradient-to-r from-[#D97706] via-[#F59E0B] to-[#FACC15] bss-gloss" />
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Pollen / Backpack Bar */}
+            <div
+              className={`relative flex items-center w-[164px] sm:w-[220px] h-[38px] pl-8 pr-3 rounded-lg bss-bar-shell overflow-visible ${
+                hud.isBackpackFull ? 'ring-2 ring-rose-500 animate-pulse' : ''
               }`}
               title={`${hud.backpackName}: ${formatNum(hud.pollen)} / ${formatNum(hud.capacity)}`}
             >
-              <div className="flex items-center justify-between gap-2 text-[11px] leading-none mb-1">
-                <span className="inline-flex items-center gap-1 font-display font-extrabold text-[#FDE68A] truncate max-w-[95px]">
-                  <PollenFlowerIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{hud.backpackName}</span>
-                </span>
-                <span
-                  data-testid="hud-pollen"
-                  className={`font-num font-extrabold ${
-                    hud.isBackpackFull ? 'text-[#FB7185]' : 'text-white'
-                  }`}
-                >
-                  {formatNum(hud.pollen)}/{formatNum(hud.capacity)}
-                </span>
+              <div className="absolute -left-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)] pointer-events-none">
+                <PollenFlowerIcon className="w-7 h-7" />
               </div>
-              <div className="w-full h-2.5 bg-[#120904] rounded-full overflow-hidden border border-[#92400E] flex">
-                {whitePct > 0 && (
-                  <div
-                    className="h-full bg-gradient-to-b from-[#FFFFFF] to-[#CBD5E1] transition-[width] duration-100"
-                    style={{ width: `${whitePct}%` }}
-                  />
-                )}
-                {bluePct > 0 && (
-                  <div
-                    className="h-full bg-gradient-to-b from-[#60A5FA] to-[#2563EB] transition-[width] duration-100"
-                    style={{ width: `${bluePct}%` }}
-                  />
-                )}
-                {redPct > 0 && (
-                  <div
-                    className="h-full bg-gradient-to-b from-[#FB7185] to-[#E11D48] transition-[width] duration-100"
-                    style={{ width: `${redPct}%` }}
-                  />
-                )}
-              </div>
-            </div>
-
-            <div className="w-px h-7 bg-[#92400E]/60" />
-
-            {/* Honey Counter */}
-            <div className="flex items-center gap-1.5 pr-0.5">
-              <HoneyJarIcon className="w-6 h-6 shrink-0 drop-shadow-xs" />
-              <div className="leading-none">
-                <div
-                  data-testid="hud-honey"
-                  className="font-display font-extrabold text-base md:text-xl text-[#FACC15] font-num tracking-tight"
-                >
-                  {formatNum(displayHoney)}
+              <div className="w-full min-w-0">
+                <div className="flex items-baseline justify-between gap-1.5 leading-none">
+                  <span className="text-[10px] font-display font-bold text-slate-200/85 truncate max-w-[72px]">
+                    {hud.backpackName}
+                  </span>
+                  <span
+                    data-testid="hud-pollen"
+                    className={`font-display font-extrabold text-xs sm:text-sm font-num hud-text-shadow shrink-0 ${
+                      hud.isBackpackFull ? 'text-rose-300' : 'text-white'
+                    }`}
+                  >
+                    {formatNum(hud.pollen)}/{formatNum(hud.capacity)}
+                  </span>
                 </div>
-                <div className="text-[9px] font-display font-bold uppercase tracking-wider text-[#FDE68A]/75">
-                  Мёд
+                <div className="w-full h-2 bg-black/60 rounded-sm overflow-hidden flex mt-1 border border-black/50">
+                  {hud.isBackpackFull ? (
+                    <div className="h-full w-full bg-gradient-to-r from-rose-500 to-red-600 bss-gloss" />
+                  ) : (
+                    <>
+                      {whitePct > 0 && (
+                        <div
+                          className="h-full bg-gradient-to-r from-slate-100 to-slate-300 bss-gloss transition-[width] duration-100"
+                          style={{ width: `${whitePct}%` }}
+                        />
+                      )}
+                      {bluePct > 0 && (
+                        <div
+                          className="h-full bg-gradient-to-r from-sky-400 to-blue-600 bss-gloss transition-[width] duration-100"
+                          style={{ width: `${bluePct}%` }}
+                        />
+                      )}
+                      {redPct > 0 && (
+                        <div
+                          className="h-full bg-gradient-to-r from-rose-400 to-red-600 bss-gloss transition-[width] duration-100"
+                          style={{ width: `${redPct}%` }}
+                        />
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
             </div>
 
-            <div className="w-px h-7 bg-[#92400E]/60" />
-
-            {/* Tickets */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onToggleTab('shop');
-              }}
-              title="Билеты (открыть Магазин)"
-              className="flex items-center gap-1 hover:brightness-110 cursor-pointer active:translate-y-0.5 transition-transform"
-            >
-              <TicketIcon className="w-5 h-5 shrink-0" />
-              <span
-                data-testid="hud-tickets"
-                className="font-display font-extrabold text-sm md:text-base font-num text-white"
+            {/* 3. Tickets & Cogs */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleTab('shop');
+                }}
+                title="Билеты (открыть Магазин)"
+                className="h-[38px] px-2.5 rounded-lg bss-bar-shell hover:brightness-110 flex items-center gap-1.5 cursor-pointer active:translate-y-0.5 transition-[filter,transform] duration-150"
               >
-                {formatNum(hud.tickets)}
-              </span>
-            </button>
+                <TicketIcon className="w-5 h-5 shrink-0" />
+                <span
+                  data-testid="hud-tickets"
+                  className="font-display font-extrabold text-xs sm:text-sm font-num text-white hud-text-shadow"
+                >
+                  {formatNum(hud.tickets)}
+                </span>
+              </button>
 
-            {/* Cogs when unlocked */}
-            {((hud.cogs ?? 0) > 0 || hud.beeCount >= 15 || hud.roboChallenge?.active) && (
-              <>
-                <div className="w-px h-7 bg-[#92400E]/60" />
+              {((hud.cogs ?? 0) > 0 || hud.beeCount >= 15 || hud.roboChallenge?.active) && (
                 <button
                   type="button"
                   onClick={(e) => {
@@ -387,21 +410,21 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                     else onToggleTab('shop');
                   }}
                   title="Шестерёнки Робо-Челленджа"
-                  className="flex items-center gap-1 hover:brightness-110 cursor-pointer active:translate-y-0.5 transition-transform"
+                  className="h-[38px] px-2.5 rounded-lg bss-bar-shell hover:brightness-110 flex items-center gap-1.5 cursor-pointer active:translate-y-0.5 transition-[filter,transform] duration-150"
                 >
                   <CogIcon className="w-4 h-4 shrink-0" />
                   <span
                     data-testid="hud-cogs"
-                    className="font-display font-extrabold text-sm font-num text-[#67E8F9]"
+                    className="font-display font-extrabold text-xs sm:text-sm font-num text-cyan-300 hud-text-shadow"
                   >
                     {formatNum(hud.cogs ?? 0)}
                   </span>
                 </button>
-              </>
-            )}
+              )}
+            </div>
           </div>
 
-          {/* Convert Honey Button right beside Resource Dock when at Hive */}
+          {/* Signature BSS Top-Center "Make Honey" Prompt Button when at Hive */}
           {hud.inHiveZone && (
             <button
               type="button"
@@ -411,49 +434,216 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 onConvert();
               }}
               disabled={!canConvertNow}
-              title={`Переработать пыльцу у улья (${hud.convertRate}/с)`}
-              className={`min-h-[42px] px-3.5 py-1.5 rounded-xl font-display font-extrabold text-xs md:text-sm whitespace-nowrap shrink-0 border-[2.5px] transition-transform active:translate-y-0.5 ${
+              title={`Пчёлы переработают пыльцу у улья (${hud.convertRate}/с)`}
+              className={`px-5 py-1.5 rounded-lg border-[1.5px] bss-gloss font-display font-extrabold text-xs md:text-sm whitespace-nowrap shrink-0 transition-[transform,filter,background-color] duration-150 active:translate-y-0.5 ${
                 hud.converting
-                  ? 'bg-gradient-to-b from-[#4ADE80] to-[#16A34A] text-white text-stroke-sm border-[#14532D] shadow-[0_3px_0_#166534] cursor-pointer'
+                  ? 'bg-gradient-to-b from-emerald-400 to-emerald-600 border-emerald-900 text-white shadow-[0_4px_14px_rgba(16,185,129,0.45)] cursor-pointer hud-text-shadow'
                   : canConvertNow
-                    ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] hover:brightness-105 text-[#3B2313] border-[#78350F] shadow-[0_3px_0_#92400E] cursor-pointer'
-                    : 'bg-[#2E1B0E]/80 text-[#FDE68A]/55 border-[#78350F] cursor-not-allowed'
+                    ? 'bg-gradient-to-b from-[#FDE047] to-[#EA8C00] border-[#78350F] text-[#1F150A] shadow-[0_4px_14px_rgba(245,158,11,0.4)] hover:brightness-105 cursor-pointer'
+                    : 'bss-bar-shell text-slate-400 cursor-not-allowed'
               }`}
             >
               {hud.converting
-                ? `В мёд… (${hud.convertRate}/с)`
+                ? `Пчёлы конвертят… (${hud.convertRate}/с)`
                 : 'Сделать мёд [E]'}
             </button>
           )}
         </div>
 
-        {/* Top-Right: Audio & Pause */}
-        <div className="flex items-center gap-1.5 pointer-events-auto shrink-0">
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={muted ? 'Включить звук' : 'Выключить звук'}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onToggleMute();
-            }}
-            className="w-10 h-10 flex items-center justify-center rounded-xl bg-[#24150B]/90 hover:bg-[#331E10] border-2 border-[#D97706] text-[#FEF3C7] transition-transform active:translate-y-0.5 cursor-pointer shadow-[0_3px_0_rgba(20,10,4,0.5)]"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
+        {/* TOP-RIGHT: Map Button + Zoom 50-200% + Location Chip + Sound & Pause + Sprout Card */}
+        <div className="flex flex-col items-end gap-1.5 pointer-events-auto shrink-0">
+          <div className="flex items-center gap-1.5">
+            {/* Map toggle button moved to Top-Right */}
+            <button
+              type="button"
+              aria-label="Карта горы"
+              title="Открыть карту полей и событий"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                if (mapActive) onToggleTab('map');
+                else onOpenMapTab();
+              }}
+              className={`relative h-[38px] px-2.5 rounded-lg border-[1.5px] bss-gloss flex items-center gap-1.5 cursor-pointer transition-[filter,transform,background-color] duration-150 active:translate-y-0.5 ${
+                mapActive
+                  ? 'bg-gradient-to-b from-[#FDE047] to-[#D97706] border-[#78350F] text-[#1F150A] shadow-[0_3px_10px_rgba(245,158,11,0.45)]'
+                  : 'bss-bar-shell hover:brightness-115 text-white'
+              }`}
+            >
+              <Map className="w-4 h-4 shrink-0" />
+              <span className="hidden md:inline font-display font-bold text-xs">
+                Карта
+              </span>
+              {tabBadges.newLocations > 0 ? (
+                <span
+                  data-testid="badge-map"
+                  className="absolute -top-1.5 -right-1 px-1 py-0.5 rounded bg-emerald-500 border border-black/60 text-white font-extrabold text-[8px] leading-none whitespace-nowrap shadow-xs"
+                >
+                  New
+                </span>
+              ) : tabBadges.map > 0 ? (
+                <span
+                  data-testid="badge-map"
+                  className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-500 border border-black/70 text-white font-num font-extrabold text-[10px] flex items-center justify-center leading-none shadow-xs"
+                >
+                  {tabBadges.map > 9 ? '9+' : tabBadges.map}
+                </span>
+              ) : null}
+            </button>
 
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label="Пауза"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onPause();
-            }}
-            className="w-10 h-10 flex items-center justify-center rounded-xl bg-[#24150B]/90 hover:bg-[#331E10] border-2 border-[#D97706] text-[#FEF3C7] transition-transform active:translate-y-0.5 cursor-pointer shadow-[0_3px_0_rgba(20,10,4,0.5)]"
-          >
-            <Pause className="w-4 h-4" />
-          </button>
+            {/* Custom Camera Zoom Control (50% - 200%) */}
+            <div
+              className="hidden sm:flex items-center h-[38px] px-1 rounded-lg bss-bar-shell text-white"
+              title="Масштаб камеры (50%–200% или колесо мыши)"
+            >
+              <button
+                type="button"
+                aria-label="Отдалить камеру"
+                disabled={zoomPct <= 50}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onSetZoomScale((hud.zoomScale ?? 1) - 0.15);
+                }}
+                className="w-6 h-7 flex items-center justify-center rounded hover:bg-white/15 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onSetZoomScale(1.0);
+                }}
+                title="Сбросить масштаб до 100%"
+                className="px-1.5 font-num font-bold text-[11px] text-amber-200 hover:text-white cursor-pointer whitespace-nowrap"
+              >
+                {zoomPct}%
+              </button>
+              <button
+                type="button"
+                aria-label="Приблизить камеру"
+                disabled={zoomPct >= 200}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onSetZoomScale((hud.zoomScale ?? 1) + 0.15);
+                }}
+                className="w-6 h-7 flex items-center justify-center rounded hover:bg-white/15 disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Compact Location Chip */}
+            <div
+              className="hidden xl:flex items-center gap-1.5 h-[38px] px-2.5 rounded-lg bss-bar-shell text-white"
+              title={hud.locationName}
+            >
+              <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <div className="text-left leading-tight">
+                <div className="font-display font-bold text-[11px] text-white truncate max-w-[115px] hud-text-shadow">
+                  {hud.locationName}
+                </div>
+                <div className="text-[10px] font-num font-semibold text-amber-200/85">
+                  {hud.fieldId ? `${hud.fieldColorLabel} · ${hud.fieldMultLabel}` : `Рой ${hud.beeCount}/${hud.hiveSlots}`}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={muted ? 'Включить звук' : 'Выключить звук'}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onToggleMute();
+              }}
+              className="w-[38px] h-[38px] flex items-center justify-center rounded-lg bss-bar-shell hover:brightness-115 text-white transition-[filter,transform] duration-150 active:translate-y-0.5 cursor-pointer"
+            >
+              {muted ? <VolumeX className="w-4 h-4 text-slate-300" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label="Пауза"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onPause();
+              }}
+              className="w-[38px] h-[38px] flex items-center justify-center rounded-lg bss-bar-shell hover:brightness-115 text-white transition-[filter,transform] duration-150 active:translate-y-0.5 cursor-pointer"
+            >
+              <Pause className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Roblox-style Top-Right Health Bar when Damaged */}
+          {isDamaged && (
+            <div
+              className="flex items-center gap-2 bss-bar-shell rounded-lg px-2.5 py-1 border-rose-500/60"
+              title="Здоровье пчеловода (восстанавливается вне боя)"
+            >
+              <Heart className="w-3.5 h-3.5 shrink-0 text-rose-400 fill-rose-500 animate-pulse" />
+              <div className="w-24">
+                <div className="flex items-center justify-between text-[10px] font-num font-bold leading-none mb-1 text-rose-100">
+                  <span>HP</span>
+                  <span>
+                    {Math.ceil(hud.playerHp)}/{hud.playerMaxHp}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-black/60 rounded-sm overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-rose-500 to-emerald-400 transition-[width] duration-150"
+                    style={{ width: `${hpPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Active Sprout card moved to Top-Right below controls */}
+          {hud.activeSprout && (
+            <div
+              data-testid="hud-sprout"
+              className="flex items-center gap-2 bss-bar-shell rounded-lg px-3 py-1.5 text-white pointer-events-none"
+              style={{ borderColor: hud.activeSprout.color }}
+            >
+              <Sprout
+                className="w-4 h-4 shrink-0"
+                style={{ color: hud.activeSprout.color }}
+              />
+              <div className="min-w-[130px] max-w-[180px]">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-display font-bold leading-tight">
+                  <span className="truncate">
+                    {hud.activeSprout.tierName} · {hud.activeSprout.fieldName}
+                  </span>
+                  <span className="font-num text-amber-200 shrink-0">
+                    {formatCooldownShort(hud.activeSprout.remainingSec)}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-black/55 rounded-sm overflow-hidden mt-1">
+                  <div
+                    className="h-full bss-gloss transition-[width] duration-150"
+                    style={{
+                      backgroundColor: hud.activeSprout.color,
+                      width: `${Math.max(
+                        4,
+                        Math.min(
+                          100,
+                          Math.round(
+                            (hud.activeSprout.pollenRemaining /
+                              Math.max(1, hud.activeSprout.pollenMax)) *
+                              100,
+                          ),
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+              <span className="text-[10px] font-num font-bold text-emerald-300 shrink-0">
+                {formatNum(hud.activeSprout.pollenRemaining)}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -463,17 +653,17 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           <div
             key={hud.banner.id}
             data-testid="top-banner"
-            className="animate-banner-pop bg-[#24150B]/94 border-[2.5px] rounded-xl px-4 py-1.5 shadow-[0_4px_0_rgba(20,10,4,0.55)] text-center max-w-md"
+            className="animate-banner-pop bss-bar-shell rounded-lg px-4 py-1.5 text-center max-w-md"
             style={{ borderColor: hud.banner.color }}
           >
             <div
-              className="font-display font-extrabold text-sm md:text-base leading-tight"
+              className="font-display font-extrabold text-sm md:text-base leading-tight hud-text-shadow"
               style={{ color: hud.banner.color }}
             >
               {hud.banner.text}
             </div>
             {hud.banner.subtext && (
-              <div className="text-[11px] font-bold text-[#FEF3C7] mt-0.5">
+              <div className="text-[11px] font-semibold text-slate-200 mt-0.5">
                 {hud.banner.subtext}
               </div>
             )}
@@ -482,32 +672,32 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
         {hud.bossBar && hud.bossBar.hp > 0 && (
           <div
-            className="bg-[#24150B]/94 border-[2.5px] rounded-xl px-3.5 py-1.5 shadow-[0_4px_0_rgba(20,10,4,0.55)] w-72 text-white"
+            className="bss-bar-shell rounded-lg px-3.5 py-2 w-72 sm:w-80 text-white"
             style={{ borderColor: hud.bossBar.color }}
           >
-            <div className="flex items-center justify-between gap-1.5 text-xs font-extrabold mb-1">
-              <span className="truncate flex items-center gap-1">
+            <div className="flex items-center justify-between gap-2 text-xs font-bold mb-1">
+              <span className="truncate flex items-center gap-1.5 hud-text-shadow">
                 <span>
                   {hud.bossBar.name} (Ур.{hud.bossBar.level})
                 </span>
                 {hud.bossBar.isRogue && (
-                  <span className="px-1 py-0.5 rounded bg-sky-500 text-white text-[9px] leading-none uppercase">
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500/30 text-sky-200 text-[9px] leading-none uppercase">
                     Дикий
                   </span>
                 )}
                 {hud.bossBar.phase === 2 && (
-                  <span className="px-1 py-0.5 rounded bg-rose-500 text-white text-[9px] leading-none uppercase">
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/35 text-rose-200 text-[9px] leading-none uppercase">
                     Ф2
                   </span>
                 )}
               </span>
-              <span className="font-num text-[#FDE047] shrink-0">
+              <span className="font-num text-amber-300 shrink-0 hud-text-shadow">
                 {Math.round(hud.bossBar.hp)}/{hud.bossBar.maxHp}
               </span>
             </div>
-            <div className="w-full h-2.5 bg-[#120904] rounded-full overflow-hidden border border-[#78350F]">
+            <div className="w-full h-2.5 bg-black/65 rounded-sm overflow-hidden border border-black/60">
               <div
-                className="h-full transition-[width] duration-100"
+                className="h-full bss-gloss transition-[width] duration-100"
                 style={{
                   backgroundColor: hud.bossBar.color,
                   width: `${Math.round((hud.bossBar.hp / Math.max(1, hud.bossBar.maxHp)) * 100)}%`,
@@ -519,123 +709,59 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
         {hud.rogueHint && (
           <div
-            className="flex items-center gap-1.5 bg-[#24150B]/92 border-2 rounded-lg px-2.5 py-1 shadow text-[11px] font-display font-extrabold text-white"
-            style={{
-              borderColor:
-                hud.rogueHint.kind === 'windy_bee' ? '#38BDF8' : '#FB7185',
-            }}
+            className="flex items-center gap-2 bss-bar-shell rounded-lg px-3 py-1 text-[11px] font-display font-bold text-white"
+            style={{ borderColor: '#FB7185' }}
           >
-            <Swords
-              className={`w-3.5 h-3.5 shrink-0 ${
-                hud.rogueHint.kind === 'windy_bee' ? 'text-sky-400' : 'text-rose-400'
-              }`}
-            />
-            <span>{hud.rogueHint.label}</span>
+            <Swords className="w-3.5 h-3.5 shrink-0 text-rose-400" />
+            <span className="hud-text-shadow">{hud.rogueHint.label}</span>
           </div>
         )}
 
-        {(hud.activeSprout ||
-          (hud.honeystormRemainingSec ?? 0) > 0 ||
+        {((hud.honeystormRemainingSec ?? 0) > 0 ||
           (hud.meteorShowerRemainingSec ?? 0) > 0 ||
           (hud.gumdropRainRemainingSec ?? 0) > 0 ||
-          hud.beesmasActive ||
           hud.antChallenge?.active ||
           hud.stickBugChallenge?.active ||
           hud.roboChallenge?.active) && (
           <div className="flex flex-wrap items-center justify-center gap-1.5 max-w-2xl">
-            {hud.activeSprout && (
-              <div
-                data-testid="hud-sprout"
-                className="flex items-center gap-2 bg-[#24150B]/92 border-2 rounded-xl px-2.5 py-1 text-white shadow"
-                style={{ borderColor: hud.activeSprout.color }}
-              >
-                <Sprout
-                  className="w-3.5 h-3.5 shrink-0"
-                  style={{ color: hud.activeSprout.color }}
-                />
-                <div className="min-w-[125px] max-w-[175px]">
-                  <div className="flex items-center justify-between gap-2 text-[10px] font-display font-extrabold leading-tight">
-                    <span className="truncate">
-                      {hud.activeSprout.tierName} · {hud.activeSprout.fieldName}
-                    </span>
-                    <span className="font-num text-[#FDE68A] shrink-0">
-                      {formatCooldownShort(hud.activeSprout.remainingSec)}
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 bg-[#120904] rounded-full overflow-hidden mt-0.5">
-                    <div
-                      className="h-full transition-[width] duration-150"
-                      style={{
-                        backgroundColor: hud.activeSprout.color,
-                        width: `${Math.max(
-                          4,
-                          Math.min(
-                            100,
-                            Math.round(
-                              (hud.activeSprout.pollenRemaining /
-                                Math.max(1, hud.activeSprout.pollenMax)) *
-                                100,
-                            ),
-                          ),
-                        )}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-                <span className="text-[10px] font-num font-extrabold text-[#6EE7B7] shrink-0">
-                  {formatNum(hud.activeSprout.pollenRemaining)}
-                </span>
-              </div>
-            )}
-
             {(hud.honeystormRemainingSec ?? 0) > 0 && (
               <div
                 data-testid="hud-honeystorm"
-                className="flex items-center gap-1 bg-[#451A03]/92 border-2 border-[#F59E0B] rounded-lg px-2 py-0.5 text-[10px] font-display font-extrabold text-[#FDE047]"
+                className="flex items-center gap-1.5 bss-bar-shell border-amber-400/70 rounded-lg px-2.5 py-1 text-[11px] font-display font-bold text-amber-300"
               >
-                <CloudRain className="w-3 h-3 shrink-0" />
-                <span>Шторм {hud.honeystormRemainingSec}с</span>
+                <CloudRain className="w-3.5 h-3.5 shrink-0" />
+                <span className="font-num">Шторм {hud.honeystormRemainingSec}с</span>
               </div>
             )}
 
             {(hud.meteorShowerRemainingSec ?? 0) > 0 && (
               <div
                 data-testid="hud-meteor-shower"
-                className="flex items-center gap-1 bg-[#3B0764]/92 border-2 border-[#C084FC] rounded-lg px-2 py-0.5 text-[10px] font-display font-extrabold text-[#F3E8FF]"
+                className="flex items-center gap-1.5 bss-bar-shell border-purple-400/70 rounded-lg px-2.5 py-1 text-[11px] font-display font-bold text-purple-200"
               >
-                <Sparkles className="w-3 h-3 shrink-0 text-[#FDE047]" />
-                <span>Метеоры {hud.meteorShowerRemainingSec}с</span>
+                <Sparkles className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                <span className="font-num">Метеоры {hud.meteorShowerRemainingSec}с</span>
               </div>
             )}
 
             {(hud.gumdropRainRemainingSec ?? 0) > 0 && (
               <div
                 data-testid="hud-gumdrop-rain"
-                className="flex items-center gap-1 bg-[#831843]/92 border-2 border-[#F472B6] rounded-lg px-2 py-0.5 text-[10px] font-display font-extrabold text-[#FCE7F3]"
+                className="flex items-center gap-1.5 bss-bar-shell border-pink-400/70 rounded-lg px-2.5 py-1 text-[11px] font-display font-bold text-pink-200"
               >
-                <Candy className="w-3 h-3 shrink-0 text-[#FDE047]" />
-                <span>Гамдропы {hud.gumdropRainRemainingSec}с</span>
-              </div>
-            )}
-
-            {hud.beesmasActive && (
-              <div
-                data-testid="hud-beesmas"
-                className="flex items-center gap-1 bg-[#0C4A6E]/90 border-2 border-[#38BDF8] rounded-lg px-2 py-0.5 text-[10px] font-display font-extrabold text-[#E0F2FE]"
-              >
-                <Snowflake className="w-3 h-3 shrink-0" />
-                <span>Beesmas</span>
+                <Candy className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+                <span className="font-num">Гамдропы {hud.gumdropRainRemainingSec}с</span>
               </div>
             )}
 
             {hud.antChallenge?.active && (
               <div
                 data-testid="hud-ant-challenge"
-                className="flex items-center gap-1.5 bg-[#450A0A]/94 border-2 border-[#EF4444] rounded-xl px-2.5 py-1 text-white"
+                className="flex items-center gap-1.5 bss-bar-shell border-rose-400/70 rounded-lg px-3 py-1 text-white"
               >
-                <Swords className="w-3.5 h-3.5 text-[#FCA5A5] shrink-0" />
-                <div className="text-[10px] font-num leading-tight">
-                  <span className="font-display font-extrabold">
+                <Swords className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+                <div className="text-[11px] font-num leading-tight">
+                  <span className="font-display font-bold">
                     Муравьи В{hud.antChallenge.wave}
                   </span>{' '}
                   · {hud.antChallenge.remainingSec}с · Счёт {hud.antChallenge.score}
@@ -646,11 +772,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             {hud.stickBugChallenge?.active && (
               <div
                 data-testid="hud-stickbug"
-                className="flex items-center gap-1.5 bg-[#052E16]/94 border-2 border-[#22C55E] rounded-xl px-2.5 py-1 text-white"
+                className="flex items-center gap-1.5 bss-bar-shell border-emerald-400/70 rounded-lg px-3 py-1 text-white"
               >
-                <Bug className="w-3.5 h-3.5 text-[#86EFAC] shrink-0" />
-                <div className="text-[10px] font-num leading-tight">
-                  <span className="font-display font-extrabold">
+                <Bug className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                <div className="text-[11px] font-num leading-tight">
+                  <span className="font-display font-bold">
                     Палочник · {hud.stickBugChallenge.fieldName}
                   </span>{' '}
                   · {hud.stickBugChallenge.remainingSec}с · HP {formatNum(hud.stickBugChallenge.hp)}
@@ -661,15 +787,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             {hud.roboChallenge?.active && (
               <div
                 data-testid="hud-robo-challenge"
-                className="flex items-center gap-2 bg-[#0F172A]/95 border-2 border-[#22D3EE] rounded-xl px-2.5 py-1 text-white"
+                className="flex items-center gap-2 bss-bar-shell border-cyan-400/70 rounded-lg px-3 py-1 text-white"
               >
-                <Cpu className="w-3.5 h-3.5 text-[#22D3EE] shrink-0" />
-                <div className="text-[10px] font-num leading-tight">
-                  <span className="font-display font-extrabold text-[#67E8F9]">
+                <Cpu className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                <div className="text-[11px] font-num leading-tight">
+                  <span className="font-display font-bold text-cyan-200">
                     Робо Р{hud.roboChallenge.round}/{ROBO_MAX_ROUNDS}
                   </span>{' '}
                   · {hud.roboChallenge.targetFieldName} ·{' '}
-                  <b className="text-[#FACC15]">
+                  <b className="text-amber-300">
                     {hud.roboChallenge.phase === 'upgrade_choice'
                       ? 'Модуль!'
                       : `${hud.roboChallenge.remainingSec}с`}
@@ -683,7 +809,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                       if (onOpenRoboPanel) onOpenRoboPanel();
                       else onToggleTab('shop');
                     }}
-                    className="pointer-events-auto px-2 py-0.5 rounded-lg bg-[#22D3EE] text-[#082F49] font-display font-extrabold text-[10px] cursor-pointer shrink-0 animate-pulse"
+                    className="pointer-events-auto px-2 py-0.5 rounded bg-cyan-400 text-[#082F49] font-display font-bold text-[10px] cursor-pointer shrink-0 animate-pulse"
                   >
                     Выбрать!
                   </button>
@@ -694,262 +820,58 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
         )}
       </div>
 
-      {/* MIDDLE ROW: Collapsible Quest Sidebar + Nectars (Left) & BSS Icon Rail (Right) */}
+      {/* LEFT SIDEBAR: Nectar gauges when Left Drawer is closed */}
       <div className="flex items-center justify-between gap-2 my-auto pointer-events-none">
-        {/* Left Sidebar: BSS-style Collapsible Quests + Compact Nectars */}
-        <div className="flex flex-col items-start gap-2 max-w-[220px]">
-          {primaryQuest && (
-            <div className="w-full pointer-events-auto rounded-xl bg-[#24150B]/88 border-2 border-[#D97706] shadow-[0_3px_0_rgba(20,10,4,0.5)] overflow-hidden text-white">
-              <div className="flex items-center justify-between px-2.5 py-1.5 bg-[#3B2110]/90 border-b border-[#92400E]/60">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    setQuestsOpen((v) => !v);
-                  }}
-                  className="flex items-center gap-1.5 text-[11px] font-display font-extrabold text-[#FDE68A] cursor-pointer"
+        {!activeTab && (hud.nectars?.length ?? 0) > 0 && (
+          <div
+            data-testid="hud-nectars"
+            className="flex flex-col items-start gap-1.5 max-w-[180px] pointer-events-auto"
+          >
+            {hud.nectars!.map((n) => {
+              const def = NECTAR_BY_ID[n.id];
+              const mins = Math.max(1, Math.ceil(n.seconds / 60));
+              const pct = Math.max(4, Math.min(100, Math.round(n.ratio * 100)));
+              return (
+                <div
+                  key={n.id}
+                  title={`${def?.name ?? n.name} (${mins} мин) — ${def?.description ?? ''}`}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bss-bar-shell text-white"
                 >
-                  <ScrollText className="w-3.5 h-3.5 text-[#FACC15]" />
-                  <span>Квесты ({hud.activeQuests.length})</span>
-                  {readyQuestsCount > 0 && (
-                    <span className="px-1 rounded bg-emerald-500 text-[#052E16] text-[9px] font-num">
-                      {readyQuestsCount}
-                    </span>
-                  )}
-                  {questsOpen ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              </div>
-
-              {questsOpen && (
-                <div className="p-2 space-y-1.5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.currentTarget.blur();
-                      onOpenBearDialog(primaryQuest.bearId);
-                    }}
-                    className={`w-full text-left rounded-lg px-2 py-1.5 border cursor-pointer transition-colors ${
-                      primaryQuest.canComplete
-                        ? 'bg-[#064E3B]/80 border-[#10B981]'
-                        : 'bg-[#1A0E06]/70 hover:bg-[#2F1A0C] border-[#92400E]/60'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 text-[11px] leading-tight">
-                      <span className="font-display font-extrabold text-white truncate">
-                        {primaryQuest.questTitle}
-                      </span>
-                      {primaryQuest.canComplete && (
-                        <span className="text-[9px] font-extrabold text-[#6EE7B7] shrink-0">
-                          Сдать!
-                        </span>
-                      )}
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: n.color }}
+                  />
+                  <div className="flex flex-col leading-none min-w-[44px]">
+                    <div className="flex items-center justify-between gap-1.5 text-[9px] font-display font-bold">
+                      <span>{n.shortName}</span>
+                      <span className="font-num text-amber-200">{mins}м</span>
                     </div>
-                    <div className="text-[10px] font-bold text-[#FDE68A]/85 truncate mt-0.5 font-num">
-                      {primaryQuest.progressLabel}
-                    </div>
-                    <div className="w-full h-1 bg-[#120904] rounded-full overflow-hidden mt-1">
+                    <div className="w-full h-1 bg-black/55 rounded-sm overflow-hidden mt-1">
                       <div
-                        className={`h-full ${primaryQuest.canComplete ? 'bg-emerald-400' : 'bg-amber-400'}`}
-                        style={{ width: `${Math.round(primaryQuest.ratio * 100)}%` }}
+                        className="h-full transition-[width] duration-300"
+                        style={{ width: `${pct}%`, backgroundColor: n.color }}
                       />
                     </div>
-                  </button>
-
-                  {questsExpanded &&
-                    extraQuests.map((q) => (
-                      <button
-                        key={q.bearId}
-                        type="button"
-                        onClick={(e) => {
-                          e.currentTarget.blur();
-                          onOpenBearDialog(q.bearId);
-                        }}
-                        className={`w-full text-left rounded-lg px-2 py-1 border cursor-pointer ${
-                          q.canComplete
-                            ? 'bg-[#064E3B]/80 border-[#10B981]'
-                            : 'bg-[#1A0E06]/65 hover:bg-[#2F1A0C] border-[#92400E]/45'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1 text-[10px] leading-tight">
-                          <span className="font-display font-bold text-white truncate">
-                            {q.questTitle}
-                          </span>
-                          {q.canComplete && (
-                            <span className="text-[9px] font-extrabold text-[#6EE7B7] shrink-0">
-                              Сдать!
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[9px] font-bold text-[#FDE68A]/80 truncate font-num">
-                          {q.progressLabel}
-                        </div>
-                      </button>
-                    ))}
-
-                  {extraQuests.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        setQuestsExpanded((v) => !v);
-                      }}
-                      className="w-full text-center text-[10px] font-display font-bold text-[#FDE68A] hover:text-white cursor-pointer pt-0.5"
-                    >
-                      {questsExpanded ? 'Свернуть' : `Показать ещё +${extraQuests.length}`}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
-          {(hud.nectars?.length ?? 0) > 0 && (
-            <div
-              data-testid="hud-nectars"
-              className="flex flex-wrap items-center gap-1 pointer-events-auto"
-            >
-              {hud.nectars!.map((n) => {
-                const def = NECTAR_BY_ID[n.id];
-                const mins = Math.max(1, Math.ceil(n.seconds / 60));
-                const pct = Math.max(4, Math.min(100, Math.round(n.ratio * 100)));
-                return (
-                  <div
-                    key={n.id}
-                    title={`${def?.name ?? n.name} (${mins} мин) — ${def?.description ?? ''}`}
-                    className="flex items-center gap-1 px-1.5 py-1 rounded-lg bg-[#24150B]/90 border border-[#D97706]/80 text-white"
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: n.color }}
-                    />
-                    <div className="flex flex-col leading-none min-w-[38px]">
-                      <div className="flex items-center justify-between gap-1 text-[9px] font-display font-extrabold">
-                        <span>{n.shortName}</span>
-                        <span className="font-num text-[#FDE68A]">{mins}м</span>
-                      </div>
-                      <div className="w-full h-1 bg-[#120904] rounded-full overflow-hidden mt-0.5">
-                        <div
-                          className="h-full transition-[width] duration-300"
-                          style={{ width: `${pct}%`, backgroundColor: n.color }}
-                        />
-                      </div>
-                    </div>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Right Menu: Crisp BSS-Style Square-Rounded Rail */}
-        <nav
-          aria-label="Меню игры"
-          className="flex flex-col items-center gap-1.5 pointer-events-auto shrink-0"
-        >
-          {TAB_META.map(({ id, label, shortLabel, Icon }) => {
-            const active = activeTab === id;
-            const badge = tabBadges[id];
-            const isNewLoc = id === 'map' && tabBadges.newLocations > 0;
-            return (
-              <button
-                key={id}
-                type="button"
-                aria-label={label}
-                title={label}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onToggleTab(id);
-                }}
-                className="group relative flex flex-col items-center gap-0.5 cursor-pointer"
-              >
-                <div
-                  className={`relative w-10 h-10 md:w-11 md:h-11 rounded-xl flex items-center justify-center border-2 transition-transform group-active:translate-y-0.5 ${
-                    active
-                      ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#2D1B0E] border-[#FFFBEB] shadow-[0_3px_0_#78350F]'
-                      : 'bg-[#24150B]/92 text-[#FEF3C7] border-[#D97706] hover:bg-[#362011] shadow-[0_3px_0_rgba(20,10,4,0.55)]'
-                  }`}
-                >
-                  <Icon className="w-5 h-5" />
-                  {isNewLoc ? (
-                    <span
-                      data-testid={`badge-${id}`}
-                      className="absolute -top-1.5 -left-2 px-1 py-0.5 rounded bg-emerald-400 text-[#052E16] border border-[#14532D] font-extrabold text-[9px] leading-none whitespace-nowrap"
-                    >
-                      Новая
-                    </span>
-                  ) : badge > 0 ? (
-                    <span
-                      data-testid={`badge-${id}`}
-                      className="absolute -top-1.5 -right-1.5 min-w-[17px] h-[17px] px-1 rounded-full bg-emerald-400 text-[#052E16] border border-[#14532D] font-num font-extrabold text-[10px] flex items-center justify-center leading-none"
-                    >
-                      {badge > 9 ? '9+' : badge}
-                    </span>
-                  ) : null}
                 </div>
-                <span className="text-[10px] font-display font-extrabold text-white text-stroke-sm leading-none">
-                  {shortLabel}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      {/* BOTTOM ZONE: Buff Tiles Strip + Nearby Prompts + 1-0 BSS Hotbar */}
-      <div className="flex flex-col items-center gap-1.5 pointer-events-none relative">
-        {/* Left-anchored Square Buff Grid above Hotbar (just like BSS bottom-left buff strip) */}
-        {hud.buffs.length > 0 && (
-          <div className="self-start flex flex-wrap items-center gap-1 max-w-[320px] pointer-events-none">
-            {hud.buffs.map((buff) => (
-              <SquareBuffTile
-                key={buff.id}
-                label={buff.label}
-                stacks={buff.stacks}
-                sec={buff.sec}
-                maxSec={buff.maxSec}
-                color={buff.color}
-                icon={getBuffIcon(buff.id)}
-              />
-            ))}
+              );
+            })}
           </div>
         )}
+      </div>
 
-        {(hud.nearBear || hud.nearDispenser || hud.nearCannon || hud.nearWindShrine || hud.isBackpackFull) && (
+      {/* BOTTOM ZONE: Contextual Prompts + 1-0 Hotbar (Bottom-Center) */}
+      <div className="flex flex-col items-center gap-2 pointer-events-none relative">
+        {(hud.nearDispenser || hud.nearWindShrine || hud.isBackpackFull) && (
           <div className="flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
             {hud.isBackpackFull && (
               <div
                 data-testid="backpack-full-warning"
-                className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#9F1239]/95 border-2 border-[#FB7185] text-white font-display font-extrabold text-xs shadow"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 border border-rose-950 bss-gloss text-white font-display font-bold text-xs shadow-lg hud-text-shadow"
               >
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-[#FDE047]" />
-                <span>Рюкзак полон!</span>
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-200" />
+                <span>Рюкзак полон — вернитесь к улью!</span>
               </div>
-            )}
-
-            {hud.nearBear && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onInteractNearby();
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 text-xs font-display font-extrabold cursor-pointer transition-transform active:translate-y-0.5 ${
-                  hud.nearBear.canComplete
-                    ? 'bg-gradient-to-b from-[#4ADE80] to-[#16A34A] text-white border-[#DCFCE7] shadow-[0_3px_0_#14532D]'
-                    : 'bg-[#24150B]/94 text-[#FEF3C7] border-[#D97706] shadow-[0_3px_0_rgba(20,10,4,0.5)]'
-                }`}
-              >
-                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {hud.nearBear.canComplete
-                    ? `Сдать квест: ${hud.nearBear.name} [F]`
-                    : `Поговорить: ${hud.nearBear.name} [F]`}
-                </span>
-              </button>
             )}
 
             {hud.nearDispenser && (
@@ -959,10 +881,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   e.currentTarget.blur();
                   onInteractNearby();
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 text-xs font-display font-extrabold cursor-pointer transition-transform active:translate-y-0.5 ${
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border-[1.5px] bss-gloss text-xs font-display font-bold cursor-pointer transition-[transform,filter] duration-150 active:translate-y-0.5 shadow-lg ${
                   hud.nearDispenser.ready
-                    ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white border-[#E0F2FE] shadow-[0_3px_0_#075985]'
-                    : 'bg-[#24150B]/90 text-[#FDE68A]/85 border-[#92400E]'
+                    ? 'bg-sky-500 border-sky-900 hover:brightness-105 text-white hud-text-shadow'
+                    : 'bss-bar-shell text-slate-300'
                 }`}
               >
                 <Gift className="w-3.5 h-3.5 shrink-0" />
@@ -975,29 +897,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
               </button>
             )}
 
-            {hud.nearCannon && (
-              <button
-                type="button"
-                data-testid="hud-near-cannon"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onInteractNearby();
-                }}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 text-xs font-display font-extrabold cursor-pointer transition-transform active:translate-y-0.5 ${
-                  hud.nearCannon.unlocked
-                    ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#3B2313] border-[#FFFBEB] shadow-[0_3px_0_#92400E]'
-                    : 'bg-[#450A0A]/90 text-[#FECDD3] border-[#FB7185]'
-                }`}
-              >
-                <Rocket className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {hud.nearCannon.unlocked
-                    ? `${hud.nearCannon.name} → ${hud.nearCannon.targetFieldName} [F]`
-                    : `${hud.nearCannon.name} · Нужно ${hud.nearCannon.requiredBees} пч.`}
-                </span>
-              </button>
-            )}
-
             {hud.nearWindShrine && (
               <button
                 type="button"
@@ -1005,10 +904,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   e.currentTarget.blur();
                   onInteractNearby();
                 }}
-                className={`flex items-center gap-1.5 px-3 py-1 rounded-xl border-2 text-xs font-display font-extrabold cursor-pointer transition-transform active:translate-y-0.5 ${
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border-[1.5px] bss-gloss text-xs font-display font-bold cursor-pointer transition-[transform,filter] duration-150 active:translate-y-0.5 shadow-lg ${
                   hud.nearWindShrine.unlocked && hud.nearWindShrine.ready
-                    ? 'bg-gradient-to-b from-[#38BDF8] to-[#0284C7] text-white border-[#E0F2FE] shadow-[0_3px_0_#075985]'
-                    : 'bg-[#0C4A6E]/90 text-[#BAE6FD] border-[#38BDF8]'
+                    ? 'bg-sky-500 border-sky-900 hover:brightness-105 text-white hud-text-shadow'
+                    : 'bss-bar-shell text-sky-200 border-sky-400/50'
                 }`}
               >
                 <Wind className="w-3.5 h-3.5 shrink-0" />
@@ -1024,10 +923,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           </div>
         )}
 
-        {/* 1-0 Customizable Hotbar */}
+        {/* Classic BSS 1-0 Bottom Hotbar */}
         <div
           aria-label="Быстрая панель 1-0"
-          className="flex flex-wrap items-center justify-center gap-1 md:gap-1.5 bg-[#24150B]/94 border-[2.5px] border-[#D97706] rounded-2xl px-2 py-1.5 shadow-[0_4px_0_rgba(20,10,4,0.6)] pointer-events-auto"
+          className="flex flex-wrap items-center justify-center gap-1 bss-bar-shell rounded-xl p-1.5 pointer-events-auto"
         >
           {(hud.hotbarSlots?.length ? hud.hotbarSlots : DEFAULT_HOTBAR_SLOTS).map((itemId, idx) => {
             const slotNumber = idx + 1;
@@ -1053,13 +952,13 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   e.currentTarget.blur();
                   onUseHotbarSlot(slotNumber);
                 }}
-                className={`relative w-9 h-9 md:w-11 md:h-11 rounded-xl border-2 flex flex-col items-center justify-center transition-transform active:translate-y-0.5 cursor-pointer ${
+                className={`relative w-10 h-10 md:w-11 md:h-11 rounded-lg border-[1.5px] bss-gloss flex flex-col items-center justify-center transition-[transform,background-color,border-color,opacity] duration-150 active:translate-y-0.5 cursor-pointer ${
                   available
-                    ? 'bg-[#382112] hover:bg-[#4B2C17] border-[#F59E0B] shadow-[0_2px_0_rgba(0,0,0,0.4)]'
-                    : 'bg-[#1B1009] border-[#78350F]/60 opacity-55 hover:opacity-80'
+                    ? 'bg-[#2C251F]/90 hover:bg-[#3A3129] border-amber-300/65'
+                    : 'bg-black/45 border-white/12 opacity-45 hover:opacity-75'
                 }`}
               >
-                <span className="absolute top-0.5 left-1 text-[9px] font-num font-extrabold text-[#FDE68A] leading-none">
+                <span className="absolute top-0.5 left-1 text-[9px] font-num font-extrabold text-slate-300 leading-none">
                   {keyHint}
                 </span>
                 <HotbarItemSvgIcon
@@ -1067,7 +966,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   sprinklerId={hud.sprinklerId}
                   className="w-5 h-5 md:w-6 md:h-6"
                 />
-                <span className="absolute bottom-0.5 right-0.5 text-[9px] font-num font-extrabold leading-none px-1 rounded bg-[#120904] text-[#FDE047]">
+                <span className="absolute bottom-0.5 right-0.5 text-[9px] font-num font-bold leading-none px-1 rounded bg-black/80 text-[#FDE047]">
                   {countLabel}
                 </span>
               </button>

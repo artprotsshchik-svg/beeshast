@@ -94,6 +94,7 @@ export function getBuffHudEntries(
       list.push({
         id,
         label: meta.label,
+        shortDesc: meta.shortDesc,
         stacks: state.stacks,
         sec,
         maxSec: state.maxDuration,

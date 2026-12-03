@@ -122,20 +122,20 @@ export const PauseModal: React.FC<PauseModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pause-title"
-      className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#1E3A1E]/45 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#0B120C]/60 backdrop-blur-xs overflow-y-auto"
     >
-      <div className="w-full max-w-md rounded-3xl bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] bg-honeycomb border-[3px] border-[#92400E] overflow-hidden shadow-[0_8px_0_rgba(146,64,14,0.45),0_22px_50px_rgba(45,27,14,0.4)] text-[#3B2313] my-auto">
-        <div className="px-6 py-4 border-b-[3px] border-[#D97706] bg-gradient-to-b from-[#FDE68A] to-[#FCD34D] flex items-center justify-between gap-2">
+      <div className="w-full max-w-md rounded-2xl sheet-shell overflow-hidden text-[#1E1813] my-auto">
+        <div className="px-5 py-3.5 border-b border-black/50 bg-[#26201B] text-white bss-gloss flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <HoneyJarIcon className="w-8 h-8" />
+            <HoneyJarIcon className="w-8 h-8 shrink-0" />
             <div>
               <h2
                 id="pause-title"
-                className="font-display font-extrabold text-2xl text-white text-stroke-dark leading-none"
+                className="font-display font-extrabold text-xl text-white hud-text-shadow leading-none"
               >
                 Пауза
               </h2>
-              <div className="text-[11px] font-display font-extrabold text-[#78350F] mt-0.5">
+              <div className="text-[11px] font-bold text-amber-200/85 mt-1">
                 Ранг {mastery.rank.rank}/10 · {mastery.rank.title}
               </div>
             </div>
@@ -149,7 +149,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           </div>
         </div>
 
-        <div className="p-5 space-y-3.5 max-h-[82vh] overflow-y-auto">
+        <div className="p-5 space-y-3.5 max-h-[82vh] overflow-y-auto ui-scroll">
           {/* Active Swarm Portraits Strip */}
           <div className="flex items-center gap-1.5 flex-wrap">
             {save.bees.slice(0, 8).map((bee) => (
@@ -161,49 +161,49 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               />
             ))}
             {save.bees.length > 8 && (
-              <span className="px-2.5 py-1 rounded-xl bg-white border-2 border-[#D97706] text-xs font-num font-extrabold text-[#92400E]">
+              <span className="px-2.5 py-1 rounded-xl bg-white border border-[#E6DFD0] text-xs font-num font-bold text-[#6B5E50]">
                 +{save.bees.length - 8}
               </span>
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] shadow-2xs">
-              <div className="text-xs font-extrabold text-[#92400E]">Мёд</div>
-              <div className="font-display font-extrabold text-lg font-num text-[#3B2313]">
+          <div className="grid grid-cols-3 gap-2">
+            <div className="p-3 rounded-2xl sheet-card">
+              <div className="text-[11px] font-bold text-[#6B5E50]">Мёд</div>
+              <div className="font-display font-extrabold text-lg font-num text-[#1E1813]">
                 {formatNum(save.honey)}
               </div>
             </div>
-            <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] shadow-2xs">
-              <div className="text-xs font-extrabold text-[#92400E]">Рюкзак</div>
-              <div className="font-display font-extrabold text-sm font-num text-[#3B2313] mt-0.5">
+            <div className="p-3 rounded-2xl sheet-card">
+              <div className="text-[11px] font-bold text-[#6B5E50]">Рюкзак</div>
+              <div className="font-display font-extrabold text-sm font-num text-[#1E1813] mt-0.5">
                 {formatNum(save.pollen)}/{formatNum(capacity)}
               </div>
             </div>
-            <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] shadow-2xs">
-              <div className="text-xs font-extrabold text-[#92400E]">Пчёлы</div>
-              <div className="font-display font-extrabold text-lg font-num text-[#3B2313]">
+            <div className="p-3 rounded-2xl sheet-card">
+              <div className="text-[11px] font-bold text-[#6B5E50]">Пчёлы</div>
+              <div className="font-display font-extrabold text-lg font-num text-[#1E1813]">
                 {save.bees.length}
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-xs font-num">
-            <div className="px-2.5 py-2 rounded-xl bg-white/85 border-2 border-[#D97706]/55 flex items-center justify-between">
-              <span className="text-[#78350F] font-bold">Защита</span>
-              <span className="font-extrabold text-[#047857]">
+            <div className="px-2.5 py-2 rounded-xl sheet-card flex items-center justify-between">
+              <span className="text-[#6B5E50] font-semibold">Защита</span>
+              <span className="font-bold text-emerald-700">
                 {Math.round(stats.defenseRatio * 100)}%
               </span>
             </div>
-            <div className="px-2.5 py-2 rounded-xl bg-white/85 border-2 border-[#D97706]/55 flex items-center justify-between">
-              <span className="text-[#78350F] font-bold">Квесты</span>
-              <span className="font-extrabold text-[#3B2313]">
+            <div className="px-2.5 py-2 rounded-xl sheet-card flex items-center justify-between">
+              <span className="text-[#6B5E50] font-semibold">Квесты</span>
+              <span className="font-bold text-[#1E1813]">
                 {save.stats.questsCompleted ?? 0}
               </span>
             </div>
-            <div className="px-2.5 py-2 rounded-xl bg-white/85 border-2 border-[#D97706]/55 flex items-center justify-between">
-              <span className="text-[#78350F] font-bold">Мобы</span>
-              <span className="font-extrabold text-[#BE123C]">
+            <div className="px-2.5 py-2 rounded-xl sheet-card flex items-center justify-between">
+              <span className="text-[#6B5E50] font-semibold">Мобы</span>
+              <span className="font-bold text-rose-700">
                 {save.stats.mobsDefeated ?? 0}
               </span>
             </div>
@@ -211,8 +211,8 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
           {/* Settings: Sound & Camera Shake */}
           {(onToggleMute || onToggleScreenShake) && (
-            <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-2">
-              <div className="text-xs font-display font-extrabold text-[#92400E] uppercase tracking-wide">
+            <div className="p-3.5 rounded-2xl sheet-card space-y-2">
+              <div className="text-[11px] font-display font-bold text-[#6B5E50] uppercase tracking-wider">
                 Настройки
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -220,10 +220,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   <button
                     type="button"
                     onClick={onToggleMute}
-                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border-2 text-xs font-display font-extrabold cursor-pointer transition-colors ${
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-display font-bold cursor-pointer transition-colors ${
                       !save.muted
-                        ? 'bg-emerald-50 border-emerald-500 text-emerald-900'
-                        : 'bg-stone-100 border-stone-400 text-stone-700'
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                        : 'bg-[#FAF8F4] border-[#E6DFD0] text-[#6B5E50]'
                     }`}
                   >
                     <span className="inline-flex items-center gap-1.5">
@@ -242,10 +242,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   <button
                     type="button"
                     onClick={onToggleScreenShake}
-                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border-2 text-xs font-display font-extrabold cursor-pointer transition-colors ${
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-display font-bold cursor-pointer transition-colors ${
                       shakeEnabled
-                        ? 'bg-amber-50 border-amber-500 text-amber-950'
-                        : 'bg-stone-100 border-stone-400 text-stone-700'
+                        ? 'bg-amber-50 border-amber-300 text-amber-950'
+                        : 'bg-[#FAF8F4] border-[#E6DFD0] text-[#6B5E50]'
                     }`}
                   >
                     <span className="inline-flex items-center gap-1.5">
@@ -260,15 +260,15 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           )}
 
           {/* Save Management & Backup */}
-          <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-2">
+          <div className="p-3.5 rounded-2xl sheet-card space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-display font-extrabold text-[#92400E] uppercase tracking-wide">
+              <span className="text-[11px] font-display font-bold text-[#6B5E50] uppercase tracking-wider">
                 Сохранение и бэкап
               </span>
               <button
                 type="button"
                 onClick={() => setShowBackupPanel((v) => !v)}
-                className="text-[11px] font-display font-extrabold text-[#B45309] hover:underline cursor-pointer"
+                className="text-[11px] font-display font-bold text-amber-700 hover:underline cursor-pointer"
               >
                 {showBackupPanel ? 'Свернуть' : 'Экспорт / Импорт'}
               </button>
@@ -278,7 +278,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <button
                 type="button"
                 onClick={handleSaveNow}
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-500 text-emerald-900 text-xs font-display font-extrabold cursor-pointer"
+                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-900 text-xs font-display font-bold cursor-pointer transition-colors"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Сохранить</span>
@@ -289,7 +289,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                   setShowBackupPanel(true);
                   handleExport();
                 }}
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 border-2 border-amber-500 text-amber-950 text-xs font-display font-extrabold cursor-pointer"
+                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FAF8F4] hover:bg-[#EFEAE0] border border-[#E6DFD0] text-[#1E1813] text-xs font-display font-bold cursor-pointer transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Экспорт JSON</span>
@@ -298,10 +298,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
 
             {backupNotice && (
               <div
-                className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 ${
+                className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${
                   backupNotice.kind === 'ok'
-                    ? 'bg-emerald-50 border-emerald-400 text-emerald-900'
-                    : 'bg-rose-50 border-rose-400 text-rose-900'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
                 }`}
               >
                 <Check className="w-3.5 h-3.5 shrink-0" />
@@ -310,10 +310,10 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             )}
 
             {showBackupPanel && (
-              <div className="space-y-2 pt-1 border-t border-amber-200">
+              <div className="space-y-2 pt-2 border-t border-[#EFEAE0]">
                 {exportJson !== null && (
                   <div className="space-y-1">
-                    <div className="text-[11px] font-bold text-[#78350F]">
+                    <div className="text-[11px] font-semibold text-[#6B5E50]">
                       Резервная копия (JSON):
                     </div>
                     <textarea
@@ -321,14 +321,14 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                       value={exportJson}
                       onFocus={(e) => e.currentTarget.select()}
                       rows={3}
-                      className="w-full p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/50 text-[10px] font-num text-[#3B2313] resize-none"
+                      className="w-full p-2 rounded-xl bg-[#FAF8F4] border border-[#E6DFD0] text-[10px] font-num text-[#1E1813] resize-none focus:outline-none focus:border-amber-400"
                     />
                   </div>
                 )}
 
                 {onImportSave && (
                   <div className="space-y-1.5">
-                    <div className="text-[11px] font-bold text-[#78350F]">
+                    <div className="text-[11px] font-semibold text-[#6B5E50]">
                       Восстановить из JSON:
                     </div>
                     <textarea
@@ -336,13 +336,13 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                       onChange={(e) => setImportText(e.target.value)}
                       placeholder="Вставьте JSON сохранения..."
                       rows={2}
-                      className="w-full p-2 rounded-xl bg-white border border-[#D97706]/60 text-[11px] font-num text-[#3B2313] resize-none"
+                      className="w-full p-2 rounded-xl bg-white border border-[#E6DFD0] text-[11px] font-num text-[#1E1813] resize-none focus:outline-none focus:border-amber-400"
                     />
                     <button
                       type="button"
                       onClick={handleImport}
                       disabled={!importText.trim()}
-                      className="w-full py-1.5 px-3 rounded-xl bg-amber-400 hover:brightness-105 disabled:opacity-50 border-2 border-[#92400E] text-[#3B2313] text-xs font-display font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                      className="w-full py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#1E1813] text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition-colors"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>Загрузить сохранение</span>
@@ -354,32 +354,32 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           </div>
 
           {/* Controls Hint */}
-          <div className="px-3 py-2.5 rounded-2xl bg-white/85 border-2 border-[#D97706]/55 space-y-1">
-            <div className="flex items-center gap-1.5 text-[11px] font-display font-extrabold text-[#92400E]">
+          <div className="px-3.5 py-2.5 rounded-2xl sheet-card space-y-1">
+            <div className="flex items-center gap-1.5 text-[11px] font-display font-bold text-[#6B5E50]">
               <Keyboard className="w-3.5 h-3.5" />
               <span>Управление</span>
             </div>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] font-num text-[#5C3A21]">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] font-num text-[#5F5246]">
               <div>
-                <b>WASD / Стрелки</b> — шаг
+                <b className="text-[#1E1813]">WASD / Стрелки</b> — шаг
               </div>
               <div>
-                <b>Пробел / Клик</b> — сбор
+                <b className="text-[#1E1813]">Пробел / Клик</b> — сбор
               </div>
               <div>
-                <b>E / F</b> — мёд у улья / объект
+                <b className="text-[#1E1813]">E / F</b> — мёд у улья / объект
               </div>
               <div>
-                <b>1–0</b> — хотбар · <b>M</b> — звук
+                <b className="text-[#1E1813]">1–0</b> — хотбар · <b className="text-[#1E1813]">M</b> — звук
               </div>
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-2 pt-0.5">
             <button
               type="button"
               onClick={onResume}
-              className="w-full py-3 rounded-2xl bg-gradient-to-b from-[#4ADE80] to-[#16A34A] hover:brightness-105 text-white text-stroke-sm border-[3px] border-[#14532D] shadow-[0_4px_0_#166534] active:translate-y-0.5 font-display font-extrabold text-base cursor-pointer"
+              className="w-full py-2.5 rounded-xl bss-gloss bg-gradient-to-b from-[#4ADE80] to-[#16A34A] hover:brightness-105 active:translate-y-0.5 border border-[#14532D]/40 text-white shadow-[0_2px_8px_rgba(16,185,129,0.25)] font-display font-bold text-sm cursor-pointer transition-[transform,filter] duration-150"
             >
               Продолжить
             </button>
@@ -387,7 +387,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
             <button
               type="button"
               onClick={onTitle}
-              className="w-full py-2.5 rounded-2xl bg-gradient-to-b from-[#FFFFFF] to-[#FEF3C7] hover:brightness-105 text-[#3B2313] border-[2.5px] border-[#92400E] shadow-[0_3px_0_rgba(146,64,14,0.3)] active:translate-y-0.5 font-display font-extrabold text-sm cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-white hover:bg-[#EFEAE0] text-[#1E1813] border border-[#E6DFD0] font-display font-bold text-sm cursor-pointer transition-colors"
             >
               На главный экран
             </button>
@@ -396,21 +396,21 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
-                className="w-full py-2.5 rounded-2xl bg-gradient-to-b from-[#FFE4E6] to-[#FECDD3] hover:brightness-105 border-[2.5px] border-[#BE123C] text-[#881337] font-display font-extrabold text-sm cursor-pointer"
+                className="w-full py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-800 font-display font-bold text-xs cursor-pointer transition-colors"
               >
                 Сбросить прогресс
               </button>
             ) : (
-              <div className="p-3 rounded-2xl bg-rose-50 border-[2.5px] border-[#BE123C] space-y-2">
-                <div className="flex items-center gap-1.5 text-xs font-display font-extrabold text-[#881337]">
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-display font-bold text-rose-900">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
                   <span>Точно сбросить весь прогресс безвозвратно?</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => setConfirmReset(false)}
-                    className="py-2 rounded-xl bg-white border-2 border-stone-400 text-stone-800 text-xs font-display font-extrabold cursor-pointer"
+                    className="py-2 rounded-xl bg-white hover:bg-[#FAF8F4] border border-[#E6DFD0] text-[#1E1813] text-xs font-display font-bold cursor-pointer transition-colors"
                   >
                     Отмена
                   </button>
@@ -420,7 +420,7 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                       setConfirmReset(false);
                       onReset();
                     }}
-                    className="py-2 rounded-xl bg-[#E11D48] hover:brightness-105 border-2 border-[#881337] text-white text-xs font-display font-extrabold cursor-pointer"
+                    className="py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-display font-bold cursor-pointer transition-colors"
                   >
                     Да, сбросить
                   </button>

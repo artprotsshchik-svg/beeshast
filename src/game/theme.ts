@@ -1,11 +1,11 @@
 import type { PollenColor } from './types';
 
-export const CAMERA_ZOOM = 1.15;
-export const MOBILE_CAMERA_ZOOM = 0.94;
-export const CHUNK_SIZE = 320;
-export const FLOWERS_GRID = 10; // 32px crisp BSS flower grid
-export const TILE_GRID = 8; // 40px lawn tiles
-export const HIVE_ZONE_RADIUS = 74;
+export const CAMERA_ZOOM = 0.95;
+export const MOBILE_CAMERA_ZOOM = 0.78;
+export const CHUNK_SIZE = 360;
+export const FLOWERS_GRID = 10; // 36px crisp BSS flower cell grid
+export const TILE_GRID = 9; // 40px lawn tiles
+export const HIVE_ZONE_RADIUS = 98;
 
 export function getResponsiveCameraZoom(viewportWidth: number): number {
   return viewportWidth >= 768 ? CAMERA_ZOOM : MOBILE_CAMERA_ZOOM;
@@ -38,19 +38,19 @@ export const THEME = {
     darkStroke: '#2D1A0B',
   },
   scales: {
-    player: 1.68, // 1.5x larger than previous 1.12
-    playerShadowRx: 25,
-    playerShadowRy: 10,
-    beeBase: 1.18,
-    beeBomber: 1.28,
-    beeRoyalOrMythic: 1.44,
+    player: 1.28, // Harmonized with larger world, fields, bees, and NPCs
+    playerShadowRx: 22,
+    playerShadowRy: 9,
+    beeBase: 1.05,
+    beeBomber: 1.15,
+    beeRoyalOrMythic: 1.30,
     beeGiftedMult: 1.12,
-    flowerStampWidth: 44,
-    flowerStampHeight: 44,
-    flowerDrawNormal: 34,
-    flowerDrawSpecial: 36,
-    flowerDrawGolden: 37,
-    flowerAnchorYRatio: 0.54,
+    flowerStampWidth: 64,
+    flowerStampHeight: 64,
+    flowerDrawNormal: 38,
+    flowerDrawSpecial: 41,
+    flowerDrawGolden: 43,
+    flowerAnchorYRatio: 0.56,
   },
   world: {
     backdropBg: '#5FB855',
@@ -142,6 +142,14 @@ export const THEME = {
     planterBarBg: 'rgba(28, 16, 8, 0.72)',
     planterBarFill: '#4ADE80',
     planterBarReady: '#FACC15',
+    windShrineShadow: 'rgba(18, 42, 64, 0.22)',
+    windShrineMarble: '#F8FAFC',
+    windShrineMarbleShade: '#CBD5E1',
+    windShrineGold: '#FACC15',
+    windShrineCrystal: '#38BDF8',
+    windShrineCrystalLight: '#E0F2FE',
+    windShrineCyanGlow: 'rgba(56, 189, 248, 0.28)',
+    windShrineLocked: '#94A3B8',
   },
   flowers: {
     shadow: 'rgba(20, 48, 16, 0.18)',

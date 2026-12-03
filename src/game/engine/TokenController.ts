@@ -37,7 +37,7 @@ export class TokenController {
 
     const pos = ctx.getPlayerPos();
     const angle = Math.random() * Math.PI * 2;
-    const dist = 80 + Math.random() * 130;
+    const dist = 95 + Math.random() * 165;
     const x = pos.x + Math.cos(angle) * dist;
     const y = pos.y + Math.sin(angle) * dist;
 
@@ -58,8 +58,8 @@ export class TokenController {
 
   public update(dt: number, ctx: EngineRuntimeContext) {
     const pos = ctx.getPlayerPos();
-    const tokenMagnetRange = 88;
-    const tokenMagnetSpeed = 210;
+    const tokenMagnetRange = 110;
+    const tokenMagnetSpeed = 245;
 
     for (let i = this.tokens.length - 1; i >= 0; i--) {
       const token = this.tokens[i];
@@ -68,12 +68,12 @@ export class TokenController {
       const dx = pos.x - token.x;
       const dy = pos.y - token.y;
       const dist = Math.hypot(dx, dy);
-      if (dist > 44 && dist <= tokenMagnetRange) {
+      if (dist > 48 && dist <= tokenMagnetRange) {
         const pull = Math.min(dist, tokenMagnetSpeed * dt);
         token.x += (dx / dist) * pull;
         token.y += (dy / dist) * pull;
       }
-      if (dist <= 46) {
+      if (dist <= 52) {
         this.tokens.splice(i, 1);
         this.activateToken(token, ctx);
         continue;
@@ -204,21 +204,21 @@ export class TokenController {
     if (token.kind === 'bomb') {
       soundEngine.playAbility('bomb');
       ctx.addTrauma(0.3);
-      ctx.spawnShockwave(token.x, token.y, 195, '#FB923C');
+      ctx.spawnShockwave(token.x, token.y, 240, '#FB923C');
       ctx.spawnParticles(token.x, token.y, '#FB923C', 10, 190);
 
       const batch: PollenByColor = { white: 0, blue: 0, red: 0 };
       const bombBonus = 1 + gifted.bombPollenBonus;
-      const rSq = 195 * 195;
+      const rSq = 240 * 240;
       const burstAmount =
         30 * coeff * field.pollenMult * field.bomberMult * bombBonus;
 
       if (!isBackpackFull(save)) {
         ctx.forEachFlowerInBox(
-          token.x - 195,
-          token.x + 195,
-          token.y - 195,
-          token.y + 195,
+          token.x - 240,
+          token.x + 240,
+          token.y - 240,
+          token.y + 240,
           (f) => {
             if (f.pollen <= 0.5 || !ctx.isFlowerAccessible(f, save)) return true;
             const dx = f.x - token.x;
@@ -251,17 +251,17 @@ export class TokenController {
         );
       }
       for (const mob of ctx.getMobs()) {
-        if (mob.hp > 0 && Math.hypot(mob.x - token.x, mob.y - token.y) <= 210) {
+        if (mob.hp > 0 && Math.hypot(mob.x - token.x, mob.y - token.y) <= 260) {
           ctx.damageMob(mob, burstAmount * 1.3 * attackMult);
         }
       }
       for (const boss of ctx.getBosses()) {
-        if (boss.hp > 0 && Math.hypot(boss.x - token.x, boss.y - token.y) <= 230) {
+        if (boss.hp > 0 && Math.hypot(boss.x - token.x, boss.y - token.y) <= 285) {
           ctx.damageBoss(boss, burstAmount * 1.45 * attackMult);
         }
       }
       for (const rm of ctx.getRoboMobs()) {
-        if (rm.hp > 0 && Math.hypot(rm.x - token.x, rm.y - token.y) <= 220) {
+        if (rm.hp > 0 && Math.hypot(rm.x - token.x, rm.y - token.y) <= 270) {
           ctx.damageRoboMob(rm, burstAmount * 1.4 * attackMult);
         }
       }
@@ -298,10 +298,10 @@ export class TokenController {
       });
       const scratchFlowers: FlowerEntity[] = [];
       ctx.forEachFlowerInBox(
-        token.x - 135,
-        token.x + 135,
-        token.y - 135,
-        token.y + 135,
+        token.x - 175,
+        token.x + 175,
+        token.y - 175,
+        token.y + 175,
         (f) => {
           if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) scratchFlowers.push(f);
           return true;
@@ -312,7 +312,7 @@ export class TokenController {
       this.collectFlowersList(picked, 18 * coeff * loveMult, field.pollenMult, ctx, {
         fxColor: '#FB923C',
       });
-      ctx.spawnShockwave(token.x, token.y, 130, '#FB923C');
+      ctx.spawnShockwave(token.x, token.y, 170, '#FB923C');
       ctx.spawnParticles(token.x, token.y, '#FB923C', 10, 175);
       ctx.spawnCritText(token.x, token.y - 30, `КОШАЧЬЯ ЛЮБОВЬ ×${nextStacks}!`, '#FB923C');
       ctx.emitHudSnapshot();
@@ -324,10 +324,10 @@ export class TokenController {
       ctx.triggerElectricFlash(0.22);
       const candidates: FlowerEntity[] = [];
       ctx.forEachFlowerInBox(
-        token.x - 250,
-        token.x + 250,
-        token.y - 250,
-        token.y + 250,
+        token.x - 320,
+        token.x + 320,
+        token.y - 320,
+        token.y + 320,
         (f) => {
           if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) candidates.push(f);
           return true;
@@ -347,7 +347,7 @@ export class TokenController {
         instantConvertRatio: 0.15,
         fxColor: '#FEF08A',
       });
-      ctx.spawnShockwave(token.x, token.y, 210, '#FEF08A');
+      ctx.spawnShockwave(token.x, token.y, 265, '#FEF08A');
       ctx.spawnCritText(token.x, token.y - 34, 'СВЕТОВОЙ ЛИВЕНЬ!', '#FEF08A');
       ctx.emitHudSnapshot();
       return;
@@ -356,12 +356,12 @@ export class TokenController {
     if (token.kind === 'impale') {
       soundEngine.playAbility('bomb');
       ctx.addTrauma(0.32);
-      ctx.spawnShockwave(token.x, token.y, 230, '#F43F5E');
+      ctx.spawnShockwave(token.x, token.y, 290, '#F43F5E');
       ctx.spawnParticles(token.x, token.y, '#F43F5E', 14, 210);
       const spikeDmg = Math.max(45, (48 + save.bees.length * 16) * attackMult);
       let hits = 0;
       for (const mob of ctx.getMobs()) {
-        if (mob.hp > 0 && Math.hypot(mob.x - token.x, mob.y - token.y) <= 340) {
+        if (mob.hp > 0 && Math.hypot(mob.x - token.x, mob.y - token.y) <= 430) {
           ctx.damageMob(mob, spikeDmg);
           ctx.spawnLightning(
             [
@@ -374,7 +374,7 @@ export class TokenController {
         }
       }
       for (const boss of ctx.getBosses()) {
-        if (boss.active && boss.hp > 0 && Math.hypot(boss.x - token.x, boss.y - token.y) <= 360) {
+        if (boss.active && boss.hp > 0 && Math.hypot(boss.x - token.x, boss.y - token.y) <= 450) {
           ctx.damageBoss(boss, spikeDmg * 1.35);
           ctx.spawnLightning(
             [
@@ -387,7 +387,7 @@ export class TokenController {
         }
       }
       for (const rm of ctx.getRoboMobs()) {
-        if (rm.hp > 0 && Math.hypot(rm.x - token.x, rm.y - token.y) <= 350) {
+        if (rm.hp > 0 && Math.hypot(rm.x - token.x, rm.y - token.y) <= 440) {
           ctx.damageRoboMob(rm, spikeDmg * 1.25);
           ctx.spawnLightning(
             [
@@ -404,10 +404,10 @@ export class TokenController {
       }
       const flowers: FlowerEntity[] = [];
       ctx.forEachFlowerInBox(
-        token.x - 160,
-        token.x + 160,
-        token.y - 160,
-        token.y + 160,
+        token.x - 205,
+        token.x + 205,
+        token.y - 205,
+        token.y + 205,
         (f) => {
           if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) flowers.push(f);
           return true;
@@ -431,10 +431,10 @@ export class TokenController {
       ctx.applyBuff('gumdrops_boost');
       const candidates: FlowerEntity[] = [];
       ctx.forEachFlowerInBox(
-        token.x - 210,
-        token.x + 210,
-        token.y - 210,
-        token.y + 210,
+        token.x - 270,
+        token.x + 270,
+        token.y - 270,
+        token.y + 270,
         (f) => {
           if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) candidates.push(f);
           return true;
@@ -444,7 +444,7 @@ export class TokenController {
         directHoneyRatio: 0.25,
         fxColor: '#F472B6',
       });
-      ctx.spawnShockwave(token.x, token.y, 175, '#F472B6');
+      ctx.spawnShockwave(token.x, token.y, 225, '#F472B6');
       ctx.spawnParticles(token.x, token.y, '#F472B6', 12, 165);
       ctx.spawnCritText(token.x, token.y - 30, 'ЖВАЧНЫЙ ЗАЛП!', '#F472B6');
       ctx.emitHudSnapshot();
@@ -463,10 +463,10 @@ export class TokenController {
 
       const candidates: FlowerEntity[] = [];
       ctx.forEachFlowerInBox(
-        token.x - 230,
-        token.x + 230,
-        token.y - 230,
-        token.y + 230,
+        token.x - 295,
+        token.x + 295,
+        token.y - 295,
+        token.y + 295,
         (f) => {
           if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) candidates.push(f);
           return true;
@@ -481,7 +481,7 @@ export class TokenController {
         colorBonus: (f) => (f.pollenColor === (isRed ? 'red' : 'blue') ? 1.6 : 0.9),
         fxColor,
       });
-      ctx.spawnShockwave(token.x, token.y, 210, fxColor);
+      ctx.spawnShockwave(token.x, token.y, 265, fxColor);
       ctx.spawnCritText(
         token.x,
         token.y - 30,
@@ -496,10 +496,10 @@ export class TokenController {
       soundEngine.playAbility('bolt');
       const candidates: FlowerEntity[] = [];
       ctx.forEachFlowerInBox(
-        token.x - 260,
-        token.x + 260,
-        token.y - 260,
-        token.y + 260,
+        token.x - 330,
+        token.x + 330,
+        token.y - 330,
+        token.y + 330,
         (f) => {
           if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) candidates.push(f);
           return true;
@@ -508,14 +508,14 @@ export class TokenController {
       this.collectFlowersList(candidates.slice(0, 16), 24 * coeff, field.pollenMult, ctx, {
         fxColor: '#E0F2FE',
       });
-      ctx.spawnShockwave(token.x, token.y, 240, '#E0F2FE');
+      ctx.spawnShockwave(token.x, token.y, 305, '#E0F2FE');
       ctx.spawnParticles(token.x, token.y, '#7DD3FC', 14, 210);
       ctx.spawnCritText(token.x, token.y - 32, 'ТОРНАДО!', '#7DD3FC');
 
       // Pull & activate remaining tokens across the field (excluding other tornadoes to prevent loops)
       for (let i = this.tokens.length - 1; i >= 0; i--) {
         const other = this.tokens[i];
-        if (other.kind !== 'tornado' && Math.hypot(other.x - token.x, other.y - token.y) <= 440) {
+        if (other.kind !== 'tornado' && Math.hypot(other.x - token.x, other.y - token.y) <= 560) {
           this.tokens.splice(i, 1);
           this.activateToken(other, ctx);
         }
@@ -537,7 +537,7 @@ export class TokenController {
         }
         return next;
       });
-      ctx.spawnShockwave(token.x, token.y, 170, '#22C55E');
+      ctx.spawnShockwave(token.x, token.y, 215, '#22C55E');
       ctx.spawnParticles(token.x, token.y, '#EF4444', 10, 175);
       ctx.spawnParticles(token.x, token.y, '#22C55E', 10, 175);
       ctx.spawnCritText(
@@ -559,10 +559,10 @@ export class TokenController {
       const maxTargets = 12 + Math.floor(glitchedDrives / 2);
       const candidates: FlowerEntity[] = [];
       ctx.forEachFlowerInBox(
-        token.x - 240,
-        token.x + 240,
-        token.y - 240,
-        token.y + 240,
+        token.x - 305,
+        token.x + 305,
+        token.y - 305,
+        token.y + 305,
         (f) => {
           if (f.pollen > 0.5 && ctx.isFlowerAccessible(f, save)) candidates.push(f);
           return true;
@@ -585,11 +585,11 @@ export class TokenController {
       });
       const hackDmg = Math.max(38, (35 + save.bees.length * 10 + glitchedDrives * 6) * attackMult);
       for (const rm of ctx.getRoboMobs()) {
-        if (rm.hp > 0 && Math.hypot(rm.x - token.x, rm.y - token.y) <= 280) {
+        if (rm.hp > 0 && Math.hypot(rm.x - token.x, rm.y - token.y) <= 360) {
           ctx.damageRoboMob(rm, hackDmg);
         }
       }
-      ctx.spawnShockwave(token.x, token.y, 210, '#22D3EE');
+      ctx.spawnShockwave(token.x, token.y, 265, '#22D3EE');
       ctx.spawnParticles(token.x, token.y, '#E879F9', 12, 185);
       ctx.spawnCritText(token.x, token.y - 34, 'ВЗЛОМ ПОЛЯ!', '#22D3EE');
       ctx.emitHudSnapshot();

@@ -2,9 +2,9 @@ import type { ItemId, ShrineOfferingDef } from '../types';
 
 // BSS-approx: Храм Ветра на высоком плато за воротами 35 пчёл (рядом с Вершиной горы)
 export const WIND_SHRINE_POS = {
-  x: -496,
-  y: -1780,
-  interactRadius: 96,
+  x: -920,
+  y: -3280,
+  interactRadius: 128,
   requiredBees: 35,
 } as const;
 

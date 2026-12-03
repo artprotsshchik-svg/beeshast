@@ -3,9 +3,6 @@ import {
   X,
   Check,
   ShoppingBag,
-  ScrollText,
-  MessageCircle,
-  Swords,
   Sprout,
   FlaskConical,
   Award,
@@ -22,7 +19,6 @@ import {
   AMULET_KINDS,
   AMULET_META,
   BACKPACKS,
-  BEARS,
   BEE_SPECIES,
   BEEQUIP_BY_ID,
   BEEQUIP_STAT_LABEL,
@@ -35,7 +31,6 @@ import {
   DEFAULT_HOTBAR_SLOTS,
   DIGITAL_BEE_MAX_DRIVES_PER_COLOR,
   DIGITAL_BEE_UNLOCK_REQUIREMENT,
-  EGG_BY_ID,
   FIELD_BY_ID,
   FIELD_NECTAR_MAP,
   GUARDS,
@@ -80,7 +75,6 @@ import {
   getBackpackCapacity,
   getBadgeBonuses,
   getBadgeViews,
-  getBearQuestView,
   getBeequipScale,
   getBlenderSpeedMultiplier,
   getBlenderSpeedupTicketCost,
@@ -111,16 +105,12 @@ import {
 } from '../game/logic';
 import type {
   AmuletKind,
-  AutoJellyResult,
-  AutoJellyTarget,
   BackpackId,
   BadgeId,
-  BearId,
   BeequipId,
   BeltId,
   BlenderRecipeId,
   BootsId,
-  CannonId,
   ConsumableItemId,
   DriveItemId,
   EggId,
@@ -144,14 +134,17 @@ import type {
 } from '../game/types';
 import {
   BackpackSvgIcon,
-  BearAvatarIcon,
+  BadgeMedalSvgIcon,
   BeeAvatarIcon,
+  BeequipTabSvgIcon,
   BeltSvgIcon,
+  BlenderTabSvgIcon,
   BootsSvgIcon,
   CogIcon,
   GuardSvgIcon,
   HotbarItemSvgIcon,
   MaskSvgIcon,
+  PlanterTabSvgIcon,
   RoboBearAvatarIcon,
   ScienceBearAvatarIcon,
   SprinklerSvgIcon,
@@ -173,6 +166,12 @@ interface WorkshopDrawerProps {
   rogueHint?: HudSnapshot['rogueHint'];
   hud?: HudSnapshot;
   openRoboSectionTrigger?: number;
+  selectedBeeUid: string | null;
+  onSelectBeeUid: (uid: string | null) => void;
+  swapSourceUid: string | null;
+  onSetSwapSourceUid: (uid: string | null) => void;
+  replaceSelectedSlot: boolean;
+  onSetReplaceSelectedSlot: (value: boolean) => void;
   onClose: () => void;
   onSwitchTab: (tab: WorkshopTab) => void;
   onBuyAndHatchEgg: (eggId: EggId, replaceUid?: string) => void;
@@ -180,20 +179,7 @@ interface WorkshopDrawerProps {
   onBuyHiveSlot: () => void;
   onBuyTreats: (amount: number, cost: number) => void;
   onBuyStarTreat: () => void;
-  onFeedBee: (beeUid: string, count: number) => void;
-  onGiveStarTreat: (beeUid: string) => void;
-  onTransformBeeWithJelly: (
-    beeUid: string,
-    jellyId: 'royal_jelly' | 'star_jelly',
-  ) => void;
-  onAutoTransformBeeWithJelly: (
-    beeUid: string,
-    jellyId: 'royal_jelly' | 'star_jelly',
-    target: AutoJellyTarget,
-  ) => AutoJellyResult | void;
   onSwapHiveBees: (uidA: string, uidB: string) => void;
-  onFeedNeonberry: (beeUid: string) => void;
-  onFeedBitterberry: (beeUid: string) => void;
   onBuyOrEquipTool: (toolId: ToolId) => void;
   onBuyOrEquipBackpack: (backpackId: BackpackId) => void;
   onBuyOrEquipSprinkler: (sprinklerId: SprinklerId) => void;
@@ -215,20 +201,15 @@ interface WorkshopDrawerProps {
   onSwapHotbarSlots: (indexA: number, indexB: number) => void;
   onTeleportToField?: (fieldId: FieldId) => boolean | void;
   onTeleportToHive?: () => boolean | void;
-  onLaunchCannon?: (cannonId: CannonId) => boolean | void;
   onPlantMagicBean: () => void;
   onStartHoneystorm: () => void;
   onStartStickBug: () => void;
   onStartMeteorShower: () => void;
   onStartGumdropRain: () => void;
-  onToggleBeesmas: () => void;
-  onClaimBeesmasGift: () => void;
   onOpenMemoryMatch: (tierId: MemoryMatchTierId) => void;
   onClaimFreeAntPass: () => void;
   onBuyAntPass: (payment: 'honey' | 'tickets') => void;
   onStartAntChallenge: () => void;
-  onOpenBearDialog: (bearId: BearId) => void;
-  onClaimBearQuest: (bearId: BearId) => void;
   onBuyBeequip: (beequipId: BeequipId) => void;
   onBuyWax: (waxId: WaxItemId) => void;
   onEquipBeequip: (beequipUid: string, beeUid: string) => void;
@@ -254,45 +235,45 @@ const RARITY_STYLES: Record<
   { border: string; bg: string; labelColor: string }
 > = {
   common: {
-    border: 'border-[#A8A29E]',
-    bg: 'bg-gradient-to-b from-[#FFFFFF] to-[#F5F5F4]',
-    labelColor: 'text-[#57534E]',
+    border: 'border-[#E6DFD0]',
+    bg: 'bg-white',
+    labelColor: 'text-[#6B5E50]',
   },
   rare: {
-    border: 'border-[#38BDF8]',
-    bg: 'bg-gradient-to-b from-[#FFFFFF] to-[#EFF6FF]',
+    border: 'border-sky-300/80',
+    bg: 'bg-[#F8FCFF]',
     labelColor: 'text-[#0284C7]',
   },
   epic: {
-    border: 'border-[#F59E0B]',
-    bg: 'bg-gradient-to-b from-[#FFFFFF] to-[#FEF3C7]',
+    border: 'border-amber-300/80',
+    bg: 'bg-[#FFFDF5]',
     labelColor: 'text-[#B45309]',
   },
   legendary: {
-    border: 'border-[#06B6D4]',
-    bg: 'bg-gradient-to-b from-[#FFFFFF] to-[#ECFEFF]',
+    border: 'border-cyan-300/80',
+    bg: 'bg-[#F6FEFF]',
     labelColor: 'text-[#0E7490]',
   },
   mythic: {
-    border: 'border-[#C084FC]',
-    bg: 'bg-gradient-to-b from-[#FFFFFF] to-[#FAF5FF]',
+    border: 'border-purple-300/80',
+    bg: 'bg-[#FCF8FF]',
     labelColor: 'text-[#9333EA]',
   },
   event: {
-    border: 'border-[#34D399]',
-    bg: 'bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5]',
+    border: 'border-emerald-300/80',
+    bg: 'bg-[#F6FEF9]',
     labelColor: 'text-[#059669]',
   },
 };
 
 const BUY_BTN_READY =
-  'px-4 py-2.5 rounded-2xl bg-gradient-to-b from-[#FDE047] via-[#FACC15] to-[#F59E0B] hover:brightness-105 text-[#3B2313] border-[2.5px] border-[#92400E] shadow-[0_3px_0_#B45309] active:translate-y-0.5 font-display font-extrabold text-xs font-num whitespace-nowrap shrink-0 cursor-pointer';
+  'px-3.5 py-2 rounded-xl bss-gloss bg-gradient-to-b from-[#FDE047] to-[#EA8C00] hover:brightness-105 active:translate-y-0.5 text-[#1F150A] border border-[#92400E]/40 shadow-[0_2px_6px_rgba(245,158,11,0.28)] font-display font-bold text-xs font-num whitespace-nowrap shrink-0 cursor-pointer transition-[transform,filter] duration-150';
 const BUY_BTN_DISABLED =
-  'px-4 py-2.5 rounded-2xl bg-[#E7DEC8] text-[#786552] border-[2.5px] border-[#C4B59B] font-display font-extrabold text-xs font-num whitespace-nowrap shrink-0 cursor-not-allowed';
+  'px-3.5 py-2 rounded-xl bg-[#EAE2D3] text-[#9A8D7D] border border-[#D9CEB9] font-display font-bold text-xs font-num whitespace-nowrap shrink-0 cursor-not-allowed';
 const EQUIP_BTN =
-  'px-4 py-2.5 rounded-2xl bg-gradient-to-b from-[#4ADE80] to-[#16A34A] hover:brightness-105 text-white text-stroke-sm border-[2.5px] border-[#14532D] shadow-[0_3px_0_#166534] active:translate-y-0.5 font-display font-extrabold text-xs whitespace-nowrap shrink-0 cursor-pointer';
+  'px-3.5 py-2 rounded-xl bss-gloss bg-gradient-to-b from-[#4ADE80] to-[#16A34A] hover:brightness-105 active:translate-y-0.5 text-white border border-[#14532D]/40 shadow-[0_2px_6px_rgba(16,185,129,0.25)] font-display font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer transition-[transform,filter] duration-150';
 const EQUIPPED_BADGE =
-  'px-3.5 py-2 rounded-2xl bg-[#ECFDF5] text-[#047857] border-2 border-[#10B981] text-xs font-display font-extrabold whitespace-nowrap shrink-0 inline-flex items-center gap-1';
+  'px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-display font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1';
 
 type InventoryFilter = 'all' | 'boost' | 'craft' | 'bee' | 'egg_planter' | 'stickers';
 
@@ -305,6 +286,12 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   rogueHint,
   hud,
   openRoboSectionTrigger,
+  selectedBeeUid,
+  onSelectBeeUid,
+  swapSourceUid,
+  onSetSwapSourceUid,
+  replaceSelectedSlot,
+  onSetReplaceSelectedSlot,
   onClose,
   onSwitchTab,
   onBuyAndHatchEgg,
@@ -312,13 +299,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   onBuyHiveSlot,
   onBuyTreats,
   onBuyStarTreat,
-  onFeedBee,
-  onGiveStarTreat,
-  onTransformBeeWithJelly,
-  onAutoTransformBeeWithJelly,
   onSwapHiveBees,
-  onFeedNeonberry,
-  onFeedBitterberry,
   onBuyOrEquipTool,
   onBuyOrEquipBackpack,
   onBuyOrEquipSprinkler,
@@ -340,20 +321,15 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   onSwapHotbarSlots,
   onTeleportToField,
   onTeleportToHive,
-  onLaunchCannon,
   onPlantMagicBean,
   onStartHoneystorm,
   onStartStickBug,
   onStartMeteorShower,
   onStartGumdropRain,
-  onToggleBeesmas,
-  onClaimBeesmasGift,
   onOpenMemoryMatch,
   onClaimFreeAntPass,
   onBuyAntPass,
   onStartAntChallenge,
-  onOpenBearDialog,
-  onClaimBearQuest,
   onBuyBeequip,
   onBuyWax,
   onEquipBeequip,
@@ -385,15 +361,11 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
     | 'beequips'
     | 'robo'
   >('tools');
-  const [questsSection, setQuestsSection] = useState<'bears' | 'badges' | 'mastery'>('bears');
+  const [ranksSection, setRanksSection] = useState<'badges' | 'mastery'>('badges');
   const [inventoryCategory, setInventoryCategory] = useState<InventoryFilter>('all');
   const [targetHotbarSlot, setTargetHotbarSlot] = useState<number>(0);
   const [dragHotbarIdx, setDragHotbarIdx] = useState<number | null>(null);
   const [beequipSort, setBeequipSort] = useState<BeequipSortBy>('equipped');
-  const [selectedBeeUid, setSelectedBeeUid] = useState<string | null>(
-    save.bees[0]?.uid ?? null,
-  );
-  const [replaceSelectedSlot, setReplaceSelectedSlot] = useState(false);
 
   useEffect(() => {
     if (openRoboSectionTrigger && openRoboSectionTrigger > 0) {
@@ -401,18 +373,12 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
     }
   }, [openRoboSectionTrigger]);
 
-  useEffect(() => {
-    if (!selectedBeeUid || !save.bees.some((b) => b.uid === selectedBeeUid)) {
-      setSelectedBeeUid(save.bees[0]?.uid ?? null);
-    }
-  }, [save.bees, selectedBeeUid]);
-
   const titles: Record<WorkshopTab, string> = {
     swarm: 'Улей (5×10) и Яйца',
     shop: 'Магазин пасеки',
-    inventory: 'Инвентарь и Хотбар',
-    map: 'Карта полей',
-    quests: 'Медведи и Квесты',
+    inventory: 'Сумка и Хотбар',
+    map: 'Карта горы',
+    ranks: 'Значки и Мастерство',
   };
 
   const capacity = getBackpackCapacity(save);
@@ -431,18 +397,93 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   const targetReplaceUid =
     !hasEmptySlot && replaceSelectedSlot ? selectedBee?.uid : undefined;
 
+  const shopTabs: Array<{
+    id: typeof shopSection;
+    label: string;
+    meta?: string;
+    icon: React.ReactNode;
+    alert?: boolean;
+    roboStyle?: boolean;
+  }> = [
+    {
+      id: 'tools',
+      label: 'Инстр.',
+      meta: `${save.unlockedTools.length}/${TOOLS.length}`,
+      icon: <ToolSvgIcon toolId={save.toolId} className="w-6 h-6" />,
+    },
+    {
+      id: 'backpacks',
+      label: 'Рюкзаки',
+      meta: `${save.unlockedBackpacks.length}/${BACKPACKS.length}`,
+      icon: <BackpackSvgIcon backpackId={save.backpackId} className="w-6 h-6" />,
+    },
+    {
+      id: 'sprinklers',
+      label: 'Спринкл.',
+      meta: `${save.unlockedSprinklers.length}/${SPRINKLERS.length}`,
+      icon: (
+        <SprinklerSvgIcon
+          sprinklerId={save.sprinklerId ?? 'basic_sprinkler'}
+          className="w-6 h-6"
+        />
+      ),
+    },
+    {
+      id: 'gear',
+      label: 'Экипир.',
+      meta: `${gearUnlockedCount}/${gearTotalCount}`,
+      icon: <MaskSvgIcon maskId={save.maskId ?? 'honey_mask'} className="w-6 h-6" />,
+    },
+    {
+      id: 'planters',
+      label: 'Плантат.',
+      meta: `${(save.planters ?? []).length}/${MAX_ACTIVE_PLANTERS}`,
+      icon: <PlanterTabSvgIcon className="w-6 h-6" />,
+      alert: (save.planters ?? []).some((p) => isPlanterReady(p)),
+    },
+    {
+      id: 'blender',
+      label: 'Блендер',
+      meta: save.blenderQueue ? (isBlenderReady(save.blenderQueue) ? 'Готов' : 'Варит') : 'Рец.',
+      icon: <BlenderTabSvgIcon className="w-6 h-6" />,
+      alert: Boolean(save.blenderQueue && isBlenderReady(save.blenderQueue)),
+    },
+    {
+      id: 'items',
+      label: 'Товары',
+      meta: `${save.tickets}🎫`,
+      icon: <TreatSvgIcon className="w-6 h-6" />,
+    },
+    {
+      id: 'beequips',
+      label: 'Биквипы',
+      meta: `${(save.beequips ?? []).length} шт`,
+      icon: <BeequipTabSvgIcon className="w-6 h-6" />,
+    },
+    {
+      id: 'robo',
+      label: 'Робо',
+      meta: `Р${save.roboChallenge?.bestRound ?? 0}`,
+      icon: <CogIcon className="w-5 h-5" />,
+      alert: save.roboChallenge?.activeRun?.phase === 'upgrade_choice',
+      roboStyle: true,
+    },
+  ];
+
   return (
     <aside
       aria-label={titles[tab]}
-      className="fixed top-16 md:top-20 bottom-24 right-3 md:right-20 z-20 w-[calc(100%-24px)] max-w-[540px] bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] bg-honeycomb border-[3px] border-[#92400E] rounded-3xl shadow-[0_8px_0_rgba(146,64,14,0.42),0_22px_50px_rgba(45,27,14,0.38)] flex flex-col overflow-hidden pointer-events-auto text-[#3B2313]"
+      className={`fixed top-[88px] md:top-[96px] bottom-20 left-2.5 md:left-3.5 z-20 w-[calc(100%-20px)] ${
+        tab === 'map' ? 'max-w-[590px]' : 'max-w-[530px]'
+      } sheet-shell rounded-2xl flex flex-col overflow-hidden pointer-events-auto text-[#1E1813]`}
     >
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b-[3px] border-[#D97706] bg-gradient-to-b from-[#FDE68A] to-[#FCD34D]">
+      {/* Classic BSS Dark Charcoal Header + Red Close Button */}
+      <div className="flex items-center justify-between px-4 py-2.5 bg-[#26201B] border-b border-black/50 text-white bss-gloss">
         <div className="flex items-center gap-2.5 min-w-0">
-          <h2 className="font-display font-extrabold text-lg md:text-xl text-white text-stroke-dark truncate">
+          <h2 className="font-display font-extrabold text-base md:text-lg text-white hud-text-shadow tracking-tight truncate">
             {titles[tab]}
           </h2>
-          <span className="px-2.5 py-0.5 rounded-full bg-white border-2 border-[#92400E] text-xs font-extrabold font-num text-[#92400E] shrink-0">
+          <span className="px-2.5 py-0.5 rounded-lg bg-black/40 border border-white/15 text-xs font-bold font-num text-[#FDE047] shrink-0">
             {formatNum(save.honey)} мёда · {save.tickets} 🎫
           </span>
         </div>
@@ -450,51 +491,53 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Закрыть панель"
-          className="w-9 h-9 flex items-center justify-center rounded-2xl bg-white border-2 border-[#92400E] text-[#3B2313] hover:bg-amber-50 cursor-pointer shrink-0"
+          className="w-8 h-8 flex items-center justify-center rounded-lg bg-gradient-to-b from-rose-500 to-red-600 hover:brightness-110 active:translate-y-0.5 border border-red-900 text-white cursor-pointer shrink-0 transition-[filter,transform] duration-150 shadow-sm bss-gloss"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4.5 h-4.5" />
         </button>
       </div>
 
-      {/* 5 Sub-Tabs */}
-      <div className="grid grid-cols-5 gap-1.5 px-3 pt-2.5 pb-2.5 border-b-2 border-[#D97706]/40 bg-[#FFF8E1]">
-        {TAB_META.map(({ id, label, shortLabel, Icon }) => {
-          const badge = tabBadges[id];
-          const active = tab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-label={label}
-              title={label}
-              onClick={() => {
-                setRecentActionNotice(null);
-                onSwitchTab(id);
-              }}
-              className={`relative h-10 flex items-center justify-center gap-1.5 px-2 rounded-2xl transition-transform active:translate-y-0.5 cursor-pointer border-[2.5px] ${
-                active
-                  ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#3B2313] border-[#78350F] shadow-[0_2px_0_#78350F]'
-                  : 'bg-white text-[#5C3A21] border-[#D97706]/70 hover:bg-[#FFFBEB]'
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span className="text-xs font-display font-extrabold truncate hidden sm:inline">
-                {shortLabel}
-              </span>
-              {badge > 0 && (
-                <span className="absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-white border-2 border-[#2D1B0E] font-num font-extrabold text-[10px] flex items-center justify-center leading-none">
-                  {badge > 9 ? '9+' : badge}
+      {/* 4 Main Sub-Tabs (plus Map quick link if needed) */}
+      <div className="px-3 pt-2 pb-2 border-b border-[#D9CEB9] bg-[#EFE9DB]">
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#E2D9C6]">
+          {TAB_META.map(({ id, label, shortLabel, Icon }) => {
+            const badge = tabBadges[id];
+            const active = tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                aria-label={label}
+                title={label}
+                onClick={() => {
+                  setRecentActionNotice(null);
+                  onSwitchTab(id);
+                }}
+                className={`relative h-8 flex items-center justify-center gap-1.5 px-2 rounded-lg transition-[background-color,color,box-shadow] duration-150 cursor-pointer ${
+                  active
+                    ? 'bg-white text-[#1E1813] shadow-[0_1px_3px_rgba(30,24,19,0.12)]'
+                    : 'text-[#625648] hover:text-[#1E1813]'
+                }`}
+              >
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#D97706]' : ''}`} />
+                <span className="text-xs font-display font-bold truncate hidden sm:inline">
+                  {shortLabel}
                 </span>
-              )}
-            </button>
-          );
-        })}
+                {badge > 0 && (
+                  <span className="absolute -top-1 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-500 text-white font-num font-bold text-[9px] flex items-center justify-center leading-none shadow-xs">
+                    {badge > 9 ? '9+' : badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Scrollable Body */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto ui-scroll p-4 space-y-4">
         {recentActionNotice && (
-          <div className="px-3.5 py-2.5 rounded-2xl bg-[#ECFDF5] border-2 border-[#10B981] text-xs font-extrabold text-[#065F46] font-num shadow-2xs">
+          <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 font-num">
             {recentActionNotice}
           </div>
         )}
@@ -504,22 +547,14 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
           <HivePanel
             save={save}
             selectedBeeUid={selectedBeeUid}
-            onSelectBeeUid={setSelectedBeeUid}
+            onSelectBeeUid={onSelectBeeUid}
+            swapSourceUid={swapSourceUid}
+            onSetSwapSourceUid={onSetSwapSourceUid}
             replaceSelectedSlot={replaceSelectedSlot}
-            onSetReplaceSelectedSlot={setReplaceSelectedSlot}
             onBuyAndHatchEgg={onBuyAndHatchEgg}
             onHatchInventoryEgg={onHatchInventoryEgg}
             onBuyHiveSlot={onBuyHiveSlot}
-            onFeedBee={onFeedBee}
-            onGiveStarTreat={onGiveStarTreat}
-            onTransformBeeWithJelly={onTransformBeeWithJelly}
-            onAutoTransformBeeWithJelly={onAutoTransformBeeWithJelly}
             onSwapHiveBees={onSwapHiveBees}
-            onFeedNeonberry={onFeedNeonberry}
-            onFeedBitterberry={onFeedBitterberry}
-            onEquipBeequip={onEquipBeequip}
-            onUnequipBeequip={onUnequipBeequip}
-            onApplyWax={onApplyWax}
             onNotice={setRecentActionNotice}
           />
         )}
@@ -527,118 +562,65 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
         {/* TAB 2: SHOP */}
         {tab === 'shop' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-1 p-1.5 rounded-2xl bg-[#FFF8E1] border-2 border-[#D97706]">
-              <button
-                type="button"
-                onClick={() => setShopSection('tools')}
-                className={`py-2 px-1 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors truncate ${
-                  shopSection === 'tools'
-                    ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                    : 'text-[#78350F] hover:bg-white'
-                }`}
-              >
-                Инстр. ({save.unlockedTools.length}/{TOOLS.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setShopSection('backpacks')}
-                className={`py-2 px-1 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors truncate ${
-                  shopSection === 'backpacks'
-                    ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                    : 'text-[#78350F] hover:bg-white'
-                }`}
-              >
-                Рюкзак ({save.unlockedBackpacks.length}/{BACKPACKS.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setShopSection('sprinklers')}
-                className={`py-2 px-1 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors truncate ${
-                  shopSection === 'sprinklers'
-                    ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                    : 'text-[#78350F] hover:bg-white'
-                }`}
-              >
-                Спринкл. ({save.unlockedSprinklers.length}/{SPRINKLERS.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setShopSection('gear')}
-                className={`py-2 px-1 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors truncate ${
-                  shopSection === 'gear'
-                    ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                    : 'text-[#78350F] hover:bg-white'
-                }`}
-              >
-                Броня ({gearUnlockedCount}/{gearTotalCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setShopSection('planters')}
-                className={`relative py-2 px-1 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors truncate ${
-                  shopSection === 'planters'
-                    ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                    : 'text-[#78350F] hover:bg-white'
-                }`}
-              >
-                Плантат. ({(save.planters ?? []).length}/{MAX_ACTIVE_PLANTERS})
-                {(save.planters ?? []).some((p) => isPlanterReady(p)) && (
-                  <span className="ml-1 inline-block w-2 h-2 rounded-full bg-emerald-500 align-middle" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShopSection('blender')}
-                className={`py-2 px-1 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors truncate ${
-                  shopSection === 'blender'
-                    ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                    : 'text-[#78350F] hover:bg-white'
-                }`}
-              >
-                Блендер
-              </button>
-              <button
-                type="button"
-                onClick={() => setShopSection('items')}
-                className={`py-2 px-1 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors truncate ${
-                  shopSection === 'items'
-                    ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                    : 'text-[#78350F] hover:bg-white'
-                }`}
-              >
-                Угощ. и Бил.
-              </button>
-              <button
-                type="button"
-                onClick={() => setShopSection('beequips')}
-                className={`py-2 px-1 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors truncate ${
-                  shopSection === 'beequips'
-                    ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                    : 'text-[#78350F] hover:bg-white'
-                }`}
-              >
-                Биквипы ({(save.beequips ?? []).length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setShopSection('robo')}
-                className={`relative py-2 px-1 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors truncate ${
-                  shopSection === 'robo'
-                    ? 'bg-cyan-400 text-[#082F49] shadow-2xs'
-                    : 'text-[#0369A1] hover:bg-white'
-                }`}
-              >
-                Робо-арена
-                {save.roboChallenge?.activeRun?.phase === 'upgrade_choice' && (
-                  <span className="ml-1 inline-block w-2 h-2 rounded-full bg-emerald-500 animate-ping align-middle" />
-                )}
-              </button>
+            <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#EAE1CF] border border-[#D8CBB3]">
+              {shopTabs.map((st) => {
+                const active = shopSection === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setShopSection(st.id)}
+                    className={`relative flex items-center gap-2 p-2 rounded-xl text-left cursor-pointer transition-[background-color,color,box-shadow,transform] duration-150 ${
+                      st.roboStyle
+                        ? active
+                          ? 'bg-[#0F172A] text-[#67E8F9] shadow-sm ring-1 ring-cyan-400/60'
+                          : 'bg-[#1E293B]/90 text-cyan-200 hover:bg-[#0F172A]'
+                        : active
+                          ? 'bg-white text-[#1E1813] shadow-[0_2px_6px_rgba(30,24,19,0.12)] ring-1 ring-amber-400/70'
+                          : 'bg-white/55 text-[#5A4E41] hover:bg-white/85 hover:text-[#1E1813]'
+                    }`}
+                  >
+                    <div
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                        st.roboStyle
+                          ? 'bg-cyan-950/80 border border-cyan-500/35'
+                          : active
+                            ? 'bg-amber-50 border border-amber-200'
+                            : 'bg-[#F5EFE2] border border-[#E2D6C0]'
+                      }`}
+                    >
+                      {st.icon}
+                    </div>
+                    <div className="min-w-0 leading-tight">
+                      <div className="font-display font-bold text-[11px] truncate">
+                        {st.label}
+                      </div>
+                      {st.meta && (
+                        <div
+                          className={`text-[10px] font-num font-bold truncate ${
+                            st.roboStyle
+                              ? 'text-cyan-300/85'
+                              : active
+                                ? 'text-amber-700'
+                                : 'text-[#847563]'
+                          }`}
+                        >
+                          {st.meta}
+                        </div>
+                      )}
+                    </div>
+                    {st.alert && (
+                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
+                    )}
+                  </button>
+                );
+              })}
             </div>
 
             {shopSection === 'tools' && (
-              <section className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#78350F]">
-                  <ShoppingBag className="w-4 h-4 text-[#B45309] shrink-0" />
+              <section className="space-y-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#6B5E50]">
+                  <ShoppingBag className="w-4 h-4 text-[#D97706] shrink-0" />
                   <span>Инструмент собирает пыльцу перед героем.</span>
                 </div>
                 {TOOLS.map((tool) => {
@@ -648,30 +630,30 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   return (
                     <div
                       key={tool.id}
-                      className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] shadow-[0_3px_0_rgba(45,27,14,0.12)] ${
+                      className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
                         equipped
-                          ? 'border-[#D97706] bg-gradient-to-b from-[#FEF9C3] to-[#FDE68A]'
+                          ? 'border-amber-300 bg-[#FFFBEB]'
                           : unlocked
-                            ? 'border-[#10B981] bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5]'
-                            : 'border-[#D97706]/65 bg-white'
+                            ? 'border-emerald-200 bg-[#F7FEF9]'
+                            : 'border-[#E6DFD0] bg-white'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-13 h-13 rounded-2xl bg-[#FFFBEB] border-2 border-[#D97706]/50 flex items-center justify-center shrink-0">
-                          <ToolSvgIcon toolId={tool.id} className="w-10 h-10" />
+                        <div className="w-12 h-12 rounded-xl bg-[#FAF8F4] border border-[#E6DFD0] flex items-center justify-center shrink-0">
+                          <ToolSvgIcon toolId={tool.id} className="w-9 h-9" />
                         </div>
                         <div className="min-w-0">
-                          <div className="font-display font-extrabold text-sm text-[#3B2313] leading-snug">
+                          <div className="font-display font-bold text-sm text-[#1E1813] leading-snug">
                             {tool.name}
                           </div>
-                          <div className="text-xs font-extrabold text-[#047857] font-num">
+                          <div className="text-xs font-semibold text-[#047857] font-num">
                             Сила {tool.power} · {tool.cooldown.toFixed(2)}с
                           </div>
-                          <div className="text-xs font-medium text-[#78350F] leading-snug">
+                          <div className="text-xs text-[#6B5E50] leading-snug">
                             {tool.shapeLabel}
                           </div>
                           {tool.passiveDesc && (
-                            <div className="text-[11px] font-bold text-[#7C3AED] leading-snug mt-0.5">
+                            <div className="text-[11px] font-semibold text-[#7C3AED] leading-snug mt-0.5">
                               ✦ Пассив: {tool.passiveDesc}
                             </div>
                           )}
@@ -714,9 +696,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
             )}
 
             {shopSection === 'backpacks' && (
-              <section className="space-y-3">
-                <div className="text-xs font-bold text-[#78350F]">
-                  Текущая вместимость: <span className="font-extrabold text-[#3B2313] font-num">{formatNum(capacity)}</span> пыльцы.
+              <section className="space-y-2.5">
+                <div className="text-xs font-semibold text-[#6B5E50]">
+                  Текущая вместимость: <span className="font-bold text-[#1E1813] font-num">{formatNum(capacity)}</span> пыльцы.
                 </div>
                 {BACKPACKS.map((bp, idx) => {
                   const unlocked = save.unlockedBackpacks.includes(bp.id);
@@ -727,26 +709,26 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   return (
                     <div
                       key={bp.id}
-                      className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] shadow-[0_3px_0_rgba(45,27,14,0.12)] ${
+                      className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
                         equipped
-                          ? 'border-[#D97706] bg-gradient-to-b from-[#FEF9C3] to-[#FDE68A]'
+                          ? 'border-amber-300 bg-[#FFFBEB]'
                           : unlocked
-                            ? 'border-[#10B981] bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5]'
-                            : 'border-[#D97706]/65 bg-white'
+                            ? 'border-emerald-200 bg-[#F7FEF9]'
+                            : 'border-[#E6DFD0] bg-white'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-13 h-13 rounded-2xl bg-[#FFFBEB] border-2 border-[#D97706]/50 flex items-center justify-center shrink-0">
-                          <BackpackSvgIcon backpackId={bp.id} className="w-10 h-10" />
+                        <div className="w-12 h-12 rounded-xl bg-[#FAF8F4] border border-[#E6DFD0] flex items-center justify-center shrink-0">
+                          <BackpackSvgIcon backpackId={bp.id} className="w-9 h-9" />
                         </div>
                         <div className="min-w-0">
-                          <div className="font-display font-extrabold text-sm text-[#3B2313] leading-snug">
+                          <div className="font-display font-bold text-sm text-[#1E1813] leading-snug">
                             {bp.name}
                           </div>
-                          <div className="text-xs font-extrabold text-[#047857] font-num">
+                          <div className="text-xs font-semibold text-[#047857] font-num">
                             {formatNum(bp.capacity)} ({ratioLabel})
                           </div>
-                          <div className="text-xs font-medium text-[#78350F] leading-snug">
+                          <div className="text-xs text-[#6B5E50] leading-snug">
                             {bp.description}
                           </div>
                         </div>
@@ -788,9 +770,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
             )}
 
             {shopSection === 'sprinklers' && (
-              <section className="space-y-3">
-                <div className="text-xs font-bold text-[#0369A1]">
-                  Ставьте спринклер в поле клавишей <span className="font-extrabold">[1]</span> — он поливает и собирает пыльцу.
+              <section className="space-y-2.5">
+                <div className="text-xs font-semibold text-[#0369A1]">
+                  Ставьте спринклер в поле клавишей <span className="font-bold">[1]</span> — он поливает и собирает пыльцу.
                 </div>
                 {SPRINKLERS.map((sp) => {
                   const unlocked = save.unlockedSprinklers.includes(sp.id);
@@ -799,33 +781,33 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   return (
                     <div
                       key={sp.id}
-                      className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] shadow-[0_3px_0_rgba(45,27,14,0.12)] ${
+                      className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
                         equipped
-                          ? 'border-[#0284C7] bg-gradient-to-b from-[#EFF6FF] to-[#DBEAFE]'
+                          ? 'border-sky-300 bg-[#F0F9FF]'
                           : unlocked
-                            ? 'border-[#10B981] bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5]'
-                            : 'border-[#D97706]/65 bg-white'
+                            ? 'border-emerald-200 bg-[#F7FEF9]'
+                            : 'border-[#E6DFD0] bg-white'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-13 h-13 rounded-2xl bg-[#EFF6FF] border-2 border-[#38BDF8] flex items-center justify-center shrink-0">
-                          <SprinklerSvgIcon sprinklerId={sp.id} className="w-10 h-10" />
+                        <div className="w-12 h-12 rounded-xl bg-[#F0F9FF] border border-sky-200 flex items-center justify-center shrink-0">
+                          <SprinklerSvgIcon sprinklerId={sp.id} className="w-9 h-9" />
                         </div>
                         <div className="min-w-0">
-                          <div className="font-display font-extrabold text-sm text-[#3B2313] leading-snug">
+                          <div className="font-display font-bold text-sm text-[#1E1813] leading-snug">
                             {sp.name}
                           </div>
-                          <div className="text-xs font-extrabold text-[#0284C7] font-num">
+                          <div className="text-xs font-semibold text-[#0284C7] font-num">
                             Лимит {sp.maxPlaced} шт. · {sp.powerPerSec}/с · Рост ×{sp.regrowBoost}
                           </div>
-                          <div className="text-xs font-medium text-[#78350F] leading-snug">
+                          <div className="text-xs text-[#6B5E50] leading-snug">
                             {sp.description}
                           </div>
                         </div>
                       </div>
 
                       {equipped ? (
-                        <span className="px-3.5 py-2 rounded-2xl bg-[#EFF6FF] text-[#0369A1] border-2 border-[#38BDF8] text-xs font-display font-extrabold whitespace-nowrap shrink-0 inline-flex items-center gap-1">
+                        <span className="px-3 py-1.5 rounded-xl bg-sky-50 text-[#0369A1] border border-sky-200 text-xs font-display font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1">
                           <Check className="w-3.5 h-3.5" />
                           Выбран
                         </span>
@@ -861,7 +843,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
             {shopSection === 'gear' && (
               <section className="space-y-4">
-                <div className="text-xs font-bold text-[#78350F]">
+                <div className="text-xs font-semibold text-[#6B5E50]">
                   Снаряжение усиливает сбор, скорость, атаку роя, защиту и вместимость.
                 </div>
 
@@ -869,20 +851,20 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 {(() => {
                   const activeSets = getActiveEquipmentSets(save);
                   return (
-                    <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-1.5 text-xs">
-                      <div className="font-display font-extrabold text-[#92400E] flex items-center justify-between">
+                    <div className="p-3.5 sheet-card space-y-2 text-xs">
+                      <div className="font-display font-bold text-[#1E1813] flex items-center justify-between">
                         <span>Комплекты экипировки</span>
                         <span className="font-num text-[#047857]">Активно: {activeSets.length}/4</span>
                       </div>
                       {activeSets.length === 0 ? (
-                        <div className="text-[#78350F] font-medium">
+                        <div className="text-[#6B5E50]">
                           Надевайте сочетающиеся маски, щиты, пояса и ботинки для бонуса комплекта!
                         </div>
                       ) : (
                         <div className="space-y-1">
                           {activeSets.map((s) => (
-                            <div key={s.id} className="px-2.5 py-1.5 rounded-xl bg-[#ECFDF5] border border-[#10B981] text-[#065F46] font-bold">
-                              <span className="font-extrabold">{s.name}:</span> {s.description}
+                            <div key={s.id} className="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                              <span className="font-bold">{s.name}:</span> {s.description}
                             </div>
                           ))}
                         </div>
@@ -892,9 +874,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 })()}
 
                 {/* Shoulder Guards */}
-                <div className="space-y-2.5 pt-1">
-                  <h3 className="text-sm font-display font-extrabold text-[#DC2626] flex items-center gap-1.5">
-                    <Shield className="w-4 h-4 shrink-0" />
+                <div className="space-y-2 pt-1">
+                  <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#DC2626] flex items-center gap-1.5">
+                    <Shield className="w-3.5 h-3.5 shrink-0" />
                     <span>Наплечники / Щиты ({(save.unlockedGuards ?? []).length}/{GUARDS.length})</span>
                   </h3>
                   {GUARDS.map((guard) => {
@@ -905,23 +887,23 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={guard.id}
-                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] shadow-2xs ${
+                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
                           equipped
-                            ? 'border-[#D97706] bg-gradient-to-b from-[#FEF9C3] to-[#FDE68A]'
+                            ? 'border-amber-300 bg-[#FFFBEB]'
                             : unlocked
-                              ? 'border-[#10B981] bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5]'
-                              : 'border-[#D97706]/65 bg-white'
+                              ? 'border-emerald-200 bg-[#F7FEF9]'
+                              : 'border-[#E6DFD0] bg-white'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-13 h-13 rounded-2xl bg-[#FFFBEB] border-2 border-[#D97706]/50 flex items-center justify-center shrink-0">
-                            <GuardSvgIcon guardId={guard.id} className="w-10 h-10" />
+                          <div className="w-12 h-12 rounded-xl bg-[#FAF8F4] border border-[#E6DFD0] flex items-center justify-center shrink-0">
+                            <GuardSvgIcon guardId={guard.id} className="w-9 h-9" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] leading-snug">
+                            <div className="font-display font-bold text-sm text-[#1E1813] leading-snug">
                               {guard.name}
                             </div>
-                            <div className="text-xs font-medium text-[#78350F] leading-snug mt-0.5">
+                            <div className="text-xs text-[#6B5E50] leading-snug mt-0.5">
                               {guard.description}
                             </div>
                           </div>
@@ -961,8 +943,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </div>
 
                 {/* Masks */}
-                <div className="space-y-2.5 pt-2 border-t-2 border-[#D97706]/30">
-                  <h3 className="text-sm font-display font-extrabold text-[#B45309]">
+                <div className="space-y-2 pt-3 border-t border-[#E6DFD0]">
+                  <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#B45309]">
                     Маски ({save.unlockedMasks.length}/{MASKS.length})
                   </h3>
                   {MASKS.map((mask) => {
@@ -972,23 +954,23 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={mask.id}
-                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] shadow-2xs ${
+                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
                           equipped
-                            ? 'border-[#D97706] bg-gradient-to-b from-[#FEF9C3] to-[#FDE68A]'
+                            ? 'border-amber-300 bg-[#FFFBEB]'
                             : unlocked
-                              ? 'border-[#10B981] bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5]'
-                              : 'border-[#D97706]/65 bg-white'
+                              ? 'border-emerald-200 bg-[#F7FEF9]'
+                              : 'border-[#E6DFD0] bg-white'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-13 h-13 rounded-2xl bg-[#FFFBEB] border-2 border-[#D97706]/50 flex items-center justify-center shrink-0">
-                            <MaskSvgIcon maskId={mask.id} className="w-10 h-10" />
+                          <div className="w-12 h-12 rounded-xl bg-[#FAF8F4] border border-[#E6DFD0] flex items-center justify-center shrink-0">
+                            <MaskSvgIcon maskId={mask.id} className="w-9 h-9" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] leading-snug">
+                            <div className="font-display font-bold text-sm text-[#1E1813] leading-snug">
                               {mask.name}
                             </div>
-                            <div className="text-xs font-medium text-[#78350F] leading-snug mt-0.5">
+                            <div className="text-xs text-[#6B5E50] leading-snug mt-0.5">
                               {mask.description}
                             </div>
                           </div>
@@ -1028,8 +1010,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </div>
 
                 {/* Boots */}
-                <div className="space-y-2.5 pt-2 border-t-2 border-[#D97706]/30">
-                  <h3 className="text-sm font-display font-extrabold text-[#0369A1]">
+                <div className="space-y-2 pt-3 border-t border-[#E6DFD0]">
+                  <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#0369A1]">
                     Ботинки ({save.unlockedBoots.length}/{BOOTS.length})
                   </h3>
                   {BOOTS.map((boots) => {
@@ -1039,23 +1021,23 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={boots.id}
-                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] shadow-2xs ${
+                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
                           equipped
-                            ? 'border-[#0284C7] bg-gradient-to-b from-[#EFF6FF] to-[#DBEAFE]'
+                            ? 'border-sky-300 bg-[#F0F9FF]'
                             : unlocked
-                              ? 'border-[#10B981] bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5]'
-                              : 'border-[#D97706]/65 bg-white'
+                              ? 'border-emerald-200 bg-[#F7FEF9]'
+                              : 'border-[#E6DFD0] bg-white'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-13 h-13 rounded-2xl bg-[#EFF6FF] border-2 border-[#38BDF8] flex items-center justify-center shrink-0">
-                            <BootsSvgIcon bootsId={boots.id} className="w-10 h-10" />
+                          <div className="w-12 h-12 rounded-xl bg-[#F0F9FF] border border-sky-200 flex items-center justify-center shrink-0">
+                            <BootsSvgIcon bootsId={boots.id} className="w-9 h-9" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] leading-snug">
+                            <div className="font-display font-bold text-sm text-[#1E1813] leading-snug">
                               {boots.name}
                             </div>
-                            <div className="text-xs font-medium text-[#78350F] leading-snug mt-0.5">
+                            <div className="text-xs text-[#6B5E50] leading-snug mt-0.5">
                               {boots.description}
                             </div>
                           </div>
@@ -1095,8 +1077,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </div>
 
                 {/* Belts */}
-                <div className="space-y-2.5 pt-2 border-t-2 border-[#D97706]/30">
-                  <h3 className="text-sm font-display font-extrabold text-[#047857]">
+                <div className="space-y-2 pt-3 border-t border-[#E6DFD0]">
+                  <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#047857]">
                     Пояса ({save.unlockedBelts.length}/{BELTS.length})
                   </h3>
                   {BELTS.map((belt) => {
@@ -1106,23 +1088,23 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={belt.id}
-                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] shadow-2xs ${
+                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
                           equipped
-                            ? 'border-[#10B981] bg-gradient-to-b from-[#ECFDF5] to-[#D1FAE5]'
+                            ? 'border-emerald-300 bg-[#ECFDF5]'
                             : unlocked
-                              ? 'border-[#10B981] bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5]'
-                              : 'border-[#D97706]/65 bg-white'
+                              ? 'border-emerald-200 bg-[#F7FEF9]'
+                              : 'border-[#E6DFD0] bg-white'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-13 h-13 rounded-2xl bg-[#ECFDF5] border-2 border-[#34D399] flex items-center justify-center shrink-0">
-                            <BeltSvgIcon beltId={belt.id} className="w-10 h-10" />
+                          <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0">
+                            <BeltSvgIcon beltId={belt.id} className="w-9 h-9" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] leading-snug">
+                            <div className="font-display font-bold text-sm text-[#1E1813] leading-snug">
                               {belt.name}
                             </div>
-                            <div className="text-xs font-medium text-[#78350F] leading-snug mt-0.5">
+                            <div className="text-xs text-[#6B5E50] leading-snug mt-0.5">
                               {belt.description}
                             </div>
                           </div>
@@ -1162,10 +1144,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </div>
 
                 {/* Amulets Forge & Summary */}
-                <div className="space-y-2.5 pt-2 border-t-2 border-[#D97706]/30">
-                  <h3 className="text-sm font-display font-extrabold text-[#7C3AED] flex items-center justify-between">
+                <div className="space-y-2 pt-3 border-t border-[#E6DFD0]">
+                  <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#7C3AED] flex items-center justify-between gap-2 flex-wrap">
                     <span>Амулеты пасеки</span>
-                    <span className="text-[11px] font-num text-[#5B21B6]">
+                    <span className="text-[11px] font-num font-semibold text-[#5B21B6] normal-case tracking-normal">
                       {formatAmuletBonusesSummary(getAmuletBonuses(save))}
                     </span>
                   </h3>
@@ -1219,19 +1201,23 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={kind}
-                        className="p-3 rounded-2xl border-2 bg-white flex items-center justify-between gap-2.5"
-                        style={{ borderColor: meta.color }}
+                        className="p-3 sheet-card flex items-center justify-between gap-2.5"
+                        style={{ borderColor: `${meta.color}55` }}
                       >
                         <div className="min-w-0">
-                          <div className="font-display font-extrabold text-xs text-[#3B2313] flex items-center gap-1.5 flex-wrap">
+                          <div className="font-display font-bold text-xs text-[#1E1813] flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: meta.color }}
+                            />
                             <span>{meta.name}</span>
                             {equipped && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#F3E8FF] text-[#6B21A8] font-num">
+                              <span className="px-1.5 py-0.5 rounded-md bg-purple-50 border border-purple-200 text-[#6B21A8] text-[10px] font-num">
                                 {equipped.tierName} (ролл #{equipped.rolls})
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] font-bold text-[#047857] mt-0.5">
+                          <div className="text-[11px] font-semibold text-[#047857] mt-0.5">
                             {equipped ? formatAmuletBonusesSummary(equipped.bonuses) : eligibleText}
                           </div>
                         </div>
@@ -1263,25 +1249,25 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               return (
                 <section className="space-y-4">
                   {/* Location & Active Planters Summary */}
-                  <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#10B981] space-y-2 text-xs">
-                    <div className="flex items-center justify-between gap-2 font-display font-extrabold text-[#047857]">
+                  <div className="p-3.5 sheet-card space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between gap-2 font-display font-bold text-[#047857]">
                       <span className="inline-flex items-center gap-1.5">
                         <Sprout className="w-4 h-4 shrink-0" />
                         <span>Активные плантаторы: {activePlanters.length}/{MAX_ACTIVE_PLANTERS}</span>
                       </span>
                       {curField && curFieldNectar ? (
-                        <span className="text-[11px] font-bold text-[#78350F]">
+                        <span className="text-[11px] font-semibold text-[#6B5E50]">
                           Поле: {curField.shortName} ({curFieldNectar.shortName})
                         </span>
                       ) : (
-                        <span className="text-[11px] font-bold text-[#B45309]">
+                        <span className="text-[11px] font-semibold text-[#B45309]">
                           Выйдите на поле для посадки
                         </span>
                       )}
                     </div>
 
                     {activePlanters.length === 0 ? (
-                      <div className="text-[#78350F] font-medium">
+                      <div className="text-[#6B5E50]">
                         Посадите плантатор на любом открытом поле — он растёт даже оффлайн и ускоряется от сбора на поле!
                       </div>
                     ) : (
@@ -1299,14 +1285,14 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           return (
                             <div
                               key={entry.slot}
-                              className={`p-2.5 rounded-xl border-2 flex items-center justify-between gap-2 ${
+                              className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 ${
                                 ready
-                                  ? 'bg-[#ECFDF5] border-[#10B981]'
-                                  : 'bg-[#FFFBEB] border-[#D97706]/50'
+                                  ? 'bg-emerald-50 border-emerald-200'
+                                  : 'bg-[#FAF8F4] border-[#E6DFD0]'
                               }`}
                             >
                               <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex items-center justify-between gap-1 text-xs font-extrabold text-[#3B2313]">
+                                <div className="flex items-center justify-between gap-1 text-xs font-bold text-[#1E1813]">
                                   <span className="truncate">
                                     {pDef?.name ?? entry.planterId} · {fDef?.shortName ?? entry.fieldId}
                                   </span>
@@ -1314,16 +1300,16 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                     {ready ? 'Готово!' : `${remSec}с (${pct}%)`}
                                   </span>
                                 </div>
-                                <div className="w-full h-2 bg-[#E7DEC8] rounded-full overflow-hidden border border-[#92400E]/25">
+                                <div className="w-full h-1.5 bg-[#E6DFD0] rounded-full overflow-hidden">
                                   <div
-                                    className="h-full transition-[width] duration-200"
+                                    className="h-full transition-[width] duration-200 rounded-full"
                                     style={{
                                       width: `${pct}%`,
                                       backgroundColor: ready ? '#10B981' : (nDef?.color ?? '#F59E0B'),
                                     }}
                                   />
                                 </div>
-                                <div className="text-[11px] font-semibold text-[#78350F]">
+                                <div className="text-[11px] text-[#6B5E50]">
                                   Нектар: {nDef?.name ?? 'Нектар'}
                                 </div>
                               </div>
@@ -1348,38 +1334,35 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
                   {/* Nectars Overview */}
                   <div className="space-y-2">
-                    <h3 className="text-sm font-display font-extrabold text-[#3B2313]">
+                    <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#6B5E50]">
                       Нектары (до {Math.round(NECTAR_CAP_SEC / 3600)} ч запаса)
                     </h3>
-                    <div className="grid grid-cols-1 gap-1.5">
+                    <div className="sheet-card divide-y divide-[#EFEAE0]">
                       {NECTARS.map((nec) => {
                         const sec = Math.max(0, save.nectars?.[nec.id] ?? 0);
                         const mins = Math.floor(sec / 60);
                         const pct = Math.min(100, Math.round((sec / NECTAR_CAP_SEC) * 100));
                         return (
-                          <div
-                            key={nec.id}
-                            className="p-2.5 rounded-xl bg-white border-2 border-[#D97706]/45 space-y-1"
-                          >
+                          <div key={nec.id} className="p-2.5 space-y-1">
                             <div className="flex items-center justify-between gap-2 text-xs">
-                              <span className="font-display font-extrabold text-[#3B2313] flex items-center gap-1.5">
+                              <span className="font-display font-bold text-[#1E1813] flex items-center gap-1.5">
                                 <span
-                                  className="w-3 h-3 rounded-full inline-block border border-[#2D1B0E]/30"
+                                  className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
                                   style={{ backgroundColor: nec.color }}
                                 />
                                 <span>{nec.name}</span>
                               </span>
-                              <span className="font-num font-extrabold text-[#92400E]">
+                              <span className="font-num font-bold text-[#8A5A19]">
                                 {sec > 0 ? `${mins} мин (${pct}%)` : 'Нет'}
                               </span>
                             </div>
-                            <div className="w-full h-1.5 bg-[#E7DEC8] rounded-full overflow-hidden">
+                            <div className="w-full h-1.5 bg-[#EFEAE0] rounded-full overflow-hidden">
                               <div
-                                className="h-full"
+                                className="h-full rounded-full"
                                 style={{ width: `${pct}%`, backgroundColor: nec.color }}
                               />
                             </div>
-                            <div className="text-[11px] font-medium text-[#78350F]">
+                            <div className="text-[11px] text-[#6B5E50]">
                               {nec.description}
                             </div>
                           </div>
@@ -1389,8 +1372,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   </div>
 
                   {/* Planter Catalog */}
-                  <div className="space-y-2.5 pt-2 border-t-2 border-[#D97706]/30">
-                    <h3 className="text-sm font-display font-extrabold text-[#3B2313]">
+                  <div className="space-y-2 pt-2 border-t border-[#E6DFD0]">
+                    <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#6B5E50]">
                       Магазин плантаторов
                     </h3>
                     {PLANTERS.map((p) => {
@@ -1431,25 +1414,25 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       return (
                         <div
                           key={p.id}
-                          className="p-3.5 rounded-2xl border-[2.5px] bg-white space-y-2 shadow-2xs"
-                          style={{ borderColor: p.accentColor }}
+                          className="p-3.5 sheet-card space-y-2.5"
+                          style={{ borderColor: `${p.accentColor}55` }}
                         >
                           <div className="flex items-start justify-between gap-2.5">
                             <div className="min-w-0">
-                              <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5 flex-wrap">
+                              <div className="font-display font-bold text-sm text-[#1E1813] flex items-center gap-1.5 flex-wrap">
                                 <span
-                                  className="w-3.5 h-3.5 rounded-md inline-block border border-[#2D1B0E]/40 shrink-0"
+                                  className="w-3 h-3 rounded-sm inline-block shrink-0"
                                   style={{ backgroundColor: p.color }}
                                 />
                                 <span>{p.name}</span>
-                                <span className="text-[11px] font-num font-bold px-1.5 py-0.5 rounded bg-[#FFF8E1] border border-[#D97706]/40 text-[#92400E]">
+                                <span className="text-[11px] font-num font-semibold px-1.5 py-0.5 rounded-md bg-[#FBF7EE] border border-[#E6DFD0] text-[#8A5A19]">
                                   {p.consumable ? `В сумке: ${owned}` : planted ? 'Посажен' : owned > 0 ? 'Куплен' : 'Многораз.'}
                                 </span>
                               </div>
-                              <div className="text-xs font-medium text-[#78350F] mt-0.5">
+                              <div className="text-xs text-[#6B5E50] mt-0.5">
                                 {p.description}
                               </div>
-                              <div className="text-[11px] font-num font-bold text-[#047857] mt-1">
+                              <div className="text-[11px] font-num font-semibold text-[#047857] mt-1">
                                 Рост {p.durationSec}с · Нектар ×{p.nectarMult} · Добыча ×{p.lootMult}
                                 {ingLabels.length > 0 ? ` · ${ingLabels.join(', ')}` : ''}
                               </div>
@@ -1523,28 +1506,28 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               return (
                 <section className="space-y-4">
                   {/* Science Bear Lab Header + Active Blender Queue */}
-                  <div className="p-3.5 rounded-2xl bg-gradient-to-b from-[#F0F9FF] to-[#E0F2FE] border-[2.5px] border-[#0284C7] space-y-2.5 shadow-2xs">
+                  <div className="p-3.5 rounded-2xl bg-gradient-to-b from-[#F0F9FF] to-[#E0F2FE] border border-sky-200 space-y-2.5">
                     <div className="flex items-center gap-3">
-                      <ScienceBearAvatarIcon className="w-12 h-12" />
+                      <ScienceBearAvatarIcon className="w-11 h-11" />
                       <div className="min-w-0 flex-1">
-                        <div className="font-display font-extrabold text-sm text-[#075985] flex items-center justify-between gap-2">
+                        <div className="font-display font-bold text-sm text-[#075985] flex items-center justify-between gap-2">
                           <span>Лаборатория Научного Медведя</span>
-                          <span className="px-2 py-0.5 rounded-full bg-white border border-[#0284C7] text-[11px] font-num text-[#0369A1]">
+                          <span className="px-2 py-0.5 rounded-md bg-white border border-sky-200 text-[11px] font-num font-bold text-[#0369A1]">
                             Скорость +{speedPct}%
                           </span>
                         </div>
-                        <div className="text-xs font-medium text-[#0C4A6E]">
+                        <div className="text-xs text-[#0C4A6E]">
                           Блендер варит бусты в реальном времени и оффлайн. Одарённые пчёлы ускоряют варку!
                         </div>
                       </div>
                     </div>
 
                     {job && jobOutDef && jobRecipe && (
-                      <div className="p-3 rounded-xl bg-white border-2 border-[#0EA5E9] space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-xs font-display font-extrabold text-[#3B2313]">
+                      <div className="p-3 rounded-xl bg-white border border-sky-200 space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-xs font-display font-bold text-[#1E1813]">
                           <span className="flex items-center gap-1.5">
                             <span
-                              className="w-3 h-3 rounded-full border border-[#2D1B0E]/40"
+                              className="w-3 h-3 rounded-full"
                               style={{ backgroundColor: jobOutDef.color }}
                             />
                             <span>
@@ -1555,9 +1538,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             {jobReady ? 'Готово!' : `${Math.ceil(jobRemSec)}с (${jobPct}%)`}
                           </span>
                         </div>
-                        <div className="w-full h-2.5 bg-[#E2E8F0] rounded-full overflow-hidden border border-[#0284C7]/35">
+                        <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
                           <div
-                            className="h-full transition-[width] duration-200"
+                            className="h-full transition-[width] duration-200 rounded-full"
                             style={{
                               width: `${jobReady ? 100 : jobPct}%`,
                               backgroundColor: jobReady ? '#10B981' : '#0EA5E9',
@@ -1600,8 +1583,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   </div>
 
                   {/* Crafting Materials Strip */}
-                  <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-1.5 text-xs">
-                    <div className="font-display font-extrabold text-[#92400E]">
+                  <div className="p-3.5 sheet-card space-y-1.5 text-xs">
+                    <div className="font-display font-bold text-[#6B5E50] uppercase tracking-wider text-[11px]">
                       Материалы и ресурсы в сумке
                     </div>
                     <div className="flex flex-wrap gap-1.5 font-num">
@@ -1623,7 +1606,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         return (
                           <span
                             key={matId}
-                            className="px-2 py-1 rounded-lg bg-[#FFF8E1] border border-[#D97706]/40 font-bold text-[#3B2313]"
+                            className="px-2 py-1 rounded-lg bg-[#FAF8F4] border border-[#E6DFD0] font-semibold text-[#1E1813]"
                             title={def.description}
                           >
                             {def.shortName}: <b className="text-[#047857]">{count}</b>
@@ -1634,9 +1617,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   </div>
 
                   {/* Blender Crafting Recipes */}
-                  <div className="space-y-2.5 pt-2 border-t-2 border-[#D97706]/30">
-                    <div className="flex items-center gap-2 text-sm font-display font-extrabold text-[#3B2313]">
-                      <FlaskConical className="w-4 h-4 text-[#D97706] shrink-0" />
+                  <div className="space-y-2.5 pt-2 border-t border-[#E6DFD0]">
+                    <div className="flex items-center gap-2 text-xs font-display font-bold uppercase tracking-wider text-[#6B5E50]">
+                      <FlaskConical className="w-3.5 h-3.5 text-[#D97706] shrink-0" />
                       <span>Блендер — Крафт ({BLENDER_RECIPES.length} рецептов)</span>
                     </div>
 
@@ -1650,13 +1633,13 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       return (
                         <div
                           key={recipe.id}
-                          className="p-3.5 rounded-2xl border-[2.5px] border-[#D97706]/65 bg-white space-y-2 shadow-2xs"
+                          className="p-3.5 sheet-card space-y-2"
                         >
                           <div className="flex items-start justify-between gap-2.5">
                             <div className="min-w-0">
-                              <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5 flex-wrap">
+                              <div className="font-display font-bold text-sm text-[#1E1813] flex items-center gap-1.5 flex-wrap">
                                 <span
-                                  className="w-3.5 h-3.5 rounded-full inline-block border border-[#2D1B0E]/30 shrink-0"
+                                  className="w-3 h-3 rounded-full inline-block shrink-0"
                                   style={{ backgroundColor: outDef.color }}
                                 />
                                 <span>
@@ -1665,23 +1648,23 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 <span className="text-xs font-num text-[#047857]">
                                   (есть {ownedOut})
                                 </span>
-                                <span className="inline-flex items-center gap-0.5 text-[11px] font-num px-1.5 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1]">
+                                <span className="inline-flex items-center gap-0.5 text-[11px] font-num px-1.5 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-[#0369A1]">
                                   <Clock className="w-3 h-3" />
                                   {adjSec}с
                                 </span>
                               </div>
-                              <div className="text-xs font-medium text-[#78350F] mt-0.5">
+                              <div className="text-xs text-[#6B5E50] mt-0.5">
                                 {recipe.description}
                               </div>
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-num font-bold">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-num font-semibold">
                             <span
-                              className={`px-2 py-0.5 rounded-lg border ${
+                              className={`px-2 py-0.5 rounded-md border ${
                                 save.honey >= recipe.honeyCost
-                                  ? 'bg-[#ECFDF5] border-[#10B981]/50 text-[#047857]'
-                                  : 'bg-[#FFF1F2] border-[#FB7185] text-[#BE123C]'
+                                  ? 'bg-emerald-50 border-emerald-200 text-[#047857]'
+                                  : 'bg-rose-50 border-rose-200 text-[#BE123C]'
                               }`}
                             >
                               {formatNum(recipe.honeyCost)} мёда
@@ -1694,10 +1677,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               return (
                                 <span
                                   key={ingId}
-                                  className={`px-2 py-0.5 rounded-lg border ${
+                                  className={`px-2 py-0.5 rounded-md border ${
                                     met
-                                      ? 'bg-[#ECFDF5] border-[#10B981]/50 text-[#047857]'
-                                      : 'bg-[#FFF1F2] border-[#FB7185] text-[#BE123C]'
+                                      ? 'bg-emerald-50 border-emerald-200 text-[#047857]'
+                                      : 'bg-rose-50 border-rose-200 text-[#BE123C]'
                                   }`}
                                 >
                                   {iDef?.shortName ?? ingId} {have}/{req}
@@ -1745,9 +1728,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
             {shopSection === 'items' && (
               <section className="space-y-3">
                 {/* Honey Treats */}
-                <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#D97706] text-xs font-bold text-[#78350F] flex items-center justify-between">
+                <div className="p-3.5 sheet-card text-xs font-semibold text-[#6B5E50] flex items-center justify-between">
                   <span>Угощения:</span>
-                  <span className="font-num font-extrabold text-[#047857] text-sm">
+                  <span className="font-num font-bold text-[#047857] text-sm">
                     {formatNum(save.treats)} шт. · ★ {save.starTreats ?? 0}
                   </span>
                 </div>
@@ -1757,17 +1740,17 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   return (
                     <div
                       key={pack.id}
-                      className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] border-[#D97706]/65 bg-white shadow-2xs"
+                      className="flex items-center justify-between gap-3 p-3.5 sheet-card"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-[#FFFBEB] border-2 border-[#D97706]/50 flex items-center justify-center shrink-0">
-                          <TreatSvgIcon className="w-9 h-9" />
+                        <div className="w-11 h-11 rounded-xl bg-[#FAF8F4] border border-[#E6DFD0] flex items-center justify-center shrink-0">
+                          <TreatSvgIcon className="w-8 h-8" />
                         </div>
                         <div>
-                          <div className="font-display font-extrabold text-sm text-[#3B2313]">
+                          <div className="font-display font-bold text-sm text-[#1E1813]">
                             {pack.label}
                           </div>
-                          <div className="text-xs font-medium text-[#78350F]">
+                          <div className="text-xs text-[#6B5E50]">
                             Для прокачки пчёл и слота [2]
                           </div>
                         </div>
@@ -1787,16 +1770,16 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   );
                 })}
 
-                <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] border-[#CA8A04] bg-gradient-to-b from-[#FEF9C3] to-[#FDE68A]">
+                <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-amber-300 bg-[#FFFBEB]">
                   <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-2xl bg-white border-2 border-[#CA8A04] flex items-center justify-center shrink-0">
-                      <TreatSvgIcon star className="w-9 h-9" />
+                    <div className="w-11 h-11 rounded-xl bg-white border border-amber-200 flex items-center justify-center shrink-0">
+                      <TreatSvgIcon star className="w-8 h-8" />
                     </div>
                     <div>
-                      <div className="font-display font-extrabold text-sm text-[#3B2313]">
+                      <div className="font-display font-bold text-sm text-[#1E1813]">
                         Звёздное угощение ★
                       </div>
-                      <div className="text-xs font-semibold text-[#78350F]">
+                      <div className="text-xs text-[#8A5A19]">
                         Делает пчелу Одарённой (Gifted)
                       </div>
                     </div>
@@ -1817,12 +1800,12 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </div>
 
                 {/* Jellies, Mutations & Magic Beans */}
-                <div className="pt-2 border-t-2 border-[#D97706]/30 space-y-2.5">
+                <div className="pt-2 border-t border-[#E6DFD0] space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-display font-extrabold text-[#6B21A8]">
+                    <span className="font-display font-bold uppercase tracking-wider text-[#6B21A8]">
                       Желе, мутации и Волшебные бобы
                     </span>
-                    <span className="font-num font-bold text-[#78350F]">
+                    <span className="font-num font-semibold text-[#6B5E50]">
                       {formatNum(save.honey)} мёда · {save.tickets} 🎫
                     </span>
                   </div>
@@ -1843,22 +1826,22 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-2.5 p-3.5 rounded-2xl border-[2.5px] bg-white shadow-2xs"
-                        style={{ borderColor: item.color }}
+                        className="flex items-center justify-between gap-2.5 p-3.5 sheet-card"
+                        style={{ borderColor: `${item.color}55` }}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
-                            className="w-4 h-4 rounded-full border border-[#2D1B0E]/40 shrink-0"
+                            className="w-3.5 h-3.5 rounded-full shrink-0"
                             style={{ backgroundColor: item.color }}
                           />
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5">
+                            <div className="font-display font-bold text-sm text-[#1E1813] flex items-center gap-1.5">
                               <span className="truncate">{item.name}</span>
                               <span className="text-xs font-num text-[#047857] shrink-0">
                                 ({owned} шт.)
                               </span>
                             </div>
-                            <div className="text-xs font-medium text-[#78350F] leading-snug">
+                            <div className="text-xs text-[#6B5E50] leading-snug">
                               {item.description}
                             </div>
                           </div>
@@ -1900,13 +1883,13 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </div>
 
                 {/* Ticket Shop for Hotbar Slots 3-7 */}
-                <div className="pt-2 border-t-2 border-[#D97706]/30 space-y-2.5">
+                <div className="pt-2 border-t border-[#E6DFD0] space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-display font-extrabold text-[#92400E] flex items-center gap-1.5">
+                    <span className="font-display font-bold text-[#8A5A19] flex items-center gap-1.5">
                       <TicketIcon className="w-4 h-4" />
                       <span>За билеты (слоты 3–7)</span>
                     </span>
-                    <span className="font-num font-extrabold text-[#3B2313]">
+                    <span className="font-num font-bold text-[#1E1813]">
                       У вас: {save.tickets} билет.
                     </span>
                   </div>
@@ -1920,20 +1903,20 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={itemId}
-                        className="flex items-center justify-between gap-2.5 p-3.5 rounded-2xl border-[2.5px] border-[#D97706]/65 bg-white shadow-2xs"
+                        className="flex items-center justify-between gap-2.5 p-3.5 sheet-card"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-11 h-11 rounded-2xl bg-[#FFFBEB] border-2 border-[#D97706]/50 flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-xl bg-[#FAF8F4] border border-[#E6DFD0] flex items-center justify-center shrink-0">
                             <HotbarItemSvgIcon itemId={itemId} className="w-7 h-7" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5">
+                            <div className="font-display font-bold text-sm text-[#1E1813] flex items-center gap-1.5">
                               <span>{meta.name}</span>
                               <span className="text-xs font-num text-[#047857]">
                                 ({owned} шт.)
                               </span>
                             </div>
-                            <div className="text-xs font-medium text-[#78350F] leading-snug">
+                            <div className="text-xs text-[#6B5E50] leading-snug">
                               [{meta.slot}] {meta.description}
                             </div>
                           </div>
@@ -1946,10 +1929,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               setRecentActionNotice(`Куплено: ${meta.name} ×1`);
                               onBuyConsumable(itemId, 1);
                             }}
-                            className={`px-3 py-2 rounded-xl font-display font-extrabold text-xs font-num cursor-pointer border-2 ${
+                            className={`px-3 py-1.5 rounded-xl font-display font-bold text-xs font-num cursor-pointer ${
                               canBuy1
-                                ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#3B2313] border-[#92400E]'
-                                : 'bg-[#E7DEC8] text-[#786552] border-[#C4B59B] cursor-not-allowed'
+                                ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#1F150A] shadow-xs hover:brightness-105'
+                                : 'bg-[#EFEAE0] text-[#9A8D7D] cursor-not-allowed'
                             }`}
                           >
                             {cost} 🎫
@@ -1961,10 +1944,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               setRecentActionNotice(`Куплено: ${meta.name} ×5`);
                               onBuyConsumable(itemId, 5);
                             }}
-                            className={`px-2.5 py-2 rounded-xl font-display font-extrabold text-xs font-num cursor-pointer border-2 ${
+                            className={`px-2.5 py-1.5 rounded-xl font-display font-bold text-xs font-num cursor-pointer ${
                               canBuy5
-                                ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#3B2313] border-[#92400E]'
-                                : 'bg-[#E7DEC8] text-[#786552] border-[#C4B59B] cursor-not-allowed'
+                                ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#1F150A] shadow-xs hover:brightness-105'
+                                : 'bg-[#EFEAE0] text-[#9A8D7D] cursor-not-allowed'
                             }`}
                             title={`Купить 5 шт. за ${cost * 5} билетов`}
                           >
@@ -1984,17 +1967,17 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               const storageFull = ownedList.length >= MAX_BEEQUIP_STORAGE;
               return (
               <section className="space-y-4">
-                <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between font-display font-extrabold text-[#92400E]">
+                <div className="p-3.5 sheet-card space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between font-display font-bold text-[#1E1813]">
                     <span className="inline-flex items-center gap-1.5">
                       <Gem className="w-4 h-4 text-[#D97706]" />
                       <span>Биквипы и Воски</span>
                     </span>
-                    <span className={`font-num ${storageFull ? 'text-rose-600' : 'text-[#3B2313]'}`}>
+                    <span className={`font-num ${storageFull ? 'text-rose-600' : 'text-[#6B5E50]'}`}>
                       Сумка: {ownedList.length}/{MAX_BEEQUIP_STORAGE}
                     </span>
                   </div>
-                  <div className="text-[#78350F] font-medium">
+                  <div className="text-[#6B5E50]">
                     Надевайте биквипы на подходящих пчёл, усиливайте восками до Ур. {MAX_BEEQUIP_LEVEL} и реролльте Вихревым воском.
                   </div>
                 </div>
@@ -2003,10 +1986,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 {sortedOwned.length > 0 && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <h3 className="text-sm font-display font-extrabold text-[#3B2313]">
+                      <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#6B5E50]">
                         Ваши биквипы ({sortedOwned.length}/{MAX_BEEQUIP_STORAGE})
                       </h3>
-                      <div className="flex items-center gap-1 text-[11px]">
+                      <div className="flex items-center gap-1 p-0.5 rounded-xl bg-[#EFEAE0] text-[11px]">
                         {(
                           [
                             ['equipped', 'Экип'],
@@ -2019,10 +2002,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             key={mode}
                             type="button"
                             onClick={() => setBeequipSort(mode)}
-                            className={`px-2 py-0.5 rounded-lg border font-display font-extrabold cursor-pointer ${
+                            className={`px-2 py-0.5 rounded-lg font-display font-bold cursor-pointer ${
                               beequipSort === mode
-                                ? 'bg-amber-400 text-[#3B2313] border-[#92400E]'
-                                : 'bg-white text-[#78350F] border-[#D97706]/50'
+                                ? 'bg-white text-[#1E1813] shadow-2xs'
+                                : 'text-[#6B5E50] hover:text-[#1E1813]'
                             }`}
                           >
                             {lbl}
@@ -2045,27 +2028,27 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       return (
                         <div
                           key={entry.uid}
-                          className="p-3 rounded-2xl border-[2.5px] bg-white space-y-2 shadow-2xs"
-                          style={{ borderColor: def.color }}
+                          className="p-3.5 sheet-card space-y-2"
+                          style={{ borderColor: `${def.color}55` }}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5 flex-wrap">
+                              <div className="font-display font-bold text-sm text-[#1E1813] flex items-center gap-1.5 flex-wrap">
                                 <span>{def.name}</span>
-                                <span className="text-[11px] font-num px-1.5 py-0.5 rounded bg-[#FFF8E1] border border-[#D97706]/40 text-[#B45309]">
+                                <span className="text-[11px] font-num px-1.5 py-0.5 rounded-md bg-[#FBF7EE] border border-[#E6DFD0] text-[#8A5A19]">
                                   Ур. {entry.level}/{MAX_BEEQUIP_LEVEL}
                                 </span>
                                 {assignedSp ? (
-                                  <span className="text-[11px] font-bold text-[#047857]">
+                                  <span className="text-[11px] font-semibold text-[#047857]">
                                     На: {assignedSp.name}
                                   </span>
                                 ) : (
-                                  <span className="text-[11px] font-bold text-[#78350F]">
+                                  <span className="text-[11px] font-medium text-[#6B5E50]">
                                     Свободен
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] font-bold text-[#047857] font-num mt-0.5">
+                              <div className="text-[11px] font-semibold text-[#047857] font-num mt-0.5">
                                 {formatBeequipBonusSummary(def, entry.level)}
                               </div>
                               {entry.rolls && entry.rolls.length > 0 && (
@@ -2073,7 +2056,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                   {entry.rolls.map((r, ri) => (
                                     <span
                                       key={`${r.key}-${ri}`}
-                                      className="px-1.5 py-0.5 rounded bg-[#F5F3FF] border border-[#C084FC]/60 text-[10px] font-num font-bold text-[#6B21A8]"
+                                      className="px-1.5 py-0.5 rounded-md bg-purple-50 border border-purple-200 text-[10px] font-num font-semibold text-[#6B21A8]"
                                     >
                                       +{Math.round(r.value * getBeequipScale(entry.level) * 100)}% {BEEQUIP_STAT_LABEL[r.key] ?? r.key}
                                     </span>
@@ -2086,7 +2069,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onUnequipBeequip(entry.uid)}
-                                  className="px-2.5 py-1.5 rounded-xl bg-[#FFF8E1] hover:bg-amber-100 border-2 border-[#92400E] text-xs font-display font-extrabold text-[#3B2313] cursor-pointer"
+                                  className="px-2.5 py-1.5 rounded-xl bg-[#FAF8F4] hover:bg-[#EFEAE0] border border-[#E6DFD0] text-xs font-display font-bold text-[#1E1813] cursor-pointer"
                                 >
                                   Снять
                                 </button>
@@ -2126,7 +2109,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                   disabled={!canUse}
                                   onClick={() => onApplyWax(entry.uid, offer.itemId)}
                                   title={`${wDef.name}: ${offer.effectLabel}`}
-                                  className="px-2 py-1 rounded-lg bg-[#FFF8E1] hover:bg-amber-100 disabled:opacity-40 border border-[#D97706] text-[10px] font-display font-extrabold font-num text-[#3B2313] cursor-pointer disabled:cursor-not-allowed"
+                                  className="px-2 py-1 rounded-lg bg-[#FAF8F4] hover:bg-[#EFEAE0] disabled:opacity-40 border border-[#E6DFD0] text-[10px] font-display font-bold font-num text-[#1E1813] cursor-pointer disabled:cursor-not-allowed"
                                 >
                                   {wDef.shortName} ({count})
                                 </button>
@@ -2140,8 +2123,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 )}
 
                 {/* Beequips Shop */}
-                <div className="space-y-2.5 pt-2 border-t-2 border-[#D97706]/30">
-                  <h3 className="text-sm font-display font-extrabold text-[#3B2313]">
+                <div className="space-y-2 pt-2 border-t border-[#E6DFD0]">
+                  <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#6B5E50]">
                     Магазин биквипов
                   </h3>
                   {BEEQUIPS.map((bq) => {
@@ -2160,18 +2143,18 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={bq.id}
-                        className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[2.5px] bg-white shadow-2xs"
-                        style={{ borderColor: bq.color }}
+                        className="flex items-center justify-between gap-3 p-3.5 sheet-card"
+                        style={{ borderColor: `${bq.color}55` }}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
-                            className="w-8 h-8 rounded-xl border-2 border-[#2D1B0E]/30 shrink-0 flex items-center justify-center font-display font-extrabold text-xs"
+                            className="w-8 h-8 rounded-xl border border-black/10 shrink-0 flex items-center justify-center font-display font-bold text-xs"
                             style={{ backgroundColor: bq.accentColor, color: '#1E293B' }}
                           >
                             ✦
                           </span>
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5 flex-wrap">
+                            <div className="font-display font-bold text-sm text-[#1E1813] flex items-center gap-1.5 flex-wrap">
                               <span>{bq.name}</span>
                               {ownedCount > 0 && (
                                 <span className="text-xs font-num text-[#047857]">
@@ -2179,10 +2162,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] font-bold text-[#B45309] font-num">
+                            <div className="text-[11px] font-semibold text-[#8A5A19] font-num">
                               Пчела Ур.{bq.minBeeLevel}+ · {colorReqLabel}
                             </div>
-                            <div className="text-xs font-medium text-[#78350F] leading-snug">
+                            <div className="text-xs text-[#6B5E50] leading-snug">
                               {bq.description}
                             </div>
                           </div>
@@ -2204,8 +2187,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </div>
 
                 {/* Wax Shop */}
-                <div className="space-y-2.5 pt-2 border-t-2 border-[#D97706]/30">
-                  <h3 className="text-sm font-display font-extrabold text-[#B45309]">
+                <div className="space-y-2 pt-2 border-t border-[#E6DFD0]">
+                  <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#6B5E50]">
                     Воски и Скипидар
                   </h3>
                   {WAX_SHOP_OFFERS.map((offer) => {
@@ -2222,22 +2205,22 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={offer.itemId}
-                        className="flex items-center justify-between gap-3 p-3 rounded-2xl border-[2.5px] bg-white shadow-2xs"
-                        style={{ borderColor: def.color }}
+                        className="flex items-center justify-between gap-3 p-3 sheet-card"
+                        style={{ borderColor: `${def.color}55` }}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
-                            className="w-4 h-4 rounded-full border border-[#2D1B0E]/40 shrink-0"
+                            className="w-3.5 h-3.5 rounded-full shrink-0"
                             style={{ backgroundColor: def.color }}
                           />
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5">
+                            <div className="font-display font-bold text-sm text-[#1E1813] flex items-center gap-1.5">
                               <span>{def.name}</span>
                               <span className="text-xs font-num text-[#047857]">
                                 ({owned} шт.)
                               </span>
                             </div>
-                            <div className="text-[11px] font-bold text-[#92400E]">
+                            <div className="text-[11px] font-semibold text-[#6B5E50]">
                               {offer.successChanceLabel} · {offer.effectLabel}
                             </div>
                           </div>
@@ -2293,18 +2276,18 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               return (
                 <section className="space-y-4">
                   {/* Robo Bear Header & Pass Controls */}
-                  <div className="p-3.5 rounded-2xl bg-gradient-to-b from-[#0F172A] to-[#1E293B] border-[2.5px] border-[#06B6D4] text-white space-y-3 shadow-2xs">
+                  <div className="p-4 rounded-2xl bg-gradient-to-b from-[#0F172A] to-[#1E293B] border border-cyan-500/40 text-white space-y-3 shadow-sm">
                     <div className="flex items-center gap-3">
-                      <RoboBearAvatarIcon className="w-12 h-12" />
+                      <RoboBearAvatarIcon className="w-11 h-11" />
                       <div className="min-w-0 flex-1">
-                        <div className="font-display font-extrabold text-sm text-[#67E8F9] flex items-center justify-between gap-2 flex-wrap">
+                        <div className="font-display font-bold text-sm text-[#67E8F9] flex items-center justify-between gap-2 flex-wrap">
                           <span>Арена Робо-Медведя (Раунды 1–{ROBO_MAX_ROUNDS})</span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#082F49] border border-[#22D3EE] text-xs font-num text-[#FACC15]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#082F49] border border-cyan-400/40 text-xs font-num text-[#FACC15]">
                             <CogIcon className="w-3.5 h-3.5" />
                             {formatNum(cogsHave)} шест.
                           </span>
                         </div>
-                        <div className="text-xs font-medium text-slate-300 mt-0.5">
+                        <div className="text-xs text-slate-300 mt-0.5">
                           Рекорд: <b className="text-white font-num">Р{bestRound}</b> · Пропуски:{' '}
                           <b className="text-[#22D3EE] font-num">{passCount}</b> · Улей:{' '}
                           <b className="font-num">{save.bees.length}/{ROBO_REQUIRED_BEES}</b> пчёл
@@ -2313,7 +2296,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     </div>
 
                     {!beesUnlocked && (
-                      <div className="p-2.5 rounded-xl bg-rose-950/70 border border-rose-400/60 text-xs font-bold text-rose-200">
+                      <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-400/40 text-xs font-semibold text-rose-200">
                         Требуется минимум {ROBO_REQUIRED_BEES} пчёл в улье, чтобы войти на Робо-арену.
                       </div>
                     )}
@@ -2326,10 +2309,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           setRecentActionNotice('Получен бесплатный Робо-пропуск!');
                           onClaimFreeRoboPass();
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-display font-extrabold font-num border-2 transition-colors ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-display font-bold font-num transition-colors ${
                           canClaimFree
-                            ? 'bg-emerald-500 hover:bg-emerald-400 text-[#052E16] border-emerald-200 cursor-pointer'
-                            : 'bg-slate-700 text-slate-400 border-slate-600 cursor-not-allowed'
+                            ? 'bg-emerald-500 hover:bg-emerald-400 text-[#052E16] cursor-pointer'
+                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
                         }`}
                       >
                         {freePassCd > 0
@@ -2344,10 +2327,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           setRecentActionNotice('Куплен Робо-пропуск за билеты!');
                           onBuyRoboPass('tickets');
                         }}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-display font-extrabold font-num border-2 ${
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-display font-bold font-num ${
                           save.tickets >= ROBO_PASS_TICKET_COST
-                            ? 'bg-amber-400 hover:bg-amber-300 text-[#3B2313] border-amber-100 cursor-pointer'
-                            : 'bg-slate-700 text-slate-400 border-slate-600 cursor-not-allowed'
+                            ? 'bg-amber-400 hover:bg-amber-300 text-[#1F150A] cursor-pointer'
+                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
                         }`}
                       >
                         +{ROBO_PASS_TICKET_COST} 🎫
@@ -2360,10 +2343,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           setRecentActionNotice('Куплен Робо-пропуск за мёд!');
                           onBuyRoboPass('honey');
                         }}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-display font-extrabold font-num border-2 ${
+                        className={`px-2.5 py-1.5 rounded-xl text-xs font-display font-bold font-num ${
                           save.honey >= ROBO_PASS_HONEY_COST
-                            ? 'bg-amber-400 hover:bg-amber-300 text-[#3B2313] border-amber-100 cursor-pointer'
-                            : 'bg-slate-700 text-slate-400 border-slate-600 cursor-not-allowed'
+                            ? 'bg-amber-400 hover:bg-amber-300 text-[#1F150A] cursor-pointer'
+                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
                         }`}
                       >
                         {formatNum(ROBO_PASS_HONEY_COST)} мёда
@@ -2378,10 +2361,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           setRecentActionNotice('Робо-Челлендж запущен! Бегите на целевое поле!');
                           onStartRoboChallenge();
                         }}
-                        className={`w-full py-2.5 rounded-2xl font-display font-extrabold text-sm border-2 transition-transform active:translate-y-0.5 ${
+                        className={`w-full py-2.5 rounded-xl font-display font-bold text-sm transition-[transform,filter] active:translate-y-0.5 ${
                           canStartRun
-                            ? 'bg-gradient-to-b from-[#22D3EE] to-[#0891B2] hover:brightness-110 text-[#082F49] border-[#CFFAFE] cursor-pointer shadow-[0_3px_0_#0E7490]'
-                            : 'bg-slate-700 text-slate-400 border-slate-600 cursor-not-allowed'
+                            ? 'bg-gradient-to-b from-[#22D3EE] to-[#0891B2] hover:brightness-110 text-[#082F49] cursor-pointer shadow-[0_2px_10px_rgba(34,211,238,0.28)]'
+                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
                         }`}
                       >
                         {passCount < 1
@@ -2393,15 +2376,15 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
                   {/* Active Run & Upgrade Selection */}
                   {run?.active && (
-                    <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#0891B2] space-y-3 shadow-2xs">
+                    <div className="p-3.5 sheet-card border-cyan-300 space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="font-display font-extrabold text-sm text-[#0E7490] flex items-center gap-1.5">
+                        <div className="font-display font-bold text-sm text-[#0E7490] flex items-center gap-1.5">
                           <Cpu className="w-4 h-4 shrink-0" />
                           <span>
                             Забег: Раунд {run.round}/{ROBO_MAX_ROUNDS}
                           </span>
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-[#ECFEFF] border border-[#06B6D4] text-xs font-num font-extrabold text-[#0369A1]">
+                        <span className="px-2 py-0.5 rounded-lg bg-cyan-50 border border-cyan-200 text-xs font-num font-bold text-[#0369A1]">
                           {run.phase === 'upgrade_choice'
                             ? 'Выбор модуля'
                             : `Осталось ${run.remainingSec}с`}
@@ -2409,25 +2392,25 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-xs font-num">
-                        <div className="p-2 rounded-xl bg-[#F0F9FF] border border-[#7DD3FC]">
-                          <div className="text-[10px] font-bold text-[#0369A1]">Поле раунда</div>
-                          <div className="font-extrabold text-[#0C4A6E] truncate">
+                        <div className="p-2 rounded-xl bg-[#F0F9FF] border border-sky-200">
+                          <div className="text-[10px] font-semibold text-[#0369A1]">Поле раунда</div>
+                          <div className="font-bold text-[#0C4A6E] truncate">
                             {FIELD_BY_ID[run.targetFieldId]?.name ?? run.targetFieldId}
                           </div>
                         </div>
-                        <div className="p-2 rounded-xl bg-[#F0F9FF] border border-[#7DD3FC]">
-                          <div className="text-[10px] font-bold text-[#0369A1]">Шестерёнок в забеге</div>
-                          <div className="font-extrabold text-[#B45309]">+{run.cogsInRun}</div>
+                        <div className="p-2 rounded-xl bg-[#F0F9FF] border border-sky-200">
+                          <div className="text-[10px] font-semibold text-[#0369A1]">Шестерёнок в забеге</div>
+                          <div className="font-bold text-[#B45309]">+{run.cogsInRun}</div>
                         </div>
-                        <div className="p-2 rounded-xl bg-[#F0F9FF] border border-[#7DD3FC]">
-                          <div className="text-[10px] font-bold text-[#0369A1]">Пыльца</div>
-                          <div className="font-extrabold text-[#047857]">
+                        <div className="p-2 rounded-xl bg-[#F0F9FF] border border-sky-200">
+                          <div className="text-[10px] font-semibold text-[#0369A1]">Пыльца</div>
+                          <div className="font-bold text-[#047857]">
                             {formatNum(run.pollenCollected)} / {formatNum(run.targetPollen)}
                           </div>
                         </div>
-                        <div className="p-2 rounded-xl bg-[#F0F9FF] border border-[#7DD3FC]">
-                          <div className="text-[10px] font-bold text-[#0369A1]">Роботы</div>
-                          <div className="font-extrabold text-[#BE123C]">
+                        <div className="p-2 rounded-xl bg-[#F0F9FF] border border-sky-200">
+                          <div className="text-[10px] font-semibold text-[#0369A1]">Роботы</div>
+                          <div className="font-bold text-[#BE123C]">
                             {run.mobsDefeated} / {run.targetMobs}
                           </div>
                         </div>
@@ -2435,7 +2418,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
                       {run.selectedUpgrades.length > 0 && (
                         <div className="space-y-1">
-                          <div className="text-[11px] font-display font-extrabold text-[#0369A1]">
+                          <div className="text-[11px] font-display font-bold text-[#0369A1]">
                             Активные модули ({run.selectedUpgrades.length}):
                           </div>
                           <div className="flex flex-wrap gap-1">
@@ -2444,7 +2427,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               return (
                                 <span
                                   key={`${uId}-${idx}`}
-                                  className="px-2 py-0.5 rounded-lg bg-[#ECFEFF] border border-[#06B6D4]/50 text-[10px] font-bold text-[#0E7490]"
+                                  className="px-2 py-0.5 rounded-md bg-cyan-50 border border-cyan-200 text-[10px] font-semibold text-[#0E7490]"
                                 >
                                   {def?.name ?? uId}
                                 </span>
@@ -2452,7 +2435,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             })}
                           </div>
                           {(activeBonuses.pollenBonus > 0 || activeBonuses.attackBonus > 0) && (
-                            <div className="text-[10px] font-num font-bold text-[#047857]">
+                            <div className="text-[10px] font-num font-semibold text-[#047857]">
                               Суммарно в забеге: +{Math.round(activeBonuses.pollenBonus * 100)}% пыльцы · +{Math.round(activeBonuses.attackBonus * 100)}% атаки
                             </div>
                           )}
@@ -2460,9 +2443,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       )}
 
                       {run.phase === 'upgrade_choice' && (
-                        <div className="space-y-2 pt-2 border-t-2 border-[#06B6D4]/30">
+                        <div className="space-y-2 pt-2 border-t border-[#E6DFD0]">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-display font-extrabold text-xs text-[#0E7490]">
+                            <span className="font-display font-bold text-xs text-[#0E7490]">
                               Выберите 1 из 3 модулей для Раунда {run.round + 1}:
                             </span>
                             <button
@@ -2472,7 +2455,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 setRecentActionNotice('Модули обновлены!');
                                 onRerollRoboUpgrades();
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#FEF3C7] hover:bg-amber-200 disabled:opacity-45 border border-[#D97706] text-[11px] font-display font-extrabold font-num text-[#3B2313] cursor-pointer disabled:cursor-not-allowed"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FEF3C7] hover:bg-amber-200 disabled:opacity-45 border border-amber-300 text-[11px] font-display font-bold font-num text-[#1E1813] cursor-pointer disabled:cursor-not-allowed"
                             >
                               <RefreshCw className="w-3 h-3" />
                               Реролл ({getRoboRerollCost(run)} шест.)
@@ -2487,14 +2470,14 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               return (
                                 <div
                                   key={upId}
-                                  className="p-2.5 rounded-xl border-2 bg-[#F8FAFC] flex items-center justify-between gap-2"
-                                  style={{ borderColor: upDef.color }}
+                                  className="p-2.5 rounded-xl border bg-[#F8FAFC] flex items-center justify-between gap-2"
+                                  style={{ borderColor: `${upDef.color}66` }}
                                 >
                                   <div className="min-w-0">
-                                    <div className="font-display font-extrabold text-xs text-[#0F172A]">
+                                    <div className="font-display font-bold text-xs text-[#0F172A]">
                                       {upDef.name}
                                     </div>
-                                    <div className="text-[11px] font-medium text-[#475569]">
+                                    <div className="text-[11px] text-[#475569]">
                                       {upDef.description}
                                     </div>
                                   </div>
@@ -2520,7 +2503,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               setRecentActionNotice(`Запущен Раунд ${run.round + 1}!`);
                               onSkipRoboUpgrade();
                             }}
-                            className="w-full py-2 rounded-xl bg-[#E0F2FE] hover:bg-sky-200 border-2 border-[#0284C7] text-xs font-display font-extrabold text-[#075985] cursor-pointer"
+                            className="w-full py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-xs font-display font-bold text-[#075985] cursor-pointer"
                           >
                             Пропустить покупку и перейти к Раунду {run.round + 1}
                           </button>
@@ -2534,7 +2517,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             setRecentActionNotice('Забег Робо-Челленджа завершён');
                             onAbandonRoboChallenge();
                           }}
-                          className="px-3 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-[11px] font-display font-extrabold text-rose-700 cursor-pointer"
+                          className="px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] font-display font-bold text-rose-700 cursor-pointer"
                         >
                           Завершить забег
                         </button>
@@ -2543,20 +2526,20 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   )}
 
                   {/* Digital Bee Unlock & Drive Enhancements */}
-                  <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#0EA5E9] space-y-2.5 shadow-2xs">
+                  <div className="p-3.5 sheet-card border-sky-200 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <BeeAvatarIcon speciesId="digital" className="w-11 h-11 shrink-0" />
                         <div className="min-w-0">
-                          <div className="font-display font-extrabold text-sm text-[#0C4A6E] flex items-center gap-1.5 flex-wrap">
+                          <div className="font-display font-bold text-sm text-[#0C4A6E] flex items-center gap-1.5 flex-wrap">
                             <span>Цифровая пчела (Event)</span>
                             {digitalInHive && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#ECFDF5] text-[#047857] text-[10px] border border-[#10B981]">
+                              <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 text-[#047857] text-[10px] border border-emerald-200">
                                 В улье
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] font-medium text-[#475569]">
+                          <div className="text-[11px] text-[#475569]">
                             Способность «Взлом поля» + вечные бонусы от скормленных Драйвов (до {DIGITAL_BEE_MAX_DRIVES_PER_COLOR} каждого типа).
                           </div>
                         </div>
@@ -2566,20 +2549,20 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     {!digitalInHive ? (
                       <div className="space-y-2 pt-1">
                         {!digitalAlreadyBought && (
-                          <div className="flex flex-wrap gap-1.5 text-[11px] font-num font-bold">
-                            <span className={`px-2 py-0.5 rounded-lg border ${bestRound >= DIGITAL_BEE_UNLOCK_REQUIREMENT.minBestRound ? 'bg-[#ECFDF5] border-[#10B981]/50 text-[#047857]' : 'bg-[#FFF1F2] border-[#FB7185] text-[#BE123C]'}`}>
+                          <div className="flex flex-wrap gap-1.5 text-[11px] font-num font-semibold">
+                            <span className={`px-2 py-0.5 rounded-md border ${bestRound >= DIGITAL_BEE_UNLOCK_REQUIREMENT.minBestRound ? 'bg-emerald-50 border-emerald-200 text-[#047857]' : 'bg-rose-50 border-rose-200 text-[#BE123C]'}`}>
                               Рекорд Р{bestRound}/{DIGITAL_BEE_UNLOCK_REQUIREMENT.minBestRound}
                             </span>
-                            <span className={`px-2 py-0.5 rounded-lg border ${cogsHave >= DIGITAL_BEE_UNLOCK_REQUIREMENT.cogCost ? 'bg-[#ECFDF5] border-[#10B981]/50 text-[#047857]' : 'bg-[#FFF1F2] border-[#FB7185] text-[#BE123C]'}`}>
+                            <span className={`px-2 py-0.5 rounded-md border ${cogsHave >= DIGITAL_BEE_UNLOCK_REQUIREMENT.cogCost ? 'bg-emerald-50 border-emerald-200 text-[#047857]' : 'bg-rose-50 border-rose-200 text-[#BE123C]'}`}>
                               {cogsHave}/{DIGITAL_BEE_UNLOCK_REQUIREMENT.cogCost} шест.
                             </span>
-                            <span className={`px-2 py-0.5 rounded-lg border ${glitchedOwned >= DIGITAL_BEE_UNLOCK_REQUIREMENT.glitchedDriveCost ? 'bg-[#ECFDF5] border-[#10B981]/50 text-[#047857]' : 'bg-[#FFF1F2] border-[#FB7185] text-[#BE123C]'}`}>
+                            <span className={`px-2 py-0.5 rounded-md border ${glitchedOwned >= DIGITAL_BEE_UNLOCK_REQUIREMENT.glitchedDriveCost ? 'bg-emerald-50 border-emerald-200 text-[#047857]' : 'bg-rose-50 border-rose-200 text-[#BE123C]'}`}>
                               Глючный драйв {glitchedOwned}/{DIGITAL_BEE_UNLOCK_REQUIREMENT.glitchedDriveCost}
                             </span>
                           </div>
                         )}
                         {!hasEmptySlot && !targetReplaceUid && (
-                          <div className="text-[11px] font-bold text-[#B45309]">
+                          <div className="text-[11px] font-semibold text-[#B45309]">
                             Улей полон — купите слот или включите замену выбранной пчелы во вкладке «Рой».
                           </div>
                         )}
@@ -2600,8 +2583,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         </button>
                       </div>
                     ) : (
-                      <div className="space-y-2 pt-1 border-t border-[#E2E8F0]">
-                        <div className="text-[11px] font-num font-bold text-[#047857]">
+                      <div className="space-y-2 pt-2 border-t border-[#E6DFD0]">
+                        <div className="text-[11px] font-num font-semibold text-[#047857]">
                           Бонусы драйвов: +{Math.round(digitalBonuses.redPollenBonus * 100)}% красн. · +{Math.round(digitalBonuses.bluePollenBonus * 100)}% син. · +{Math.round(digitalBonuses.whitePollenBonus * 100)}% бел. · +{Math.round(digitalBonuses.pollenBonus * 100)}% всей пыльцы · +{Math.round(digitalBonuses.attackBonus * 100)}% атаки
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
@@ -2624,18 +2607,18 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                   setRecentActionNotice(`Цифровая пчела усилена: +1 ${lbl} драйв!`);
                                   onEnhanceDigitalBee(dId);
                                 }}
-                                className={`p-2 rounded-xl border-2 text-left text-xs font-num transition-colors ${
+                                className={`p-2 rounded-xl border text-left text-xs font-num transition-colors ${
                                   canFeed
                                     ? 'bg-[#F8FAFC] hover:bg-[#F0F9FF] cursor-pointer'
                                     : 'bg-slate-100 opacity-55 cursor-not-allowed'
                                 }`}
-                                style={{ borderColor: col }}
+                                style={{ borderColor: `${col}66` }}
                               >
-                                <div className="font-display font-extrabold text-[#0F172A] flex items-center justify-between">
+                                <div className="font-display font-bold text-[#0F172A] flex items-center justify-between">
                                   <span>+1 {lbl}</span>
                                   <span>{cnt}/{DIGITAL_BEE_MAX_DRIVES_PER_COLOR}</span>
                                 </div>
-                                <div className="text-[10px] font-bold text-[#475569]">
+                                <div className="text-[10px] text-[#475569]">
                                   В сумке: {owned} шт.
                                 </div>
                               </button>
@@ -2647,8 +2630,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   </div>
 
                   {/* Drives Cog Shop */}
-                  <div className="space-y-2.5 pt-2 border-t-2 border-[#D97706]/30">
-                    <h3 className="text-sm font-display font-extrabold text-[#0369A1]">
+                  <div className="space-y-2 pt-2 border-t border-[#E6DFD0]">
+                    <h3 className="text-xs font-display font-bold uppercase tracking-wider text-[#0369A1]">
                       Магазин Драйвов (за шестерёнки)
                     </h3>
                     {ROBO_DRIVE_OFFERS.map((offer) => {
@@ -2659,17 +2642,17 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       return (
                         <div
                           key={offer.itemId}
-                          className="flex items-center justify-between gap-3 p-3 rounded-2xl border-[2.5px] bg-white shadow-2xs"
-                          style={{ borderColor: def.color }}
+                          className="flex items-center justify-between gap-3 p-3 sheet-card"
+                          style={{ borderColor: `${def.color}55` }}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <HotbarItemSvgIcon itemId={offer.itemId} className="w-8 h-8 shrink-0" />
                             <div className="min-w-0">
-                              <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5">
+                              <div className="font-display font-bold text-sm text-[#1E1813] flex items-center gap-1.5">
                                 <span>{def.name}</span>
                                 <span className="text-xs font-num text-[#047857]">({owned} шт.)</span>
                               </div>
-                              <div className="text-[11px] font-medium text-[#475569] leading-snug">
+                              <div className="text-[11px] text-[#6B5E50] leading-snug">
                                 {offer.description}
                               </div>
                             </div>
@@ -2724,13 +2707,13 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
           return (
             <div className="space-y-4">
               {/* 10-Slot Hotbar Configurator */}
-              <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-2.5 shadow-2xs">
+              <div className="p-3.5 sheet-card space-y-2.5">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-display font-extrabold text-[#3B2313] flex items-center gap-1.5">
+                  <span className="font-display font-bold text-[#1E1813] flex items-center gap-1.5">
                     <Package className="w-4 h-4 text-[#D97706]" />
                     <span>Панель 1–0 (перетащите или выберите слот)</span>
                   </span>
-                  <span className="font-bold text-[#B45309]">
+                  <span className="font-bold font-num text-[#B45309]">
                     Цель: [{targetHotbarSlot === 9 ? '0' : targetHotbarSlot + 1}]
                   </span>
                 </div>
@@ -2765,13 +2748,13 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             ? 'Спринклер'
                             : (def?.name ?? slotItemId)
                         }
-                        className={`relative h-12 rounded-xl border-[2.5px] flex flex-col items-center justify-center cursor-pointer transition-transform ${
+                        className={`relative h-12 rounded-xl border flex flex-col items-center justify-center cursor-pointer transition-[border-color,background-color] ${
                           selected
-                            ? 'bg-[#FEF3C7] border-[#B45309] ring-2 ring-[#F59E0B]'
-                            : 'bg-[#FFFDF7] border-[#D97706]/55 hover:bg-[#FFFBEB]'
+                            ? 'bg-[#FFFBEB] border-amber-400 ring-1 ring-amber-400'
+                            : 'bg-[#FAF8F4] border-[#E6DFD0] hover:bg-[#F3ECE0]'
                         }`}
                       >
-                        <span className="absolute top-0.5 left-1 text-[9px] font-num font-extrabold text-[#92400E] leading-none">
+                        <span className="absolute top-0.5 left-1 text-[9px] font-num font-bold text-[#8A5A19] leading-none">
                           {keyHint}
                         </span>
                         <HotbarItemSvgIcon
@@ -2779,14 +2762,14 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           sprinklerId={save.sprinklerId}
                           className="w-6 h-6"
                         />
-                        <span className="absolute bottom-0.5 right-0.5 text-[9px] font-num font-extrabold px-1 rounded bg-[#3B2313] text-[#FEF3C7] leading-none">
+                        <span className="absolute bottom-0.5 right-0.5 text-[9px] font-num font-bold px-1 rounded bg-[#1E1813] text-[#FEF3C7] leading-none">
                           {slotItemId === 'sprinkler' ? 'СПР' : count}
                         </span>
                       </button>
                     );
                   })}
                 </div>
-                <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-[#78350F]">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B5E50]">
                   <span>Нажмите слот выше, затем «В [слот]» у нужного предмета.</span>
                   <button
                     type="button"
@@ -2794,7 +2777,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       DEFAULT_HOTBAR_SLOTS.forEach((defId, i) => onAssignHotbarSlot(i, defId));
                       setRecentActionNotice('Панель сброшена на стандартную!');
                     }}
-                    className="px-2 py-0.5 rounded-lg bg-[#FFF8E1] border border-[#D97706]/50 font-bold text-[#92400E] hover:bg-amber-100 cursor-pointer shrink-0"
+                    className="px-2 py-0.5 rounded-lg bg-[#FAF8F4] border border-[#E6DFD0] font-semibold text-[#6B5E50] hover:bg-[#EFEAE0] cursor-pointer shrink-0"
                   >
                     Сброс
                   </button>
@@ -2802,7 +2785,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               </div>
 
               {/* Category Filter */}
-              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#FFF8E1] border-2 border-[#D97706]">
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#EFEAE0]">
                 {(
                   [
                     ['all', 'Все'],
@@ -2817,10 +2800,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     key={cat}
                     type="button"
                     onClick={() => setInventoryCategory(cat)}
-                    className={`py-1.5 px-1 rounded-xl font-display font-extrabold text-[11px] cursor-pointer truncate ${
+                    className={`py-1.5 px-1 rounded-xl font-display font-bold text-[11px] cursor-pointer truncate ${
                       inventoryCategory === cat
-                        ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                        : 'text-[#78350F] hover:bg-white'
+                        ? 'bg-white text-[#1E1813] shadow-[0_1px_3px_rgba(30,24,19,0.08)]'
+                        : 'text-[#6B5E50] hover:text-[#1E1813]'
                     }`}
                   >
                     {lbl}
@@ -2830,14 +2813,14 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
               {inventoryCategory === 'stickers' ? (
                 <div className="space-y-2.5">
-                  <div className="p-3 rounded-2xl bg-gradient-to-b from-[#FDF4FF] to-[#FAE8FF] border-[2.5px] border-[#A855F7] space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs font-display font-extrabold text-[#6B21A8]">
+                  <div className="p-3.5 rounded-2xl bg-gradient-to-b from-[#FDF4FF] to-[#FAF5FF] border border-purple-200 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs font-display font-bold text-[#6B21A8]">
                       <span>Стопка наклеек (Sticker Stack)</span>
                       <span className="font-num">
                         {stickerBonuses.stackedCount} / {STICKERS.length} · +{stickerBonuses.stackedCount}% пыльцы
                       </span>
                     </div>
-                    <div className="text-[11px] font-bold text-[#7E22CE] font-num">
+                    <div className="text-[11px] text-[#7E22CE] font-num">
                       Накоплено в сумке: {stickerBonuses.totalOwnedCount} шт. · Вложите каждый уникальный стикер в стопку ради награды и вечного баффа!
                     </div>
                   </div>
@@ -2850,30 +2833,30 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={sticker.id}
-                        className={`flex items-center justify-between gap-2.5 p-3 rounded-2xl border-2 shadow-2xs ${
+                        className={`flex items-center justify-between gap-2.5 p-3 rounded-2xl border ${
                           stacked
-                            ? 'bg-gradient-to-b from-[#FFFFFF] to-[#ECFDF5] border-[#10B981]'
+                            ? 'bg-[#F7FEF9] border-emerald-200'
                             : owned > 0
                               ? `${rStyle.bg} ${rStyle.border}`
-                              : 'bg-[#F5F5F4]/80 border-[#D6D3D1] opacity-80'
+                              : 'bg-[#FAF8F4] border-[#E6DFD0] opacity-75'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <StickerSvgIcon stickerId={sticker.id} className="w-10 h-10 shrink-0" />
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-xs text-[#3B2313] flex items-center gap-1.5 flex-wrap">
+                            <div className="font-display font-bold text-xs text-[#1E1813] flex items-center gap-1.5 flex-wrap">
                               <span>{sticker.name}</span>
-                              <span className={`text-[10px] font-bold ${rStyle.labelColor}`}>
+                              <span className={`text-[10px] font-semibold ${rStyle.labelColor}`}>
                                 {sticker.rarityLabel}
                               </span>
                               {owned > 0 && (
                                 <span className="font-num text-[#047857]">×{owned}</span>
                               )}
                             </div>
-                            <div className="text-[11px] font-bold text-[#047857]">
+                            <div className="text-[11px] font-semibold text-[#047857]">
                               Бонус: {sticker.stackBonusLabel} (+1% пыльцы)
                             </div>
-                            <div className="text-[10px] font-medium text-[#78350F]">
+                            <div className="text-[10px] text-[#6B5E50]">
                               Где найти: {sticker.sourceHint}
                             </div>
                           </div>
@@ -2908,7 +2891,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </div>
               ) : (
                 /* Inventory Items List */
-                <div className="space-y-2">
+                <div className="sheet-card divide-y divide-[#EFEAE0]">
                   {visibleItems.map((itemId) => {
                     const def = UNIFIED_ITEM_DEFS[itemId];
                     const count = getItemCount(save, itemId);
@@ -2921,14 +2904,12 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     return (
                       <div
                         key={`inv-item-${itemId}`}
-                        className={`flex items-center justify-between gap-2.5 p-3 rounded-2xl border-2 shadow-2xs ${
-                          count > 0
-                            ? 'bg-white border-[#D97706]/65'
-                            : 'bg-[#F5F5F4]/80 border-[#D6D3D1] opacity-70'
+                        className={`flex items-center justify-between gap-2.5 p-3 ${
+                          count > 0 ? '' : 'opacity-55'
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-[#FFFBEB] border border-[#D97706]/40 flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-xl bg-[#FAF8F4] border border-[#E6DFD0] flex items-center justify-center shrink-0">
                             {canAssign ? (
                               <HotbarItemSvgIcon
                                 itemId={itemId as HotbarAssignableId}
@@ -2943,22 +2924,22 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               />
                             ) : (
                               <span
-                                className="w-5 h-5 rounded-full border border-[#2D1B0E]/40"
+                                className="w-4 h-4 rounded-full"
                                 style={{ backgroundColor: def.color }}
                               />
                             )}
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-extrabold text-xs text-[#3B2313] flex items-center gap-1.5 flex-wrap">
+                            <div className="font-display font-bold text-xs text-[#1E1813] flex items-center gap-1.5 flex-wrap">
                               <span>{def.name}</span>
                               <span className="font-num text-[#047857]">×{count}</span>
                               {assignedIdx >= 0 && (
-                                <span className="px-1.5 py-0.5 rounded bg-[#FEF3C7] border border-[#D97706]/50 text-[10px] font-num text-[#92400E]">
+                                <span className="px-1.5 py-0.5 rounded-md bg-[#FBF7EE] border border-[#E6DFD0] text-[10px] font-num text-[#8A5A19]">
                                   Слот [{assignedIdx === 9 ? '0' : assignedIdx + 1}]
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] font-medium text-[#78350F] leading-snug">
+                            <div className="text-[11px] text-[#6B5E50] leading-snug">
                               {def.description}
                             </div>
                           </div>
@@ -2971,7 +2952,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 setRecentActionNotice(`Использовано: ${def.name}`);
                                 onUseBoostItem(itemId);
                               }}
-                              className="px-2.5 py-1.5 rounded-xl bg-gradient-to-b from-[#4ADE80] to-[#16A34A] text-white text-stroke-sm border-2 border-[#14532D] text-[11px] font-display font-extrabold cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-display font-bold cursor-pointer transition-colors"
                             >
                               Прим.
                             </button>
@@ -2985,7 +2966,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                   `${def.shortName} → слот [${targetHotbarSlot === 9 ? '0' : targetHotbarSlot + 1}]`,
                                 );
                               }}
-                              className="px-2.5 py-1.5 rounded-xl bg-[#FFF8E1] hover:bg-amber-100 border-2 border-[#D97706] text-[11px] font-display font-extrabold text-[#3B2313] cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-xl bg-[#FAF8F4] hover:bg-[#EFEAE0] border border-[#E6DFD0] text-[11px] font-display font-bold text-[#1E1813] cursor-pointer"
                             >
                               В [{targetHotbarSlot === 9 ? '0' : targetHotbarSlot + 1}]
                             </button>
@@ -3010,14 +2991,11 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
             hud={hud}
             onTeleportToField={onTeleportToField}
             onTeleportToHive={onTeleportToHive}
-            onLaunchCannon={onLaunchCannon}
             onPlantMagicBean={onPlantMagicBean}
             onStartHoneystorm={onStartHoneystorm}
             onStartStickBug={onStartStickBug}
             onStartMeteorShower={onStartMeteorShower}
             onStartGumdropRain={onStartGumdropRain}
-            onToggleBeesmas={onToggleBeesmas}
-            onClaimBeesmasGift={onClaimBeesmasGift}
             onOpenMemoryMatch={onOpenMemoryMatch}
             onClaimFreeAntPass={onClaimFreeAntPass}
             onBuyAntPass={onBuyAntPass}
@@ -3025,8 +3003,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
           />
         )}
 
-        {/* TAB 4: NPC BEARS, QUESTS, BADGES & MASTERY */}
-        {tab === 'quests' && (() => {
+        {/* TAB 4: BADGES & MASTERY RANKS */}
+        {tab === 'ranks' && (() => {
           const claimableBadges = getClaimableBadgesCount(save);
           const badgeViews = getBadgeViews(save);
           const badgeBonuses = getBadgeBonuses(save);
@@ -3037,28 +3015,17 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
           return (
             <div className="space-y-3.5">
-              <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#FFF8E1] border-2 border-[#D97706]">
+              <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#E8DFCE]">
                 <button
                   type="button"
-                  onClick={() => setQuestsSection('bears')}
-                  className={`py-2 px-1.5 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors ${
-                    questsSection === 'bears'
-                      ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                      : 'text-[#78350F] hover:bg-white'
+                  onClick={() => setRanksSection('badges')}
+                  className={`relative py-2 px-2 rounded-xl font-display font-bold text-xs cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
+                    ranksSection === 'badges'
+                      ? 'bg-white text-[#1E1813] shadow-[0_1px_4px_rgba(30,24,19,0.12)]'
+                      : 'text-[#625648] hover:text-[#1E1813]'
                   }`}
                 >
-                  Квесты
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setQuestsSection('badges')}
-                  className={`relative py-2 px-1.5 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors inline-flex items-center justify-center gap-1 ${
-                    questsSection === 'badges'
-                      ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                      : 'text-[#78350F] hover:bg-white'
-                  }`}
-                >
-                  <Award className="w-3.5 h-3.5 shrink-0" />
+                  <Award className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>Значки ({badgeBonuses.claimedTiersCount}/40)</span>
                   {claimableBadges > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-num leading-none">
@@ -3068,14 +3035,14 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setQuestsSection('mastery')}
-                  className={`relative py-2 px-1.5 rounded-xl font-display font-extrabold text-xs cursor-pointer transition-colors inline-flex items-center justify-center gap-1 ${
-                    questsSection === 'mastery'
-                      ? 'bg-amber-400 text-[#3B2313] shadow-2xs'
-                      : 'text-[#78350F] hover:bg-white'
+                  onClick={() => setRanksSection('mastery')}
+                  className={`relative py-2 px-2 rounded-xl font-display font-bold text-xs cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
+                    ranksSection === 'mastery'
+                      ? 'bg-white text-[#1E1813] shadow-[0_1px_4px_rgba(30,24,19,0.12)]'
+                      : 'text-[#625648] hover:text-[#1E1813]'
                   }`}
                 >
-                  <Trophy className="w-3.5 h-3.5 shrink-0" />
+                  <Trophy className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>Мастерство</span>
                   {masterySummary.claimableMilestones > 0 && (
                     <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-num leading-none">
@@ -3085,148 +3052,17 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 </button>
               </div>
 
-              {questsSection === 'bears' ? (
-                <>
-                  <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#D97706] grid grid-cols-3 gap-2 text-xs font-num shadow-2xs">
-                    <div className="flex items-center gap-1.5 font-bold text-[#78350F]">
-                      <ScrollText className="w-4 h-4 text-[#D97706] shrink-0" />
-                      <span>Квестов: <b className="text-[#3B2313]">{save.stats.questsCompleted ?? 0}</b></span>
-                    </div>
-                    <div className="flex items-center gap-1.5 font-bold text-[#78350F]">
-                      <Swords className="w-4 h-4 text-[#E11D48] shrink-0" />
-                      <span>Мобов: <b className="text-[#3B2313]">{save.stats.mobsDefeated ?? 0}</b></span>
-                    </div>
-                    <div className="text-right font-bold text-[#78350F]">
-                      Боссы: <b className="text-[#B45309]">{save.stats.bossesDefeated ?? 0}</b>
-                    </div>
-                  </div>
-
-                  {BEARS.map((bear) => {
-                    const view = getBearQuestView(save, bear.id);
-                    return (
-                      <div
-                        key={bear.id}
-                        className="p-4 rounded-2xl border-[2.5px] bg-white space-y-3 shadow-[0_3px_0_rgba(45,27,14,0.12)]"
-                        style={{ borderColor: view.isComplete ? '#10B981' : bear.accentColor }}
-                      >
-                        <div className="flex items-center justify-between gap-2.5">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <BearAvatarIcon bearId={bear.id} className="w-12 h-12" />
-                            <div className="min-w-0">
-                              <div className="font-display font-extrabold text-base text-[#3B2313] truncate">
-                                {bear.name}
-                              </div>
-                              <div className="text-xs font-extrabold text-[#92400E]">
-                                {bear.role} · Сдано: {view.completedCount}
-                              </div>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() => onOpenBearDialog(bear.id)}
-                            className="px-3 py-1.5 rounded-xl bg-[#FFFBEB] hover:bg-amber-100 border-2 border-[#D97706] text-[#3B2313] text-xs font-display font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                            <span>Диалог</span>
-                          </button>
-                        </div>
-
-                        {view.quest ? (
-                          <>
-                            <div className="text-sm font-display font-extrabold text-[#B45309]">
-                              {view.quest.title}
-                            </div>
-
-                            <div className="space-y-2">
-                              {view.objectives.map((obj) => {
-                                const cur = Math.min(
-                                  obj.target,
-                                  Math.floor(view.progress[obj.id] ?? 0),
-                                );
-                                const pct = Math.min(
-                                  100,
-                                  Math.round((cur / Math.max(1, obj.target)) * 100),
-                                );
-                                const done = cur >= obj.target;
-                                return (
-                                  <div key={obj.id} className="space-y-1">
-                                    <div className="flex items-center justify-between gap-2 text-xs">
-                                      <span className={done ? 'text-[#047857] font-extrabold' : 'text-[#3B2313] font-bold'}>
-                                        {obj.label}
-                                      </span>
-                                      <span className="font-num font-extrabold text-[#92400E] shrink-0">
-                                        {formatNum(cur)} / {formatNum(obj.target)}
-                                      </span>
-                                    </div>
-                                    <div className="w-full h-2 bg-[#E7DEC8] rounded-full overflow-hidden border border-[#92400E]/25">
-                                      <div
-                                        className={`h-full ${done ? 'bg-emerald-500' : 'bg-amber-500'}`}
-                                        style={{ width: `${pct}%` }}
-                                      />
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 pt-1 text-xs font-num">
-                              <div className="font-bold text-[#78350F] truncate">
-                                Награда:{' '}
-                                {[
-                                  view.quest.reward.honey
-                                    ? `+${formatNum(view.quest.reward.honey)} мёда`
-                                    : null,
-                                  view.quest.reward.treats
-                                    ? `+${view.quest.reward.treats} угощ.`
-                                    : null,
-                                  view.quest.reward.tickets
-                                    ? `+${view.quest.reward.tickets} 🎫`
-                                    : null,
-                                  view.quest.reward.eggId
-                                    ? EGG_BY_ID[view.quest.reward.eggId].name
-                                    : null,
-                                  view.quest.reward.starTreats ? '★ Звёздн.' : null,
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </div>
-                              {view.isComplete && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setRecentActionNotice(
-                                      `Квест «${view.quest?.title}» выполнен!`,
-                                    );
-                                    onClaimBearQuest(bear.id);
-                                  }}
-                                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-b from-[#4ADE80] to-[#16A34A] hover:brightness-105 text-white text-stroke-sm border-2 border-[#14532D] font-display font-extrabold text-xs shrink-0 cursor-pointer"
-                                >
-                                  Забрать!
-                                </button>
-                              )}
-                            </div>
-                          </>
-                        ) : (
-                          <div className="text-xs text-[#047857] font-extrabold">
-                            Все задания этого медведя выполнены!
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </>
-              ) : questsSection === 'badges' ? (
+              {ranksSection === 'badges' ? (
                 <div className="space-y-3">
-                  <div className="p-3 rounded-2xl bg-white border-[2.5px] border-[#D97706] text-xs space-y-1">
-                    <div className="flex items-center justify-between font-display font-extrabold text-[#3B2313]">
-                      <span>Значки пасеки (Кадет → Грандмастер)</span>
-                      <span className="font-num text-[#047857]">
-                        {badgeBonuses.claimedTiersCount} / 40 рангов
+                  <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#231C16] to-[#342920] text-white border border-amber-400/40 shadow-sm space-y-1">
+                    <div className="flex items-center justify-between font-display font-bold text-xs">
+                      <span className="text-amber-300">Значки пасеки (Кадет → Грандмастер)</span>
+                      <span className="font-num text-emerald-300">
+                        {badgeBonuses.claimedTiersCount} / 40
                       </span>
                     </div>
-                    <div className="text-[#78350F] font-medium">
-                      Забирайте достигнутые ранги значков ради билетов, редких предметов и постоянных пассивных бонусов!
+                    <div className="text-[11px] text-amber-100/85">
+                      Собирайте ранги ради билетов и постоянных бонусов к сбору, меду и атаке!
                     </div>
                   </div>
 
@@ -3238,33 +3074,53 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     );
                     const allClaimed =
                       v.claimedTier === v.badge.tiers.length && !v.nextClaimableTier;
+                    const rankPillBg =
+                      v.claimedTier >= 5
+                        ? 'bg-gradient-to-r from-cyan-500 to-purple-600 text-white border-cyan-300'
+                        : v.claimedTier === 4
+                          ? 'bg-cyan-600 text-white border-cyan-400'
+                          : v.claimedTier === 3
+                            ? 'bg-amber-400 text-[#1F150A] border-amber-600'
+                            : v.claimedTier === 2
+                              ? 'bg-slate-200 text-slate-900 border-slate-400'
+                              : v.claimedTier === 1
+                                ? 'bg-amber-700 text-white border-amber-900'
+                                : 'bg-[#EFE9DB] text-[#625648] border-[#D9CEB9]';
 
                     return (
                       <div
                         key={v.badge.id}
-                        className="p-3.5 rounded-2xl border-[2.5px] bg-white space-y-2 shadow-2xs"
+                        className="p-3.5 rounded-2xl border-2 space-y-2.5 shadow-sm transition-colors"
                         style={{
-                          borderColor: v.nextClaimableTier ? '#10B981' : v.badge.color,
+                          background: v.nextClaimableTier
+                            ? 'linear-gradient(180deg, #ECFDF5 0%, #FFFFFF 100%)'
+                            : `linear-gradient(180deg, ${v.badge.color}16 0%, #FFFFFF 48%)`,
+                          borderColor: v.nextClaimableTier ? '#10B981' : `${v.badge.color}88`,
                         }}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-display font-extrabold text-sm text-[#3B2313] flex items-center gap-1.5 flex-wrap">
-                              <span
-                                className="w-3.5 h-3.5 rounded-full inline-block border border-[#2D1B0E]/30 shrink-0"
-                                style={{ backgroundColor: v.badge.color }}
-                              />
-                              <span>{v.badge.name}</span>
-                              <span className="text-[11px] font-num px-1.5 py-0.5 rounded bg-[#FFF8E1] border border-[#D97706]/40 text-[#B45309]">
-                                {v.activeTierDef ? v.activeTierDef.rankName : 'Новичок'}
-                              </span>
-                            </div>
-                            <div className="text-xs font-medium text-[#78350F] mt-0.5">
-                              {v.badge.description}
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <BadgeMedalSvgIcon
+                              color={v.badge.color}
+                              tier={v.claimedTier}
+                              className="w-10 h-10 shrink-0 drop-shadow-xs"
+                            />
+                            <div className="min-w-0">
+                              <div className="font-display font-extrabold text-sm text-[#1E1813] flex items-center gap-1.5 flex-wrap">
+                                <span>{v.badge.name}</span>
+                                <span
+                                  className={`text-[10px] font-display font-bold px-2 py-0.5 rounded-md border ${rankPillBg}`}
+                                >
+                                  {v.activeTierDef ? v.activeTierDef.rankName : 'Без ранга'}
+                                </span>
+                              </div>
+                              <div className="text-xs font-medium text-[#5A4E41] mt-0.5">
+                                {v.badge.description}
+                              </div>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
+                          <div className="flex items-center gap-0.5 shrink-0 pt-1">
                             {v.badge.tiers.map((t) => {
                               const claimed = t.tier <= v.claimedTier;
                               const reached = t.tier <= v.unlockedTier;
@@ -3272,12 +3128,12 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 <span
                                   key={t.tier}
                                   title={`${t.rankName} (${formatNum(t.target)}): ${t.bonusLabel}`}
-                                  className={`text-sm leading-none ${
+                                  className={`text-sm leading-none drop-shadow-2xs ${
                                     claimed
                                       ? 'text-amber-500'
                                       : reached
                                         ? 'text-emerald-500'
-                                        : 'text-[#D6D3D1]'
+                                        : 'text-[#D6CEC2]'
                                   }`}
                                 >
                                   ★
@@ -3289,18 +3145,18 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-xs font-num">
-                            <span className="font-bold text-[#78350F]">
+                            <span className="font-semibold text-[#4A4036]">
                               {allClaimed
-                                ? 'Все ранги получены!'
-                                : `Цель (${displayTier.rankName}): ${displayTier.bonusLabel}`}
+                                ? 'Максимальный ранг!'
+                                : `${displayTier.rankName}: ${displayTier.bonusLabel}`}
                             </span>
-                            <span className="font-extrabold text-[#3B2313]">
+                            <span className="font-extrabold text-[#1E1813]">
                               {formatNum(v.value)} / {formatNum(displayTier.target)}
                             </span>
                           </div>
-                          <div className="w-full h-2 bg-[#E7DEC8] rounded-full overflow-hidden border border-[#92400E]/25">
+                          <div className="w-full h-2.5 bg-[#E6DDD0] rounded-full overflow-hidden border border-black/10">
                             <div
-                              className="h-full transition-[width] duration-200"
+                              className="h-full bss-gloss transition-[width] duration-200 rounded-full"
                               style={{
                                 width: `${allClaimed ? 100 : pct}%`,
                                 backgroundColor: v.nextClaimableTier
@@ -3312,10 +3168,16 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between gap-2 text-xs font-num">
-                          <div className="font-bold text-[#047857]">
+                          <div
+                            className="font-bold px-2 py-0.5 rounded-md"
+                            style={{
+                              backgroundColor: v.activeTierDef ? `${v.badge.color}20` : '#F3EDE1',
+                              color: v.activeTierDef ? '#1E1813' : '#6B5E50',
+                            }}
+                          >
                             {v.activeTierDef
-                              ? `Активно: ${v.activeTierDef.bonusLabel}`
-                              : 'Активно: пока нет'}
+                              ? `Бонус: ${v.activeTierDef.bonusLabel}`
+                              : 'Нет активного бонуса'}
                           </div>
                           {v.nextClaimableTier && (
                             <button
@@ -3339,102 +3201,102 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               ) : (
                 <div className="space-y-3.5">
                   {/* Mastery Rank Card */}
-                  <div className="p-4 rounded-2xl bg-gradient-to-b from-[#FFFBEB] to-[#FEF3C7] border-[2.5px] border-[#D97706] space-y-2.5 shadow-2xs">
+                  <div className="p-4 rounded-2xl bg-gradient-to-b from-[#FFFDF7] to-[#FEF7E5] border border-amber-200 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-[11px] font-display font-extrabold text-[#92400E] uppercase tracking-wide">
+                        <div className="text-[11px] font-display font-bold text-[#8A5A19] uppercase tracking-wider">
                           Ранг Пчеловода ({masterySummary.rank.rank}/10)
                         </div>
-                        <div className="font-display font-extrabold text-lg text-[#3B2313]">
+                        <div className="font-display font-extrabold text-lg text-[#1E1813]">
                           {masterySummary.rank.title}
                         </div>
                       </div>
-                      <div className="px-2.5 py-1 rounded-xl bg-white border-2 border-[#D97706] text-xs font-num font-extrabold text-[#B45309] shrink-0">
+                      <div className="px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-xs font-num font-bold text-[#B45309] shrink-0">
                         {masterySummary.points} MP
                       </div>
                     </div>
 
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-xs font-num">
-                        <span className="font-bold text-[#78350F]">
+                        <span className="text-[#6B5E50]">
                           {masterySummary.nextRank
                             ? `До ранга ${masterySummary.nextRank.rank} («${masterySummary.nextRank.title}»)`
                             : 'Максимальный ранг мастерства достигнут!'}
                         </span>
-                        <span className="font-extrabold text-[#3B2313]">
+                        <span className="font-bold text-[#1E1813]">
                           {masterySummary.nextRank
                             ? `${masterySummary.points} / ${masterySummary.nextRank.requiredPoints} MP`
                             : 'MAX'}
                         </span>
                       </div>
-                      <div className="w-full h-2.5 bg-[#E7DEC8] rounded-full overflow-hidden border border-[#92400E]/30">
+                      <div className="w-full h-2 bg-[#EFEAE0] rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-[width] duration-200"
+                          className="h-full bg-gradient-to-r from-amber-500 to-emerald-500 transition-[width] duration-200 rounded-full"
                           style={{ width: `${Math.round(masterySummary.progressRatio * 100)}%` }}
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-num">
-                      <div className="px-2 py-1.5 rounded-xl bg-white border border-[#D97706]/50 font-bold text-[#047857]">
+                      <div className="px-2 py-1.5 rounded-lg bg-white border border-[#E6DFD0] font-semibold text-[#047857]">
                         +{Math.round(masterySummary.bonuses.pollenBonus * 100)}% пыльца
                       </div>
-                      <div className="px-2 py-1.5 rounded-xl bg-white border border-[#D97706]/50 font-bold text-[#0284C7]">
+                      <div className="px-2 py-1.5 rounded-lg bg-white border border-[#E6DFD0] font-semibold text-[#0284C7]">
                         +{Math.round(masterySummary.bonuses.capacityBonus * 100)}% рюкзак
                       </div>
-                      <div className="px-2 py-1.5 rounded-xl bg-white border border-[#D97706]/50 font-bold text-[#B45309]">
+                      <div className="px-2 py-1.5 rounded-lg bg-white border border-[#E6DFD0] font-semibold text-[#B45309]">
                         +{Math.round(masterySummary.bonuses.convertBonus * 100)}% конверт.
                       </div>
-                      <div className="px-2 py-1.5 rounded-xl bg-white border border-[#D97706]/50 font-bold text-[#BE123C]">
+                      <div className="px-2 py-1.5 rounded-lg bg-white border border-[#E6DFD0] font-semibold text-[#BE123C]">
                         +{Math.round(masterySummary.bonuses.attackBonus * 100)}% атака
                       </div>
                     </div>
                   </div>
 
                   {/* Collection Index Card */}
-                  <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-2.5 shadow-2xs">
+                  <div className="p-3.5 sheet-card space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-display font-extrabold text-sm text-[#3B2313]">
+                      <span className="font-display font-bold text-sm text-[#1E1813]">
                         Индекс коллекции
                       </span>
-                      <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-500 text-xs font-num font-extrabold text-emerald-800">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-xs font-num font-bold text-emerald-700">
                         {collection.overallPercent}%
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs font-num">
-                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
-                        <span className="font-bold text-[#78350F]">Виды пчёл</span>
-                        <span className="font-extrabold text-[#3B2313]">
+                      <div className="p-2 rounded-xl bg-[#FAF8F4] border border-[#EFEAE0] flex items-center justify-between">
+                        <span className="text-[#6B5E50]">Виды пчёл</span>
+                        <span className="font-bold text-[#1E1813]">
                           {collection.uniqueBeesOwned}/{collection.totalBeesSpecies} (★{collection.uniqueGiftedOwned})
                         </span>
                       </div>
-                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
-                        <span className="font-bold text-[#78350F]">Поля</span>
-                        <span className="font-extrabold text-[#3B2313]">
+                      <div className="p-2 rounded-xl bg-[#FAF8F4] border border-[#EFEAE0] flex items-center justify-between">
+                        <span className="text-[#6B5E50]">Поля</span>
+                        <span className="font-bold text-[#1E1813]">
                           {collection.unlockedFieldsCount}/{collection.totalFieldsCount}
                         </span>
                       </div>
-                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
-                        <span className="font-bold text-[#78350F]">Снаряжение</span>
-                        <span className="font-extrabold text-[#3B2313]">
+                      <div className="p-2 rounded-xl bg-[#FAF8F4] border border-[#EFEAE0] flex items-center justify-between">
+                        <span className="text-[#6B5E50]">Снаряжение</span>
+                        <span className="font-bold text-[#1E1813]">
                           {collection.unlockedGearCount}/{collection.totalGearCount}
                         </span>
                       </div>
-                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
-                        <span className="font-bold text-[#78350F]">Амулеты</span>
-                        <span className="font-extrabold text-[#3B2313]">
+                      <div className="p-2 rounded-xl bg-[#FAF8F4] border border-[#EFEAE0] flex items-center justify-between">
+                        <span className="text-[#6B5E50]">Амулеты</span>
+                        <span className="font-bold text-[#1E1813]">
                           {collection.amuletsOwned}/{collection.totalAmulets}
                         </span>
                       </div>
-                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
-                        <span className="font-bold text-[#78350F]">Значки</span>
-                        <span className="font-extrabold text-[#3B2313]">
+                      <div className="p-2 rounded-xl bg-[#FAF8F4] border border-[#EFEAE0] flex items-center justify-between">
+                        <span className="text-[#6B5E50]">Значки</span>
+                        <span className="font-bold text-[#1E1813]">
                           {collection.claimedBadgeTiers}/{collection.totalBadgeTiers}
                         </span>
                       </div>
-                      <div className="p-2 rounded-xl bg-[#FFFBEB] border border-[#D97706]/35 flex items-center justify-between">
-                        <span className="font-bold text-[#78350F]">Стикеры</span>
-                        <span className="font-extrabold text-[#3B2313]">
+                      <div className="p-2 rounded-xl bg-[#FAF8F4] border border-[#EFEAE0] flex items-center justify-between">
+                        <span className="text-[#6B5E50]">Стикеры</span>
+                        <span className="font-bold text-[#1E1813]">
                           {collection.stackedStickers}/{collection.totalStickers}
                         </span>
                       </div>
@@ -3442,41 +3304,41 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   </div>
 
                   {/* Swarm Stat Summary */}
-                  <div className="p-3.5 rounded-2xl bg-white border-[2.5px] border-[#D97706] space-y-2 shadow-2xs">
-                    <div className="font-display font-extrabold text-sm text-[#3B2313]">
+                  <div className="p-3.5 sheet-card space-y-2">
+                    <div className="font-display font-bold text-sm text-[#1E1813]">
                       Итоговые характеристики роя
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs font-num">
-                      <div className="flex items-center justify-between text-[#78350F]">
+                      <div className="flex items-center justify-between text-[#6B5E50]">
                         <span>Рюкзак</span>
-                        <b className="text-[#3B2313]">{formatNum(playerStats.capacity)}</b>
+                        <b className="text-[#1E1813]">{formatNum(playerStats.capacity)}</b>
                       </div>
-                      <div className="flex items-center justify-between text-[#78350F]">
+                      <div className="flex items-center justify-between text-[#6B5E50]">
                         <span>Конверт./с</span>
-                        <b className="text-[#3B2313]">{formatNum(playerStats.convertRatePerSec)}</b>
+                        <b className="text-[#1E1813]">{formatNum(playerStats.convertRatePerSec)}</b>
                       </div>
-                      <div className="flex items-center justify-between text-[#78350F]">
+                      <div className="flex items-center justify-between text-[#6B5E50]">
                         <span>Коэф. сбора</span>
-                        <b className="text-[#3B2313]">×{playerStats.gatherCoeff.toFixed(2)}</b>
+                        <b className="text-[#1E1813]">×{playerStats.gatherCoeff.toFixed(2)}</b>
                       </div>
-                      <div className="flex items-center justify-between text-[#78350F]">
+                      <div className="flex items-center justify-between text-[#6B5E50]">
                         <span>Атака роя</span>
                         <b className="text-[#BE123C]">×{playerStats.attackMult.toFixed(2)}</b>
                       </div>
-                      <div className="flex items-center justify-between text-[#78350F]">
+                      <div className="flex items-center justify-between text-[#6B5E50]">
                         <span>HP / Защита</span>
                         <b className="text-[#047857]">
                           {playerStats.maxHp} · {Math.round(playerStats.defenseRatio * 100)}%
                         </b>
                       </div>
-                      <div className="flex items-center justify-between text-[#78350F]">
+                      <div className="flex items-center justify-between text-[#6B5E50]">
                         <span>Крит</span>
                         <b className="text-[#B45309]">
                           {Math.round(playerStats.critChance * 100)}% (×{playerStats.critMultiplier.toFixed(1)})
                         </b>
                       </div>
-                      <div className="col-span-2 flex items-center justify-between pt-1 border-t border-amber-100 text-[11px] font-bold">
-                        <span className="text-[#57534E]">Белая ×{playerStats.whiteMult.toFixed(2)}</span>
+                      <div className="col-span-2 flex items-center justify-between pt-1.5 border-t border-[#EFEAE0] text-[11px] font-semibold">
+                        <span className="text-[#6B5E50]">Белая ×{playerStats.whiteMult.toFixed(2)}</span>
                         <span className="text-[#0284C7]">Синяя ×{playerStats.blueMult.toFixed(2)}</span>
                         <span className="text-[#E11D48]">Красная ×{playerStats.redMult.toFixed(2)}</span>
                       </div>
@@ -3486,10 +3348,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   {/* 16 Meta Milestones */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between px-1">
-                      <span className="font-display font-extrabold text-sm text-[#3B2313]">
+                      <span className="font-display font-bold text-xs uppercase tracking-wider text-[#6B5E50]">
                         Вехи мастерства ({masterySummary.claimedMilestones}/{masterySummary.totalMilestones})
                       </span>
-                      <span className="text-[11px] font-num font-bold text-[#78350F]">
+                      <span className="text-[11px] font-num font-bold text-[#6B5E50]">
                         +{milestoneViews.filter((v) => v.claimed).reduce((s, v) => s + v.def.masteryPoints, 0)} MP
                       </span>
                     </div>
@@ -3502,39 +3364,39 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       return (
                         <div
                           key={v.def.id}
-                          className="p-3.5 rounded-2xl border-[2.5px] bg-white space-y-2 shadow-2xs"
+                          className="p-3.5 sheet-card space-y-2"
                           style={{
                             borderColor: v.claimed
-                              ? '#A8A29E'
+                              ? '#E6DFD0'
                               : v.reached
                                 ? '#10B981'
-                                : '#D97706',
+                                : '#E6DFD0',
                           }}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="font-display font-extrabold text-sm text-[#3B2313]">
+                              <div className="font-display font-bold text-sm text-[#1E1813]">
                                 {v.def.title}
                               </div>
-                              <div className="text-xs font-medium text-[#78350F]">
+                              <div className="text-xs text-[#6B5E50]">
                                 {v.def.description}
                               </div>
                             </div>
-                            <span className="px-2 py-0.5 rounded-lg bg-[#FFFBEB] border border-[#D97706]/50 text-[11px] font-num font-extrabold text-[#B45309] shrink-0">
+                            <span className="px-2 py-0.5 rounded-md bg-[#FBF7EE] border border-[#E6DFD0] text-[11px] font-num font-bold text-[#8A5A19] shrink-0">
                               +{v.def.masteryPoints} MP
                             </span>
                           </div>
 
                           <div className="space-y-1">
                             <div className="flex items-center justify-between text-xs font-num">
-                              <span className="font-bold text-[#78350F]">Прогресс</span>
-                              <span className="font-extrabold text-[#3B2313]">
+                              <span className="text-[#6B5E50]">Прогресс</span>
+                              <span className="font-bold text-[#1E1813]">
                                 {formatNum(Math.min(v.value, v.def.target))} / {formatNum(v.def.target)}
                               </span>
                             </div>
-                            <div className="w-full h-2 bg-[#E7DEC8] rounded-full overflow-hidden border border-[#92400E]/25">
+                            <div className="w-full h-1.5 bg-[#EFEAE0] rounded-full overflow-hidden">
                               <div
-                                className={`h-full transition-[width] duration-200 ${
+                                className={`h-full transition-[width] duration-200 rounded-full ${
                                   v.reached ? 'bg-emerald-500' : 'bg-amber-500'
                                 }`}
                                 style={{ width: `${pct}%` }}
@@ -3543,7 +3405,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           </div>
 
                           <div className="flex items-center justify-between gap-2 text-xs font-num">
-                            <div className="font-bold text-[#78350F] truncate">
+                            <div className="text-[#6B5E50] truncate">
                               Награда:{' '}
                               {[
                                 v.def.rewardTickets > 0 ? `+${v.def.rewardTickets}🎫` : null,
@@ -3557,7 +3419,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             </div>
 
                             {v.claimed ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-stone-100 border border-stone-300 text-stone-600 font-display font-extrabold text-[11px] shrink-0">
+                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF8F4] border border-[#E6DFD0] text-[#6B5E50] font-display font-bold text-[11px] shrink-0">
                                 <Check className="w-3.5 h-3.5" />
                                 <span>Получено</span>
                               </span>
@@ -3573,7 +3435,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 Забрать!
                               </button>
                             ) : (
-                              <span className="text-[11px] font-bold text-[#92400E] shrink-0">
+                              <span className="text-[11px] font-bold text-[#8A5A19] shrink-0">
                                 {pct}%
                               </span>
                             )}

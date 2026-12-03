@@ -1,14 +1,10 @@
 import {
-  CANNON_BY_ID,
-  CANNONS,
   DISPENSER_BY_ID,
   FIELD_BY_ID,
   FIELDS,
   MOUNTAIN_ZONE_TIERS,
 } from '../catalog';
 import type {
-  CannonDef,
-  CannonId,
   ConsumableItemId,
   DispenserId,
   FieldDef,
@@ -209,85 +205,6 @@ export function claimDispenser(
     };
   }
 
-  if (dispenserId === 'field_booster') {
-    const unlocked = getUnlockedFields(state);
-    const chosen =
-      unlocked[Math.floor(rng * unlocked.length) % unlocked.length] ?? FIELDS[0];
-    next = {
-      ...next,
-      fieldBoosterFieldId: chosen.id,
-      fieldBoosterExtraFieldId: null,
-      fieldBoosterMult: 2,
-    };
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: `×2 пыльцы на поле «${chosen.shortName}» (120с)`,
-      boostedFieldId: chosen.id,
-      state: next,
-    };
-  }
-
-  if (dispenserId === 'red_field_booster') {
-    const redIds: FieldId[] = ['mushroom', 'strawberry', 'rose', 'pepper'];
-    const unlockedRed = getUnlockedFields(state).filter((f) => redIds.includes(f.id));
-    const pool = unlockedRed.length > 0 ? unlockedRed : [FIELDS.find((f) => f.id === 'mushroom') ?? FIELDS[0]];
-    const chosen = pool[Math.floor(rng * pool.length) % pool.length] ?? pool[0];
-    next = {
-      ...next,
-      fieldBoosterFieldId: chosen.id,
-      fieldBoosterExtraFieldId: null,
-      fieldBoosterMult: 2,
-    };
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: `×2 пыльцы на красном поле «${chosen.shortName}» (120с)`,
-      boostedFieldId: chosen.id,
-      state: next,
-    };
-  }
-
-  if (dispenserId === 'blue_field_booster') {
-    const blueIds: FieldId[] = ['blue_flower', 'bamboo', 'stump', 'pine_tree'];
-    const unlockedBlue = getUnlockedFields(state).filter((f) => blueIds.includes(f.id));
-    const pool = unlockedBlue.length > 0 ? unlockedBlue : [FIELDS.find((f) => f.id === 'blue_flower') ?? FIELDS[0]];
-    const chosen = pool[Math.floor(rng * pool.length) % pool.length] ?? pool[0];
-    next = {
-      ...next,
-      fieldBoosterFieldId: chosen.id,
-      fieldBoosterExtraFieldId: null,
-      fieldBoosterMult: 2,
-    };
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: `×2 пыльцы на синем поле «${chosen.shortName}» (120с)`,
-      boostedFieldId: chosen.id,
-      state: next,
-    };
-  }
-
-  if (dispenserId === 'mountain_field_booster') {
-    const mtnIds: FieldId[] = ['cactus', 'pumpkin', 'coconut', 'mountain_top'];
-    const unlocked = getUnlockedFields(state);
-    const unlockedMtn = unlocked.filter((f) => mtnIds.includes(f.id));
-    const pool = unlockedMtn.length > 0 ? unlockedMtn : [unlocked[unlocked.length - 1] ?? FIELDS[0]];
-    const chosen = pool[Math.floor(rng * pool.length) % pool.length] ?? pool[0];
-    next = {
-      ...next,
-      fieldBoosterFieldId: chosen.id,
-      fieldBoosterExtraFieldId: null,
-      fieldBoosterMult: 2,
-    };
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: `×2 пыльцы на горном поле «${chosen.shortName}» (120с)`,
-      boostedFieldId: chosen.id,
-      state: next,
-    };
-  }
 
   if (dispenserId === 'glue_dispenser') {
     const glueAdd = 1 + Math.floor(state.bees.length / 15);
@@ -391,48 +308,6 @@ export function claimDispenser(
   };
 }
 
-export function getNearestCannon(wx: number, wy: number): CannonDef | null {
-  let best: CannonDef | null = null;
-  let bestDist = Infinity;
-  for (const cannon of CANNONS) {
-    const dist = Math.hypot(wx - cannon.x, wy - cannon.y);
-    if (dist <= cannon.interactRadius && dist < bestDist) {
-      bestDist = dist;
-      best = cannon;
-    }
-  }
-  return best;
-}
-
-export function canUseCannon(
-  state: GameSaveState,
-  cannonId: CannonId,
-): {
-  ok: boolean;
-  reason?: 'unknown' | 'need_bees';
-  requiredBees: number;
-  cannon?: CannonDef;
-} {
-  const cannon = CANNON_BY_ID[cannonId];
-  if (!cannon) {
-    return { ok: false, reason: 'unknown', requiredBees: 0 };
-  }
-  const targetField = FIELD_BY_ID[cannon.targetFieldId];
-  const reqBees = Math.max(cannon.requiredBees, targetField?.requiredBees ?? 0);
-  if (!isFieldGateOpen(state, reqBees)) {
-    return {
-      ok: false,
-      reason: 'need_bees',
-      requiredBees: reqBees,
-      cannon,
-    };
-  }
-  return {
-    ok: true,
-    requiredBees: reqBees,
-    cannon,
-  };
-}
 
 export function canTeleportToField(
   state: GameSaveState,

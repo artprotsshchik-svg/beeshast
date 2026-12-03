@@ -59,7 +59,7 @@ import { isBlenderReady } from './crafting';
 import { getItemCount } from './items';
 import { getClaimableMetaMilestonesCount, getMasteryRankSummary } from './meta';
 import { getNectarBonuses } from './planters';
-import { getActiveQuestTrackers, recordQuestProgress } from './quests';
+import { recordQuestProgress } from './quests';
 import { getDigitalDriveBonuses, getRoboActiveRunBonuses } from './roboChallenge';
 import { getStickerStackBonuses } from './stickers';
 import { getFieldWindBonus } from './windShrine';
@@ -523,10 +523,82 @@ export function isPointInToolZone(
   const dx = fx - px;
   const dy = fy - py;
   const distSq = dx * dx + dy * dy;
-  if (distSq > tool.range * tool.range) return false;
+  const maxR = tool.range;
+  if (distSq > maxR * maxR) return false;
 
   if (tool.shape === 'magnet_circle' || tool.shape === 'pulse_ring' || tool.arcDeg >= 360) {
     return true;
+  }
+
+  const dist = Math.sqrt(distSq);
+  const cosL = Math.cos(lookAngle);
+  const sinL = Math.sin(lookAngle);
+  // Локальные координаты относительно взгляда (forward >= 0 — перед героем, side — боковое смещение)
+  const forward = dx * cosL + dy * sinL;
+  const side = -dx * sinL + dy * cosL;
+
+  if (tool.id === 'rake') {
+    // 4 параллельные полосы зубьев граблей с выносом вперёд + ближний захват
+    if (dist <= 26) return true;
+    if (forward < 10 || forward > maxR) return false;
+    const laneSpacing = 34;
+    for (let i = -1.5; i <= 1.5; i += 1) {
+      if (Math.abs(side - i * laneSpacing) <= 13) return true;
+    }
+    return false;
+  }
+
+  if (tool.id === 'clippers') {
+    // Узкие двойные лезвия садовых ножниц
+    if (dist <= 24) return true;
+    return forward >= 0 && forward <= maxR && Math.abs(side) <= 30 + forward * 0.22;
+  }
+
+  if (tool.id === 'honey_dipper') {
+    // Круглая чаша черпака, вынесенная вперёд
+    if (dist <= 26) return true;
+    const bowlCx = cosL * (maxR * 0.48);
+    const bowlCy = sinL * (maxR * 0.48);
+    const bowlR = maxR * 0.56;
+    return Math.hypot(dx - bowlCx, dy - bowlCy) <= bowlR;
+  }
+
+  if (tool.id === 'bubble_wand' || tool.id === 'tide_popper') {
+    // Направленный поток + расширяющаяся гребневая дуга на конце
+    if (dist <= 26) return true;
+    const angleDiff = normalizeAngleDiff(Math.atan2(dy, dx), lookAngle);
+    const halfArcRad = ((tool.arcDeg * 0.5) * Math.PI) / 180;
+    if (angleDiff <= halfArcRad * 0.72) return true;
+    return dist >= maxR * 0.58 && angleDiff <= halfArcRad * 1.2;
+  }
+
+  if (tool.shape === 'scythe_arc') {
+    // Широкий серп: тонкий у рукояти, широкий дуговой срез на внешней дуге
+    if (dist <= 28) return true;
+    const angleDiff = normalizeAngleDiff(Math.atan2(dy, dx), lookAngle);
+    const halfArcRad = ((tool.arcDeg * 0.5) * Math.PI) / 180;
+    return dist >= maxR * 0.34 && angleDiff <= halfArcRad;
+  }
+
+  if (tool.shape === 'petal_wave') {
+    // 5-лепестковый волновой узор вокруг фронта
+    if (dist <= 30) return true;
+    const angleDiff = normalizeAngleDiff(Math.atan2(dy, dx), lookAngle);
+    const halfArcRad = ((tool.arcDeg * 0.5) * Math.PI) / 180;
+    if (angleDiff > halfArcRad) return false;
+    const lobeScale = 0.72 + 0.28 * Math.abs(Math.cos(angleDiff * 2.5));
+    return dist <= maxR * lobeScale;
+  }
+
+  if (tool.id === 'gummyballer') {
+    // Мармеладный сектор + шаровой удар впереди
+    if (dist <= 32) return true;
+    const orbCx = cosL * (maxR * 0.62);
+    const orbCy = sinL * (maxR * 0.62);
+    if (Math.hypot(dx - orbCx, dy - orbCy) <= maxR * 0.45) return true;
+    const angleDiff = normalizeAngleDiff(Math.atan2(dy, dx), lookAngle);
+    const halfArcRad = ((tool.arcDeg * 0.5) * Math.PI) / 180;
+    return angleDiff <= halfArcRad;
   }
 
   if (distSq <= 24 * 24) return true;
@@ -1043,7 +1115,6 @@ export function getTabBadgeCounts(state: GameSaveState): TabBadgeCounts {
     (f) => !state.seenFields.includes(f.id),
   ).length;
 
-  const readyQuests = getActiveQuestTrackers(state).filter((q) => q.canComplete).length;
   const claimableBadges = getClaimableBadgesCount(state);
   const claimableMilestones = getClaimableMetaMilestonesCount(state);
   const fullWithConverter =
@@ -1060,7 +1131,7 @@ export function getTabBadgeCounts(state: GameSaveState): TabBadgeCounts {
       readyBlender,
     inventory: fullWithConverter,
     map: newLocations,
-    quests: readyQuests + claimableBadges + claimableMilestones,
+    ranks: claimableBadges + claimableMilestones,
     newLocations,
   };
 }
