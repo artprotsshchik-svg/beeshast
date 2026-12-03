@@ -3,16 +3,15 @@ import { soundEngine } from './game/audio';
 import { SwarmCanvasEngine } from './game/engine';
 import {
   buyBeeEgg,
-  buyOrEquipNet,
   buySkillNode,
   createInitialSaveState,
   deserializeSaveState,
-  getFieldTheme,
+  getCurrentBiome,
   getGatherCoefficient,
   getSkillDef,
   getTabBadgeCounts,
+  markAllBiomesSeen,
   mergeThreeBees,
-  performPrestige,
   SAVE_STORAGE_KEY,
   serializeSaveState,
   upgradeIndividualBee,
@@ -36,7 +35,7 @@ function loadInitialState(): { save: GameSaveState; hasSaved: boolean } {
   const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
   const parsed = deserializeSaveState(raw);
   const hasSaved = Boolean(
-    raw && (parsed.stats.totalPollen > 0 || parsed.honey > 0 || parsed.royalJelly > 0),
+    raw && (parsed.stats.totalPollen > 0 || parsed.honey > 0),
   );
   return { save: parsed, hasSaved };
 }
@@ -57,20 +56,32 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot>(() => {
     const s = initialRef.current.save;
     const coeff = getGatherCoefficient(s);
+    const biome = getCurrentBiome(s);
     return {
       honey: s.honey,
       pollen: s.pollen,
-      royalJelly: s.royalJelly,
-      prestigeCount: s.prestigeCount,
       beeCount: s.bees.length,
-      locationName: getFieldTheme(s.activeFieldId).name,
+      biomeId: biome.id,
+      locationName: biome.name,
+      biomeBonusLabel: biome.bonusLabel,
+      miniBiomeName: 'Поле Одуванчиков',
+      worldMeters: { x: 0, y: 0 },
       pollenMultiplier: coeff,
       gatherCoeff: coeff,
       comboHits: 0,
       comboMult: 1,
       comboTimerRatio: 0,
-      activeBuffs: { hasteSec: 0, honeyMarkSec: 0, vortexSec: 0 },
+      activeBuffs: {
+        hasteSec: 0,
+        hasteMax: 8,
+        honeyMarkSec: 0,
+        honeyMarkMax: 10,
+        vortexSec: 0,
+        vortexMax: 10,
+      },
       converting: false,
+      banner: null,
+      bearBoss: null,
     };
   });
 
@@ -89,14 +100,12 @@ export default function App() {
     [],
   );
 
-  // Sync body dataset state for automation & CSS
   useEffect(() => {
     phaseRef.current = phase;
     document.body.dataset.state = phase;
     engineRef.current?.setPhase(phase);
   }, [phase]);
 
-  // Persist save state to localStorage (throttled during play, flushed on unload)
   useEffect(() => {
     soundEngine.setMuted(save.muted);
     const timer = window.setTimeout(() => {
@@ -124,7 +133,6 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', flushSave);
   }, []);
 
-  // Mount Canvas2D engine once
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -151,7 +159,6 @@ export default function App() {
     setPhase('playing');
   }, []);
 
-  // Global keyboard bindings (4-way movement WASD / Arrows + Space + E + P/Esc + M)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (phaseRef.current === 'title') {
@@ -231,7 +238,25 @@ export default function App() {
   }, [startGame, updateSave]);
 
   const handleToggleTab = (tab: WorkshopTab) => {
-    setActiveTab((prev) => (prev === tab ? null : tab));
+    setActiveTab((prev) => {
+      const next = prev === tab ? null : tab;
+      if (next === 'world') {
+        updateSave((s) => markAllBiomesSeen(s));
+      }
+      return next;
+    });
+  };
+
+  const handleOpenWorldTab = () => {
+    updateSave((s) => markAllBiomesSeen(s));
+    setActiveTab('world');
+  };
+
+  const handleSwitchTab = (tab: WorkshopTab) => {
+    if (tab === 'world') {
+      updateSave((s) => markAllBiomesSeen(s));
+    }
+    setActiveTab(tab);
   };
 
   const handleBuyEgg = (speciesId: BeeSpeciesId) => {
@@ -252,7 +277,7 @@ export default function App() {
         soundEngine.playSuccess();
         if (res.hitMilestone) {
           engineRef.current?.announceBanner(
-            `ПЧЕЛА УР. ${res.hitMilestone}!`,
+            `Пчела ур. ${res.hitMilestone}!`,
             '#6EE7B7',
           );
         }
@@ -268,7 +293,7 @@ export default function App() {
       if (res.ok) {
         soundEngine.playSuccess();
         engineRef.current?.announceBanner(
-          `СЛИЯНИЕ ★${tier + 1}!`,
+          `Слияние ★${tier + 1}!`,
           '#FDE047',
         );
         setTimeout(() => engineRef.current?.syncBees(res.state), 0);
@@ -285,36 +310,10 @@ export default function App() {
         if (res.hitMilestone) {
           const def = getSkillDef(skillId);
           engineRef.current?.announceBanner(
-            `ВЕХА ${res.hitMilestone}: ${def.name}!`,
+            `Веха ${res.hitMilestone}: ${def.name}!`,
             '#FBBF24',
           );
         }
-      }
-      return res.state;
-    });
-  };
-
-  const handleBuyNet = (netId: string) => {
-    updateSave((prev) => {
-      const res = buyOrEquipNet(prev, netId);
-      if (res.ok) soundEngine.playSuccess();
-      return res.state;
-    });
-  };
-
-  const handlePrestige = () => {
-    updateSave((prev) => {
-      const res = performPrestige(prev);
-      if (res.ok) {
-        soundEngine.playSuccess();
-        setTimeout(() => {
-          engineRef.current?.syncBees(res.state);
-          engineRef.current?.notifyLocationChanged();
-          engineRef.current?.announceBanner(
-            `НОВАЯ КОРОЛЕВА! +${res.gainedJelly} ЖЕЛЕ`,
-            '#F0ABFC',
-          );
-        }, 0);
       }
       return res.state;
     });
@@ -370,8 +369,8 @@ export default function App() {
           tabBadges={tabBadges}
           activeTab={activeTab}
           onToggleTab={handleToggleTab}
+          onOpenWorldTab={handleOpenWorldTab}
           onConvert={() => engineRef.current?.startConversion()}
-          onSwing={() => engineRef.current?.triggerNetSwing()}
           onPause={() => setPhase((p) => (p === 'playing' ? 'paused' : 'playing'))}
           muted={save.muted}
           onToggleMute={() =>
@@ -386,13 +385,11 @@ export default function App() {
           save={save}
           tabBadges={tabBadges}
           onClose={() => setActiveTab(null)}
-          onSwitchTab={setActiveTab}
+          onSwitchTab={handleSwitchTab}
           onBuyEgg={handleBuyEgg}
           onUpgradeBee={handleUpgradeBee}
           onMergeBees={handleMergeBees}
           onBuySkill={handleBuySkill}
-          onBuyNet={handleBuyNet}
-          onPrestige={handlePrestige}
         />
       )}
 

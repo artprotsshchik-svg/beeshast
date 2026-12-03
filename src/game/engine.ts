@@ -1,73 +1,332 @@
-import { BEE_SPECIES, FLOWER_COLOR_PALETTES, ZONE_THEMES } from './catalog';
+import { BEE_SPECIES, BIOMES } from './catalog';
 import {
   addDirectHoney,
   addPollen,
   computeComboMultiplier,
   convertPollenAmount,
+  discoverMixedBiome,
   getActiveSynergies,
   getBeePowerMultiplier,
-  getFieldTheme,
+  getBiome,
   getGatherCoefficient,
-  getLocation,
-  getNet,
-  getPendingRoyalJelly,
-  getPrestigeMultiplier,
   getSkillLevel,
   getSkillModifiers,
-  sampleFlowerColorBucket,
   sampleFlowerSpecialType,
+  syncUnlockedBiomes,
 } from './logic';
 import { soundEngine } from './audio';
 import type {
   AbilityKind,
   ActiveBuffs,
+  BannerMessage,
   BeeSpeciesId,
-  FieldId,
-  FlowerColorBucket,
+  BiomeDef,
+  BiomeId,
   FlowerSpecialType,
+  FlowerStyle,
   GamePhase,
   GameSaveState,
   HudSnapshot,
-  LocationDef,
-  ZoneTheme,
 } from './types';
 
+// ---- Deterministic Fast 2D Hashing ----
+function hash2D(ix: number, iy: number): number {
+  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// ---- Orderly 2.5D BSS Park Map Layout (896 = 28 * 32px exact flower-grid alignment) ----
+const SECTOR_SIZE = 896;
+const HIVE_POS_X = 0;
+const HIVE_POS_Y = -238;
+const HIVE_PAD_X = 0;
+const HIVE_PAD_Y = -132;
+
+interface FieldThemeDef {
+  name: string;
+  bedColor: string;
+  colorWeights: [number, number, number];
+  tier2Chance: number;
+  tier3Chance: number;
+  pollenMult: number;
+  goldenMult: number;
+}
+
+const FIELD_THEMES_BY_STYLE: Record<FlowerStyle, FieldThemeDef[]> = {
+  meadow: [
+    {
+      name: 'Поле Одуванчиков',
+      bedColor: '#255B2B',
+      colorWeights: [0.62, 0.24, 0.14],
+      tier2Chance: 0.34,
+      tier3Chance: 0.16,
+      pollenMult: 1.0,
+      goldenMult: 1.0,
+    },
+    {
+      name: 'Синее цветочное поле',
+      bedColor: '#1E4C37',
+      colorWeights: [0.12, 0.52, 0.36],
+      tier2Chance: 0.4,
+      tier3Chance: 0.22,
+      pollenMult: 1.15,
+      goldenMult: 1.15,
+    },
+    {
+      name: 'Поле Клевера',
+      bedColor: '#2A5E2B',
+      colorWeights: [0.68, 0.2, 0.12],
+      tier2Chance: 0.38,
+      tier3Chance: 0.2,
+      pollenMult: 1.1,
+      goldenMult: 1.35,
+    },
+  ],
+  poppy: [
+    {
+      name: 'Земляничное поле',
+      bedColor: '#3A461C',
+      colorWeights: [0.48, 0.34, 0.18],
+      tier2Chance: 0.4,
+      tier3Chance: 0.22,
+      pollenMult: 1.1,
+      goldenMult: 1.1,
+    },
+    {
+      name: 'Розовый цветник',
+      bedColor: '#3D481E',
+      colorWeights: [0.22, 0.42, 0.36],
+      tier2Chance: 0.42,
+      tier3Chance: 0.26,
+      pollenMult: 1.2,
+      goldenMult: 1.25,
+    },
+  ],
+  lavender: [
+    {
+      name: 'Лавандовый сад',
+      bedColor: '#273D35',
+      colorWeights: [0.45, 0.35, 0.2],
+      tier2Chance: 0.42,
+      tier3Chance: 0.24,
+      pollenMult: 1.12,
+      goldenMult: 1.15,
+    },
+    {
+      name: 'Вересковая поляна',
+      bedColor: '#243C36',
+      colorWeights: [0.2, 0.4, 0.4],
+      tier2Chance: 0.44,
+      tier3Chance: 0.28,
+      pollenMult: 1.22,
+      goldenMult: 1.3,
+    },
+  ],
+  sunflower: [
+    {
+      name: 'Подсолнуховое поле',
+      bedColor: '#3E4615',
+      colorWeights: [0.45, 0.35, 0.2],
+      tier2Chance: 0.42,
+      tier3Chance: 0.26,
+      pollenMult: 1.12,
+      goldenMult: 1.15,
+    },
+    {
+      name: 'Ананасовый участок',
+      bedColor: '#454C16',
+      colorWeights: [0.6, 0.28, 0.12],
+      tier2Chance: 0.45,
+      tier3Chance: 0.32,
+      pollenMult: 1.24,
+      goldenMult: 1.4,
+    },
+  ],
+  moonflower: [
+    {
+      name: 'Лунное поле',
+      bedColor: '#0E282D',
+      colorWeights: [0.45, 0.35, 0.2],
+      tier2Chance: 0.44,
+      tier3Chance: 0.28,
+      pollenMult: 1.15,
+      goldenMult: 1.25,
+    },
+    {
+      name: 'Хрустальная поляна',
+      bedColor: '#102C36',
+      colorWeights: [0.2, 0.48, 0.32],
+      tier2Chance: 0.46,
+      tier3Chance: 0.32,
+      pollenMult: 1.25,
+      goldenMult: 1.5,
+    },
+  ],
+  autumn: [
+    {
+      name: 'Медвежья пасека',
+      bedColor: '#402613',
+      colorWeights: [0.45, 0.32, 0.23],
+      tier2Chance: 0.45,
+      tier3Chance: 0.3,
+      pollenMult: 1.15,
+      goldenMult: 1.2,
+    },
+    {
+      name: 'Тыквенно-янтарный луг',
+      bedColor: '#452A14',
+      colorWeights: [0.24, 0.5, 0.26],
+      tier2Chance: 0.48,
+      tier3Chance: 0.34,
+      pollenMult: 1.28,
+      goldenMult: 1.45,
+    },
+  ],
+};
+
+function getSectorBiomeAndThemeIdx(sx: number, sy: number): { biomeIdx: number; themeIdx: number } {
+  if (sx === 0 && sy === 0) return { biomeIdx: 0, themeIdx: 0 }; // Поле Одуванчиков + Улей
+  if (sx === 1 && sy === 0) return { biomeIdx: 0, themeIdx: 1 }; // Синее цветочное поле
+  if (sx === 0 && sy === 1) return { biomeIdx: 0, themeIdx: 2 }; // Поле Клевера
+  if (sx === -1 && sy === 0) return { biomeIdx: 3, themeIdx: 0 }; // Подсолнуховое поле
+  if (sx === 1 && sy === 1) return { biomeIdx: 1, themeIdx: 0 }; // Земляничное поле
+  if (sx === -1 && sy === 1) return { biomeIdx: 2, themeIdx: 0 }; // Лавандовый сад
+  if (sx === 0 && sy === -1) return { biomeIdx: 4, themeIdx: 0 }; // Лунное поле
+  if (sx === 1 && sy === -1) return { biomeIdx: 5, themeIdx: 0 }; // Медвежья пасека
+  if (sx === -1 && sy === -1) return { biomeIdx: 1, themeIdx: 1 }; // Розовый цветник
+
+  // Calm ordered outer park cycling smoothly by sector quadrant
+  const pattern = [
+    { biomeIdx: 0, themeIdx: 1 },
+    { biomeIdx: 3, themeIdx: 0 },
+    { biomeIdx: 1, themeIdx: 0 },
+    { biomeIdx: 2, themeIdx: 0 },
+    { biomeIdx: 4, themeIdx: 0 },
+    { biomeIdx: 5, themeIdx: 1 },
+  ];
+  const idx = (((sx * 3 + sy * 5) % pattern.length) + pattern.length) % pattern.length;
+  const pick = pattern[idx];
+  return pick;
+}
+
+function getBiomeIdxAt(wx: number, wy: number): number {
+  const sx = Math.floor((wx + SECTOR_SIZE * 0.5) / SECTOR_SIZE);
+  const sy = Math.floor((wy + SECTOR_SIZE * 0.5) / SECTOR_SIZE);
+  return getSectorBiomeAndThemeIdx(sx, sy).biomeIdx;
+}
+
+interface SectorFieldMeta {
+  sx: number;
+  sy: number;
+  fcx: number;
+  fcy: number;
+  halfW: number;
+  halfH: number;
+  biomeIdx: number;
+  theme: FieldThemeDef;
+  isStarterHub: boolean;
+}
+
+function getSectorFieldMeta(sx: number, sy: number): SectorFieldMeta {
+  const isOrigin = sx === 0 && sy === 0;
+  const scx = sx * SECTOR_SIZE;
+  const scy = sy * SECTOR_SIZE;
+  const { biomeIdx, themeIdx } = getSectorBiomeAndThemeIdx(sx, sy);
+  const style = BIOMES[biomeIdx].flowerStyle;
+  const themes = FIELD_THEMES_BY_STYLE[style];
+  const theme = themes[themeIdx % themes.length];
+
+  if (isOrigin) {
+    // Exact multiples of 32px: fcy=160 (5*32), halfW=288 (9*32), halfH=192 (6*32)
+    return {
+      sx,
+      sy,
+      fcx: 0,
+      fcy: 160,
+      halfW: 288,
+      halfH: 192,
+      biomeIdx: 0,
+      theme,
+      isStarterHub: true,
+    };
+  }
+
+  return {
+    sx,
+    sy,
+    fcx: scx,
+    fcy: scy,
+    halfW: 288,
+    halfH: 224,
+    biomeIdx,
+    theme,
+    isStarterHub: false,
+  };
+}
+
+function getActiveFieldAt(wx: number, wy: number): SectorFieldMeta | null {
+  const sx = Math.floor((wx + SECTOR_SIZE * 0.5) / SECTOR_SIZE);
+  const sy = Math.floor((wy + SECTOR_SIZE * 0.5) / SECTOR_SIZE);
+  const field = getSectorFieldMeta(sx, sy);
+  if (
+    Math.abs(wx - field.fcx) <= field.halfW &&
+    Math.abs(wy - field.fcy) <= field.halfH
+  ) {
+    return field;
+  }
+  return null;
+}
+
+// ---- World & Balanced 2.5D BSS Proportion Constants ----
+const CHUNK_SIZE = 320;
+const FLOWERS_GRID = 10; // 10x10 = 32px ultra-dense BSS flower carpet
+const TILE_GRID = 8; // 40px clean lawn tiles
+const OUTLINE_COLOR = '#2D1B0E';
+const BASE_GATHER_POWER = 18;
+const BASE_GATHER_RANGE = 104;
+const BASE_GATHER_COOLDOWN = 0.34;
+const GATHER_PULSE_COLOR = '#FDE047';
+
+const PARTICLE_POOL_SIZE = 72;
+const ORB_POOL_SIZE = 20;
+const FLOAT_TEXT_POOL_SIZE = 14;
+const SHOCKWAVE_POOL_SIZE = 10;
+const LIGHTNING_POOL_SIZE = 8;
+const SWING_ARC_POOL_SIZE = 4;
+
+// ---- Entities ----
 interface FlowerEntity {
+  key: string;
   id: number;
+  biomeIdx: number;
   x: number;
-  laneNorm: number;
   y: number;
   pollen: number;
   maxPollen: number;
+  pollenScale: number;
   specialType: FlowerSpecialType;
   regrowTimer: number;
   regrowDuration: number;
-  bloomPop: number;
-  color: string;
   spriteKey: string;
-  grayKey: string;
-  size: number;
-  hitFlash: number;
+  budKey: string;
+  sproutKey: string;
+  drawSize: number;
 }
 
-interface BgFieldHitbox {
-  theme: ZoneTheme;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
+interface WorldChunk {
+  cx: number;
+  cy: number;
+  key: string;
+  worldX: number;
+  worldY: number;
+  bgCanvas: HTMLCanvasElement | null;
+  flowers: FlowerEntity[];
 }
 
-interface BgPreviewFlower {
-  nx: number;
-  ny: number;
-  cIdx: number;
-  kind: number;
-  rngBucket: number;
+interface HarvestCooldownEntry {
+  until: number;
 }
-
-const FLOWER_COL_STEP = 23;
-const FLOWER_LANES = 5;
 
 interface AbilityTokenEntity {
   id: number;
@@ -78,7 +337,6 @@ interface AbilityTokenEntity {
   label: string;
   color: string;
   life: number;
-  maxLife: number;
   pulse: number;
 }
 
@@ -91,15 +349,18 @@ interface BeeActor {
   y: number;
   vx: number;
   vy: number;
-  state: 'orbit' | 'seeking' | 'harvesting' | 'returning';
-  targetFlowerId: number | null;
+  altitude: number;
+  state: 'patrol' | 'seeking' | 'dive' | 'harvesting';
+  targetFlowerKey: string | null;
   harvestTimer: number;
-  carryPollen: number;
   abilityTimer: number;
   wingPhase: number;
   orbitAngle: number;
   zigPhase: number;
   dashCooldown: number;
+  chainRemaining: number;
+  staticCharge: number;
+  divePhase: number;
 }
 
 interface Particle {
@@ -108,11 +369,25 @@ interface Particle {
   y: number;
   vx: number;
   vy: number;
-  radius: number;
+  size: number;
   color: string;
-  alpha: number;
   life: number;
   maxLife: number;
+  gravity: number;
+}
+
+interface FlyingOrb {
+  active: boolean;
+  startX: number;
+  startY: number;
+  ctrlX: number;
+  ctrlY: number;
+  targetX: number;
+  targetY: number;
+  progress: number;
+  duration: number;
+  color: string;
+  radius: number;
 }
 
 interface FloatingText {
@@ -125,7 +400,7 @@ interface FloatingText {
   life: number;
   maxLife: number;
   scale: number;
-  priority: 'routine' | 'important';
+  priority: 'routine' | 'important' | 'crit';
   groupKey: 'none' | 'pollen' | 'honey';
   numericValue: number;
 }
@@ -149,16 +424,51 @@ interface LightningArc {
   maxLife: number;
 }
 
+interface Butterfly {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  wingPhase: number;
+  color: string;
+}
+
+interface Firefly {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  phase: number;
+}
+
+interface SwingArc {
+  active: boolean;
+  x: number;
+  y: number;
+  facing: number;
+  radius: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+interface BearBossState {
+  active: boolean;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  level: number;
+  hitFlash: number;
+  bobPhase: number;
+  respawnTimer: number;
+}
+
 export interface EngineCallbacks {
   getSaveState: () => GameSaveState;
   setSaveState: (updater: (prev: GameSaveState) => GameSaveState) => void;
   onHudUpdate: (snapshot: HudSnapshot) => void;
 }
-
-const PARTICLE_POOL_SIZE = 240;
-const FLOAT_TEXT_POOL_SIZE = 32;
-const SHOCKWAVE_POOL_SIZE = 18;
-const LIGHTNING_POOL_SIZE = 14;
 
 export class SwarmCanvasEngine {
   private canvas: HTMLCanvasElement;
@@ -169,20 +479,24 @@ export class SwarmCanvasEngine {
   private elapsedSec = 0;
   private phase: GamePhase = 'title';
   private renderedPausedFrame = false;
-  private flowersDirtyOrder = true;
 
   private width = 1280;
   private height = 720;
-  private dpr = 1;
+  private readonly cameraZoom = 0.9;
 
-  // Player state (2D position within meadow)
-  private playerX = 280;
-  private playerY = 420;
-  private playerNormX = 0.24;
-  private playerNormY = 0.54;
-  private targetNormX = 0.24;
-  private targetNormY = 0.54;
+  // Infinite 2D world player & camera coordinates
+  private playerX = 0;
+  private playerY = -74;
+  private cameraX = -640;
+  private cameraY = -360;
+  private targetWorldX = 0;
+  private targetWorldY = -74;
   private pointerTargetActive = false;
+  private playerFacing: 1 | -1 = 1;
+  private lastMoveDirX = 1;
+  private lastMoveDirY = 0;
+  private isWalking = false;
+  private walkSpeedRatio = 0;
   private runCycle = 0;
   private scaleX = 1;
   private scaleY = 1;
@@ -190,6 +504,8 @@ export class SwarmCanvasEngine {
   private swingAnimTimer = 0;
   private backpackPulse = 0;
   private trauma = 0;
+  private electricFlash = 0;
+  private nectarPulseTimer = 2.0;
 
   // Combo state
   private comboHits = 0;
@@ -208,45 +524,74 @@ export class SwarmCanvasEngine {
   private stormHasteCooldown = 3.0;
   private goldenAlchemyCooldown = 5.0;
 
-  // World entities
-  private scrollDistance = 0;
+  // Streamed 2D Chunks & Sparse Regrowth Cache
   private nextEntityId = 1;
-  private flowers: FlowerEntity[] = [];
+  private chunks = new Map<string, WorldChunk>();
+  private visibleChunks: WorldChunk[] = [];
+  private activeFlowers: FlowerEntity[] = [];
+  private activeFlowerByKey = new Map<string, FlowerEntity>();
+  private harvestedCooldowns = new Map<string, HarvestCooldownEntry>();
+  private lastChunkRangeKey = '';
+  private pruneCooldownAccum = 0;
+
+  private currentBiomeIdx = 0;
+
+  // Dynamic Entities & Ambient
   private tokens: AbilityTokenEntity[] = [];
   private beeActors: BeeActor[] = [];
-  private flowerSpawnAccum = 0;
+  private butterflies: Butterfly[] = [];
+  private fireflies: Firefly[] = [];
+
+  // Bear Boss anchored cleanly at Bear Apiary (1, -1) upper stone terrace
+  private bearBoss: BearBossState = {
+    active: true,
+    x: 896,
+    y: -1168,
+    hp: 450,
+    maxHp: 450,
+    level: 1,
+    hitFlash: 0,
+    bobPhase: 0,
+    respawnTimer: 0,
+  };
 
   private buffs: ActiveBuffs = {
     hasteUntil: 0,
     honeyMarkUntil: 0,
     vortexUntil: 0,
   };
+  private buffMaxDurations = {
+    haste: 8,
+    honeyMark: 10,
+    vortex: 10,
+  };
 
-  // Zero-GC pools
+  // Top-center banner state
+  private activeBanner: BannerMessage | null = null;
+  private bannerTimer = 0;
+  private bannerSeq = 1;
+  private lastAnnouncedBiomeId: BiomeId = 'blue_field';
+  private biomeCheckAccum = 0;
+
+  // Pre-rendered crisp 2.5D BSS flower sprites
+  private flowerSprites = new Map<string, HTMLCanvasElement>();
+
+  // Zero-GC effect pools
   private particles: Particle[] = [];
   private particleCursor = 0;
+  private orbs: FlyingOrb[] = [];
+  private orbCursor = 0;
   private floatingTexts: FloatingText[] = [];
   private floatCursor = 0;
   private shockwaves: Shockwave[] = [];
   private shockCursor = 0;
   private lightningArcs: LightningArc[] = [];
   private lightningCursor = 0;
+  private swingArcs: SwingArc[] = [];
+  private swingArcCursor = 0;
 
   private hudSyncAccum = 0;
   private lastHudKey = '';
-  private flowerSprites = new Map<string, HTMLCanvasElement>();
-  private flashSprite: HTMLCanvasElement | null = null;
-  private bgFieldHitboxes: BgFieldHitbox[] = [];
-  private bgPreviewFlowers: BgPreviewFlower[] = [];
-  private hoveredFieldId: FieldId | null = null;
-  private bgHoverProgress: Record<FieldId, number> = {
-    mixed: 0,
-    white: 0,
-    red: 0,
-    blue: 0,
-  };
-  private prevFieldTheme: ZoneTheme | null = null;
-  private fieldTransition = 1;
   private resizeObserver: ResizeObserver | null = null;
   private started = false;
 
@@ -259,8 +604,28 @@ export class SwarmCanvasEngine {
     this.ctx = ctx;
     this.callbacks = callbacks;
     this.buildFlowerSpriteCache();
-    this.buildBgPreviewSeeds();
+    this.initPools();
 
+    const save = this.callbacks.getSaveState();
+    this.playerX = 0;
+    this.playerY = -74;
+    this.lastAnnouncedBiomeId = save.biomeId;
+
+    this.resize();
+    this.cameraX = this.playerX - (this.width / this.cameraZoom) * 0.5;
+    this.cameraY = this.playerY - (this.height / this.cameraZoom) * 0.5;
+
+    this.syncBees(save);
+    this.syncVisibleChunks(true);
+    this.seedViewportAmbient();
+    this.syncBearBossFromSave(save);
+    this.currentBiomeIdx = getBiomeIdxAt(this.playerX, this.playerY);
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(canvas);
+  }
+
+  private initPools() {
     for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
       this.particles.push({
         active: false,
@@ -268,11 +633,26 @@ export class SwarmCanvasEngine {
         y: 0,
         vx: 0,
         vy: 0,
-        radius: 3,
+        size: 4,
         color: '#FACC15',
-        alpha: 1,
         life: 0,
-        maxLife: 0.5,
+        maxLife: 0.4,
+        gravity: 150,
+      });
+    }
+    for (let i = 0; i < ORB_POOL_SIZE; i++) {
+      this.orbs.push({
+        active: false,
+        startX: 0,
+        startY: 0,
+        ctrlX: 0,
+        ctrlY: 0,
+        targetX: 110,
+        targetY: 42,
+        progress: 0,
+        duration: 0.5,
+        color: '#FBBF24',
+        radius: 5,
       });
     }
     for (let i = 0; i < FLOAT_TEXT_POOL_SIZE; i++) {
@@ -280,11 +660,11 @@ export class SwarmCanvasEngine {
         active: false,
         x: 0,
         y: 0,
-        vy: -36,
+        vy: -34,
         text: '',
         color: '#FEF08A',
         life: 0,
-        maxLife: 0.9,
+        maxLife: 0.78,
         scale: 1,
         priority: 'routine',
         groupKey: 'none',
@@ -300,7 +680,7 @@ export class SwarmCanvasEngine {
         maxRadius: 180,
         color: '#FBBF24',
         life: 0,
-        maxLife: 0.4,
+        maxLife: 0.35,
       });
     }
     for (let i = 0; i < LIGHTNING_POOL_SIZE; i++) {
@@ -309,18 +689,466 @@ export class SwarmCanvasEngine {
         points: [],
         color: '#38BDF8',
         life: 0,
-        maxLife: 0.3,
+        maxLife: 0.28,
       });
     }
-
-    this.resize();
-    this.syncBees(this.callbacks.getSaveState());
-    this.seedInitialFlowers();
-
-    this.resizeObserver = new ResizeObserver(() => this.resize());
-    this.resizeObserver.observe(canvas);
+    for (let i = 0; i < SWING_ARC_POOL_SIZE; i++) {
+      this.swingArcs.push({
+        active: false,
+        x: 0,
+        y: 0,
+        facing: 1,
+        radius: 64,
+        color: '#FDE047',
+        life: 0,
+        maxLife: 0.2,
+      });
+    }
   }
 
+  // ---- Chunk Streaming + Calm Orderly 2.5D BSS Park Sectors ----
+  private syncVisibleChunks(forceRebuild = false) {
+    const margin = 160;
+    const viewW = this.width / this.cameraZoom;
+    const viewH = this.height / this.cameraZoom;
+    const minCx = Math.floor((this.cameraX - margin) / CHUNK_SIZE);
+    const maxCx = Math.floor((this.cameraX + viewW + margin) / CHUNK_SIZE);
+    const minCy = Math.floor((this.cameraY - margin) / CHUNK_SIZE);
+    const maxCy = Math.floor((this.cameraY + viewH + margin) / CHUNK_SIZE);
+
+    const rangeKey = `${minCx},${maxCx},${minCy},${maxCy}`;
+    if (!forceRebuild && rangeKey === this.lastChunkRangeKey) {
+      return;
+    }
+    this.lastChunkRangeKey = rangeKey;
+
+    const keepMinCx = minCx - 1;
+    const keepMaxCx = maxCx + 1;
+    const keepMinCy = minCy - 1;
+    const keepMaxCy = maxCy + 1;
+    for (const [k, chunk] of this.chunks.entries()) {
+      if (
+        chunk.cx < keepMinCx ||
+        chunk.cx > keepMaxCx ||
+        chunk.cy < keepMinCy ||
+        chunk.cy > keepMaxCy
+      ) {
+        this.chunks.delete(k);
+      }
+    }
+
+    const save = this.callbacks.getSaveState();
+    const coeff = getGatherCoefficient(save);
+    const goldenLvl = getSkillLevel(save, 'golden_sense');
+
+    const rebuiltChunks: WorldChunk[] = [];
+    const rebuiltFlowers: FlowerEntity[] = [];
+    this.activeFlowerByKey.clear();
+
+    for (let cy = minCy; cy <= maxCy; cy++) {
+      for (let cx = minCx; cx <= maxCx; cx++) {
+        const key = `${cx},${cy}`;
+        let chunk = this.chunks.get(key);
+        if (!chunk) {
+          chunk = this.generateChunk(cx, cy, key, coeff, goldenLvl);
+          this.chunks.set(key, chunk);
+        } else {
+          for (let i = 0; i < chunk.flowers.length; i++) {
+            const f = chunk.flowers[i];
+            const hc = this.harvestedCooldowns.get(f.key);
+            if (hc) {
+              if (this.elapsedSec >= hc.until) {
+                this.harvestedCooldowns.delete(f.key);
+                f.regrowTimer = 0;
+                const b = BIOMES[f.biomeIdx];
+                f.maxPollen = Math.max(
+                  4,
+                  Math.round(9 * coeff * b.pollenMult * f.pollenScale),
+                );
+                f.pollen = f.maxPollen;
+              } else {
+                f.pollen = 0;
+                f.regrowTimer = hc.until - this.elapsedSec;
+              }
+            }
+          }
+        }
+
+        rebuiltChunks.push(chunk);
+        for (let i = 0; i < chunk.flowers.length; i++) {
+          const f = chunk.flowers[i];
+          rebuiltFlowers.push(f);
+          this.activeFlowerByKey.set(f.key, f);
+        }
+      }
+    }
+
+    rebuiltFlowers.sort((a, b) => a.y - b.y);
+    this.visibleChunks = rebuiltChunks;
+    this.activeFlowers = rebuiltFlowers;
+  }
+
+  private generateChunk(
+    cx: number,
+    cy: number,
+    chunkKey: string,
+    coeff: number,
+    goldenLvl: number,
+  ): WorldChunk {
+    const baseX = cx * CHUNK_SIZE;
+    const baseY = cy * CHUNK_SIZE;
+
+    // 1. Calm, smooth BSS lawn + cobblestone park avenues + 2.5D Hive terrace & wooden fences
+    let bgCanvas: HTMLCanvasElement | null = null;
+    if (typeof document !== 'undefined') {
+      bgCanvas = document.createElement('canvas');
+      bgCanvas.width = CHUNK_SIZE;
+      bgCanvas.height = CHUNK_SIZE;
+      const bctx = bgCanvas.getContext('2d', { alpha: false });
+      if (bctx) {
+        const tileSz = CHUNK_SIZE / TILE_GRID; // 40px
+        for (let ty = 0; ty < TILE_GRID; ty++) {
+          for (let tx = 0; tx < TILE_GRID; tx++) {
+            const wx = baseX + (tx + 0.5) * tileSz;
+            const wy = baseY + (ty + 0.5) * tileSz;
+            const bIdx = getBiomeIdxAt(wx, wy);
+            const biome = BIOMES[bIdx];
+            // Calm subtle mowed lawn stripes (vertical soft bands, no noisy static!)
+            const stripe = ((cx * TILE_GRID + tx) & 1) === 0;
+            bctx.fillStyle = stripe ? biome.groundTop : biome.groundPatch;
+            bctx.fillRect(tx * tileSz, ty * tileSz, tileSz, tileSz);
+          }
+        }
+
+        const minSx = Math.floor((baseX - 240 + SECTOR_SIZE * 0.5) / SECTOR_SIZE);
+        const maxSx = Math.floor((baseX + CHUNK_SIZE + 240 + SECTOR_SIZE * 0.5) / SECTOR_SIZE);
+        const minSy = Math.floor((baseY - 240 + SECTOR_SIZE * 0.5) / SECTOR_SIZE);
+        const maxSy = Math.floor((baseY + CHUNK_SIZE + 240 + SECTOR_SIZE * 0.5) / SECTOR_SIZE);
+
+        // Straight cobblestone avenues along sector perimeters + connector spurs to field gates
+        for (let sy = minSy; sy <= maxSy; sy++) {
+          for (let sx = minSx; sx <= maxSx; sx++) {
+            const scx = sx * SECTOR_SIZE;
+            const scy = sy * SECTOR_SIZE;
+            const b = BIOMES[getSectorBiomeAndThemeIdx(sx, sy).biomeIdx];
+            const roadColor = b.pathColor;
+
+            const roadYTop = scy - SECTOR_SIZE * 0.5 - 36 - baseY;
+            const roadYBot = scy + SECTOR_SIZE * 0.5 - 36 - baseY;
+            const roadXLeft = scx - SECTOR_SIZE * 0.5 - 36 - baseX;
+            const roadXRight = scx + SECTOR_SIZE * 0.5 - 36 - baseX;
+
+            // Curb outline + warm stone path
+            bctx.fillStyle = 'rgba(45, 27, 14, 0.25)';
+            bctx.fillRect(scx - SECTOR_SIZE * 0.5 - baseX, roadYTop - 3, SECTOR_SIZE, 78);
+            bctx.fillRect(scx - SECTOR_SIZE * 0.5 - baseX, roadYBot - 3, SECTOR_SIZE, 78);
+            bctx.fillRect(roadXLeft - 3, scy - SECTOR_SIZE * 0.5 - baseY, 78, SECTOR_SIZE);
+            bctx.fillRect(roadXRight - 3, scy - SECTOR_SIZE * 0.5 - baseY, 78, SECTOR_SIZE);
+
+            bctx.fillStyle = roadColor;
+            bctx.fillRect(scx - SECTOR_SIZE * 0.5 - baseX, roadYTop, SECTOR_SIZE, 72);
+            bctx.fillRect(scx - SECTOR_SIZE * 0.5 - baseX, roadYBot, SECTOR_SIZE, 72);
+            bctx.fillRect(roadXLeft, scy - SECTOR_SIZE * 0.5 - baseY, 72, SECTOR_SIZE);
+            bctx.fillRect(roadXRight, scy - SECTOR_SIZE * 0.5 - baseY, 72, SECTOR_SIZE);
+
+            // Clean straight connector spur paths leading into field gates (N/S/W/E)
+            bctx.fillRect(scx - 32 - baseX, scy - SECTOR_SIZE * 0.5 - baseY, 64, SECTOR_SIZE);
+            bctx.fillRect(scx - SECTOR_SIZE * 0.5 - baseX, scy - 32 - baseY, SECTOR_SIZE, 64);
+          }
+        }
+
+        // Raised 2.5D Cobblestone Hive Terrace in sector (0, 0)
+        const plazaX = -248 - baseX;
+        const plazaY = -362 - baseY;
+        if (
+          plazaX + 496 >= 0 &&
+          plazaX <= CHUNK_SIZE &&
+          plazaY + 280 >= 0 &&
+          plazaY <= CHUNK_SIZE
+        ) {
+          // 2.5D Front Stone Terrace Skirt
+          bctx.fillStyle = '#8C7A5B';
+          bctx.strokeStyle = OUTLINE_COLOR;
+          bctx.lineWidth = 3;
+          bctx.beginPath();
+          bctx.roundRect(plazaX, plazaY + 14, 496, 256, 18);
+          bctx.fill();
+          bctx.stroke();
+
+          // Top Cobblestone Terrace Surface
+          bctx.fillStyle = '#DFD2B6';
+          bctx.beginPath();
+          bctx.roundRect(plazaX, plazaY, 496, 256, 18);
+          bctx.fill();
+          bctx.stroke();
+
+          // Wooden steps connecting Hive Terrace down to Starter Field path
+          bctx.fillStyle = '#B45309';
+          bctx.beginPath();
+          bctx.roundRect(-42 - baseX, plazaY + 244, 84, 24, 6);
+          bctx.fill();
+          bctx.stroke();
+        }
+
+        // Draw Bounded 2.5D Wooden-Fenced Flower Fields intersecting this chunk
+        for (let sy = minSy; sy <= maxSy; sy++) {
+          for (let sx = minSx; sx <= maxSx; sx++) {
+            const field = getSectorFieldMeta(sx, sy);
+            const rx = field.fcx - field.halfW - baseX;
+            const ry = field.fcy - field.halfH - baseY;
+            const rw = field.halfW * 2;
+            const rh = field.halfH * 2;
+
+            // 2.5D Oblique Drop Shadow under field bed
+            bctx.fillStyle = 'rgba(15, 22, 10, 0.25)';
+            bctx.beginPath();
+            bctx.roundRect(rx - 14, ry - 6, rw + 28, rh + 24, 14);
+            bctx.fill();
+
+            // 2.5D Raised Timber Curb Skirt
+            bctx.fillStyle = '#78350F';
+            bctx.strokeStyle = OUTLINE_COLOR;
+            bctx.lineWidth = 3;
+            bctx.beginPath();
+            bctx.roundRect(rx - 8, ry - 2, rw + 16, rh + 14, 11);
+            bctx.fill();
+            bctx.stroke();
+
+            // Rich dark BSS soil bed
+            bctx.fillStyle = field.theme.bedColor;
+            bctx.beginPath();
+            bctx.roundRect(rx - 8, ry - 8, rw + 16, rh + 14, 11);
+            bctx.fill();
+            bctx.stroke();
+
+            // 2.5D Double-Rail Warm Timber BSS Fence (like key-art!)
+            const fTop = ry - 12;
+            const fBot = ry + rh + 12;
+            const fLeft = rx - 12;
+            const fRight = rx + rw + 12;
+            const gateHalf = 42;
+            const midX = rx + rw * 0.5;
+            const midY = ry + rh * 0.5;
+
+            const drawRail = (x1: number, y1: number, x2: number, y2: number) => {
+              bctx.strokeStyle = OUTLINE_COLOR;
+              bctx.lineWidth = 6.5;
+              bctx.lineCap = 'round';
+              bctx.beginPath();
+              bctx.moveTo(x1, y1 - 6);
+              bctx.lineTo(x2, y2 - 6);
+              bctx.stroke();
+
+              bctx.strokeStyle = '#D97706';
+              bctx.lineWidth = 3.2;
+              bctx.beginPath();
+              bctx.moveTo(x1, y1 - 6);
+              bctx.lineTo(x2, y2 - 6);
+              bctx.stroke();
+            };
+
+            drawRail(fLeft, fTop, midX - gateHalf, fTop);
+            drawRail(midX + gateHalf, fTop, fRight, fTop);
+            drawRail(fLeft, fBot, midX - gateHalf, fBot);
+            drawRail(midX + gateHalf, fBot, fRight, fBot);
+            drawRail(fLeft, fTop, fLeft, midY - gateHalf);
+            drawRail(fLeft, midY + gateHalf, fLeft, fBot);
+            drawRail(fRight, fTop, fRight, midY - gateHalf);
+            drawRail(fRight, midY + gateHalf, fRight, fBot);
+
+            const drawPost = (px: number, py: number) => {
+              bctx.fillStyle = '#B45309';
+              bctx.strokeStyle = OUTLINE_COLOR;
+              bctx.lineWidth = 2.2;
+              bctx.beginPath();
+              bctx.roundRect(px - 4.5, py - 14, 9, 18, 2.5);
+              bctx.fill();
+              bctx.stroke();
+              bctx.fillStyle = '#F59E0B';
+              bctx.fillRect(px - 2.5, py - 12, 5, 4);
+            };
+
+            const step = 64;
+            for (let x = fLeft; x <= fRight; x += step) {
+              if (Math.abs(x - midX) >= gateHalf - 4) {
+                drawPost(x, fTop);
+                drawPost(x, fBot);
+              }
+            }
+            for (let y = fTop; y <= fBot; y += step) {
+              if (Math.abs(y - midY) >= gateHalf - 4) {
+                drawPost(fLeft, y);
+                drawPost(fRight, y);
+              }
+            }
+            drawPost(midX - gateHalf, fTop);
+            drawPost(midX + gateHalf, fTop);
+            drawPost(midX - gateHalf, fBot);
+            drawPost(midX + gateHalf, fBot);
+            drawPost(fLeft, midY - gateHalf);
+            drawPost(fLeft, midY + gateHalf);
+            drawPost(fRight, midY - gateHalf);
+            drawPost(fRight, midY + gateHalf);
+          }
+        }
+      }
+    }
+
+    // 2. Ultra-Dense 32px BSS Flower Carpet (10x10 per 320px chunk)
+    const flowers: FlowerEntity[] = [];
+    const cell = CHUNK_SIZE / FLOWERS_GRID; // 32px
+    let idx = 0;
+
+    for (let gy = 0; gy < FLOWERS_GRID; gy++) {
+      for (let gx = 0; gx < FLOWERS_GRID; gx++) {
+        const seedX = cx * FLOWERS_GRID + gx;
+        const seedY = cy * FLOWERS_GRID + gy;
+        const jx = hash2D(seedX * 17 + 3, seedY * 31 - 9);
+        const jy = hash2D(seedX * 41 - 5, seedY * 13 + 7);
+        const rSpec = hash2D(seedX * 89 - 13, seedY * 97 + 23);
+        const rCol = hash2D(seedX * 101 + 29, seedY * 107 - 31);
+        const rKind = hash2D(seedX * 127 - 37, seedY * 131 + 41);
+
+        const fx = baseX + (gx + 0.5) * cell + (jx - 0.5) * 0.8;
+        const fy = baseY + (gy + 0.5) * cell + (jy - 0.5) * 0.8;
+
+        const field = getActiveFieldAt(fx, fy);
+        if (!field) continue;
+
+        const flowerBiomeIdx = field.biomeIdx;
+        const biome = BIOMES[flowerBiomeIdx];
+        const theme = field.theme;
+
+        const specialType = sampleFlowerSpecialType(
+          goldenLvl,
+          rSpec,
+          biome.goldenChanceMult * theme.goldenMult,
+        );
+        const [w0, w1] = theme.colorWeights;
+        const cIdx = rCol < w0 ? 0 : rCol < w0 + w1 ? 1 : 2;
+
+        const kind =
+          specialType !== 'normal'
+            ? 2
+            : rKind < theme.tier3Chance
+              ? 2
+              : rKind < theme.tier3Chance + theme.tier2Chance
+                ? 1
+                : 0;
+
+        const tierMult = kind === 2 ? 2.15 : kind === 1 ? 1.5 : 1.0;
+        const typeMult =
+          specialType === 'golden'
+            ? 7.2
+            : specialType === 'rich'
+              ? 2.7
+              : specialType === 'buff'
+                ? 1.9
+                : 1.0;
+        const pollenScale = tierMult * theme.pollenMult * typeMult;
+        const maxPollen = Math.max(
+          4,
+          Math.round(9 * coeff * biome.pollenMult * pollenScale),
+        );
+        const style = biome.flowerStyle;
+
+        const spriteKey =
+          specialType === 'golden'
+            ? `golden_k${kind}`
+            : specialType === 'rich'
+              ? `rich_${style}_c${cIdx}_k${kind}`
+              : specialType === 'buff'
+                ? `buff_${style}_c${cIdx}_k${kind}`
+                : `${style}_c${cIdx}_k${kind}`;
+
+        const fKey = `${chunkKey}:${idx}`;
+        const hc = this.harvestedCooldowns.get(fKey);
+        let pollen = maxPollen;
+        let regrowTimer = 0;
+        const regrowDuration =
+          specialType === 'golden' ? 6.8 : specialType === 'normal' ? 4.2 : 5.2;
+
+        if (hc) {
+          if (this.elapsedSec >= hc.until) {
+            this.harvestedCooldowns.delete(fKey);
+          } else {
+            pollen = 0;
+            regrowTimer = hc.until - this.elapsedSec;
+          }
+        }
+
+        // Denser, slightly smaller flowers (32-34px) on exact 32px grid!
+        const baseDraw =
+          specialType === 'golden'
+            ? 34
+            : specialType === 'rich' || specialType === 'buff'
+              ? 33
+              : 32;
+
+        flowers.push({
+          key: fKey,
+          id: this.nextEntityId++,
+          biomeIdx: flowerBiomeIdx,
+          x: fx,
+          y: fy,
+          pollen,
+          maxPollen,
+          pollenScale,
+          specialType,
+          regrowTimer,
+          regrowDuration,
+          spriteKey,
+          budKey: `bud_${style}_c${cIdx}`,
+          sproutKey: `sprout_${style}_c${cIdx}`,
+          drawSize: baseDraw,
+        });
+        idx++;
+      }
+    }
+
+    return {
+      cx,
+      cy,
+      key: chunkKey,
+      worldX: baseX,
+      worldY: baseY,
+      bgCanvas,
+      flowers,
+    };
+  }
+
+  private markFlowerHarvested(f: FlowerEntity, regrowDur: number) {
+    f.pollen = 0;
+    f.regrowTimer = regrowDur;
+    this.harvestedCooldowns.set(f.key, { until: this.elapsedSec + regrowDur });
+  }
+
+  private forEachFlowerInBox(
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+    cb: (f: FlowerEntity) => boolean | void,
+  ) {
+    const cMinX = Math.floor(minX / CHUNK_SIZE);
+    const cMaxX = Math.floor(maxX / CHUNK_SIZE);
+    const cMinY = Math.floor(minY / CHUNK_SIZE);
+    const cMaxY = Math.floor(maxY / CHUNK_SIZE);
+    for (let cy = cMinY; cy <= cMaxY; cy++) {
+      for (let cx = cMinX; cx <= cMaxX; cx++) {
+        const chunk = this.chunks.get(`${cx},${cy}`);
+        if (!chunk) continue;
+        const fl = chunk.flowers;
+        for (let i = 0; i < fl.length; i++) {
+          const f = fl[i];
+          if (f.x < minX || f.x > maxX || f.y < minY || f.y > maxY) continue;
+          if (cb(f) === false) return;
+        }
+      }
+    }
+  }
+
+  // ---- Lifecycle ----
   private tick = (now: number) => {
     const rawDt = (now - this.lastTime) / 1000;
     this.lastTime = now;
@@ -363,12 +1191,9 @@ export class SwarmCanvasEngine {
     if (phase !== 'playing') {
       this.keys.clear();
       this.pointerTargetActive = false;
+      this.isWalking = false;
     }
     if (phase === 'paused') {
-      // Pausing resets active swing combo as requested
-      this.comboHits = 0;
-      this.comboDecayTimer = 0;
-      this.lastComboTierAnnounced = 1;
       this.renderedPausedFrame = false;
       this.emitHudSnapshot();
     } else if (this.started && this.rafId === null) {
@@ -392,143 +1217,824 @@ export class SwarmCanvasEngine {
 
   public handlePointerMove(clientX: number, clientY: number, isDown: boolean) {
     if (this.phase !== 'playing') return;
-    const rect = this.canvas.getBoundingClientRect();
-    const lx = clientX - rect.left;
-    const ly = clientY - rect.top;
-    const hit = this.hitTestBgField(lx, ly);
-    this.hoveredFieldId = hit ? hit.theme.id : null;
-    this.canvas.style.cursor = hit ? 'pointer' : 'crosshair';
-    if (isDown && !hit) {
+    if (isDown) {
       this.steerTowardClientPoint(clientX, clientY);
     }
   }
 
   public handlePointerDown(clientX: number, clientY: number) {
     if (this.phase !== 'playing') return;
-    const rect = this.canvas.getBoundingClientRect();
-    const lx = clientX - rect.left;
-    const ly = clientY - rect.top;
-    const hit = this.hitTestBgField(lx, ly);
-    if (hit) {
-      this.switchActiveField(hit.theme.id);
-      return;
-    }
     this.steerTowardClientPoint(clientX, clientY);
-    this.triggerNetSwing();
   }
 
   public handlePointerUp() {
-    this.pointerTargetActive = false;
-  }
-
-  public announceBanner(text: string, color = '#FDE047') {
-    this.spawnImportantText(this.width * 0.5, this.height * 0.34, text, color, 1.35);
-  }
-
-  private getHillCrestY(box: BgFieldHitbox, idx: number, lx: number): number {
-    const t = this.elapsedSec;
-    const hover = this.bgHoverProgress[box.theme.id] ?? 0;
-    const liftY = -hover * 4 + Math.sin(t * 0.75 + idx * 1.9) * 1.2;
-    const u = Math.max(0, Math.min(1, (lx - box.x) / Math.max(1, box.w)));
-    const dome = Math.pow(Math.sin(u * Math.PI), 1.35);
-    const valleyY = this.height * 0.415;
-    const peakOffset = idx === 1 ? this.height * 0.195 : this.height * 0.162;
-    return valleyY - dome * peakOffset + liftY;
-  }
-
-  private hitTestBgField(lx: number, ly: number): BgFieldHitbox | null {
-    const { topY } = this.getMeadowBounds();
-    if (ly > topY || ly < this.height * 0.18) return null;
-    const order = [0, 2, 1];
-    for (const idx of order) {
-      const box = this.bgFieldHitboxes[idx];
-      if (!box) continue;
-      if (lx >= box.x && lx <= box.x + box.w) {
-        const crestY = this.getHillCrestY(box, idx, lx);
-        if (ly >= crestY - 4) {
-          return box;
-        }
-      }
-    }
-    return null;
-  }
-
-  public switchActiveField(fieldId: FieldId) {
-    const current = this.callbacks.getSaveState().activeFieldId;
-    if (current === fieldId) return;
-    this.prevFieldTheme = getFieldTheme(current);
-    this.fieldTransition = 0;
-    const theme = getFieldTheme(fieldId);
-    this.callbacks.setSaveState((prev) => ({
-      ...prev,
-      activeFieldId: fieldId,
-    }));
-    soundEngine.playSuccess();
-    this.hoveredFieldId = null;
-    this.flowers = [];
-    this.tokens = [];
-    this.seedInitialFlowers(fieldId);
-    this.spawnParticles(this.width * 0.5, this.height * 0.52, theme.archColor, 18, 170);
-    this.spawnImportantText(
-      this.width * 0.5,
-      this.height * 0.38,
-      theme.name,
-      '#FEF08A',
-      1.3,
-    );
-    this.emitHudSnapshot();
+    // Keep walking toward tapped point unless keyboard overrides
   }
 
   private steerTowardClientPoint(clientX: number, clientY: number) {
     const rect = this.canvas.getBoundingClientRect();
-    const localX = clientX - rect.left;
-    const localY = clientY - rect.top;
-    const { topY, bottomY, minX, maxX } = this.getMeadowBounds();
-    const normX = (localX - minX) / Math.max(1, maxX - minX);
-    const normY = (localY - topY) / Math.max(1, bottomY - topY);
-    this.targetNormX = Math.min(0.95, Math.max(0.05, normX));
-    this.targetNormY = Math.min(0.95, Math.max(0.05, normY));
+    this.targetWorldX = (clientX - rect.left) / this.cameraZoom + this.cameraX;
+    this.targetWorldY = (clientY - rect.top) / this.cameraZoom + this.cameraY;
     this.pointerTargetActive = true;
+  }
+
+  public announceBanner(text: string, color = '#FDE047', subtext?: string) {
+    this.showBanner(text, subtext, color, 2.3);
+  }
+
+  private showBanner(
+    text: string,
+    subtext: string | undefined,
+    color: string,
+    duration = 2.4,
+  ) {
+    this.activeBanner = {
+      id: this.bannerSeq++,
+      text,
+      subtext,
+      color,
+    };
+    this.bannerTimer = duration;
+    this.emitHudSnapshot();
+  }
+
+  public notifyLocationChanged() {
+    const save = this.callbacks.getSaveState();
+    this.playerX = 0;
+    this.playerY = -74;
+    this.targetWorldX = 0;
+    this.targetWorldY = -74;
+    this.pointerTargetActive = false;
+    this.cameraX = this.playerX - (this.width / this.cameraZoom) * 0.5;
+    this.cameraY = this.playerY - (this.height / this.cameraZoom) * 0.5;
+    this.lastAnnouncedBiomeId = save.biomeId;
+
+    this.tokens = [];
+    this.chunks.clear();
+    this.harvestedCooldowns.clear();
+    this.syncVisibleChunks(true);
+    this.seedViewportAmbient();
+    this.syncBearBossFromSave(save);
+    this.syncBees(save);
+    for (let i = 0; i < this.beeActors.length; i++) {
+      const b = this.beeActors[i];
+      const ang = (i / Math.max(1, this.beeActors.length)) * Math.PI * 2;
+      b.x = this.playerX + Math.cos(ang) * 44;
+      b.y = this.playerY - 22 + Math.sin(ang) * 28;
+      b.targetFlowerKey = null;
+      b.state = 'patrol';
+    }
+    this.currentBiomeIdx = getBiomeIdxAt(this.playerX, this.playerY);
+    this.emitHudSnapshot();
+  }
+
+  private syncBearBossFromSave(save: GameSaveState) {
+    const lvl = 1 + (save.stats.bearBossDefeats ?? 0);
+    const maxHp = Math.round(450 * Math.pow(1.5, lvl - 1));
+    this.bearBoss = {
+      active: true,
+      x: 896,
+      y: -1168,
+      hp: maxHp,
+      maxHp,
+      level: lvl,
+      hitFlash: 0,
+      bobPhase: 0,
+      respawnTimer: 0,
+    };
+  }
+
+  private resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    this.width = Math.max(320, rect.width || window.innerWidth);
+    this.height = Math.max(320, rect.height || window.innerHeight);
+    this.canvas.width = Math.round(this.width);
+    this.canvas.height = Math.round(this.height);
+
+    this.cameraX = this.playerX - (this.width / this.cameraZoom) * 0.5;
+    this.cameraY = this.playerY - (this.height / this.cameraZoom) * 0.5;
+    this.syncVisibleChunks(true);
+
+    if (this.phase === 'paused') {
+      this.render();
+    }
+  }
+
+  private seedViewportAmbient() {
+    const camX = this.cameraX;
+    const camY = this.cameraY;
+    const w = this.width / this.cameraZoom;
+    const h = this.height / this.cameraZoom;
+
+    this.butterflies = [];
+    const bColors = ['#FDE047', '#F9A8D4', '#93C5FD', '#FDBA74'];
+    for (let i = 0; i < 6; i++) {
+      this.butterflies.push({
+        x: camX + Math.random() * w,
+        y: camY + Math.random() * h,
+        vx: (i % 2 === 0 ? 1 : -1) * (18 + (i % 3) * 5),
+        vy: (Math.random() - 0.5) * 14,
+        wingPhase: i * 1.4,
+        color: bColors[i % bColors.length],
+      });
+    }
+
+    this.fireflies = [];
+    for (let i = 0; i < 12; i++) {
+      this.fireflies.push({
+        x: camX + Math.random() * w,
+        y: camY + Math.random() * h,
+        vx: (Math.random() - 0.5) * 20,
+        vy: (Math.random() - 0.5) * 16,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+
+  // ---- 2.5D Oblique BSS Tiered Flower Tile Cache (40x44px) ----
+  private buildFlowerSpriteCache() {
+    if (typeof document === 'undefined') return;
+
+    const getPadColors = (style: FlowerStyle, special?: 'golden' | 'rich' | 'buff') => {
+      if (special === 'golden') {
+        return { top: '#4D9B3D', lip: '#285A21', rim: '#FDE047' };
+      }
+      if (style === 'poppy') return { top: '#6A8339', lip: '#3B4B1D', rim: '#1D2B12' };
+      if (style === 'lavender') return { top: '#4A775F', lip: '#294938', rim: '#1A2D22' };
+      if (style === 'sunflower') return { top: '#708430', lip: '#404E18', rim: '#232B0D' };
+      if (style === 'moonflower') return { top: '#246B64', lip: '#123E3B', rim: '#0B2424' };
+      if (style === 'autumn') return { top: '#785B33', lip: '#453219', rim: '#2A1C0D' };
+      return { top: '#479443', lip: '#265827', rim: '#183516' };
+    };
+
+    const drawLeafPad = (
+      sctx: CanvasRenderingContext2D,
+      topColor: string,
+      lipColor: string,
+      rimColor: string,
+      padY: number,
+      padH: number,
+    ) => {
+      const x = 2;
+      const w = 36;
+      const r = 5;
+
+      // 2.5D raised turf block front lip
+      sctx.fillStyle = lipColor;
+      sctx.strokeStyle = rimColor;
+      sctx.lineWidth = 1.6;
+      sctx.beginPath();
+      sctx.roundRect(x, padY + 4, w, padH, r);
+      sctx.fill();
+      sctx.stroke();
+
+      sctx.fillStyle = topColor;
+      sctx.beginPath();
+      sctx.roundRect(x, padY, w, padH, r);
+      sctx.fill();
+      sctx.stroke();
+
+      sctx.fillStyle = 'rgba(255, 255, 230, 0.16)';
+      sctx.fillRect(x + 4, padY + 2.5, w - 8, 2);
+    };
+
+    const drawBssBlossom = (
+      sctx: CanvasRenderingContext2D,
+      cx: number,
+      cy: number,
+      radius: number,
+      style: FlowerStyle,
+      petalColor: string,
+      coreColor: string,
+    ) => {
+      sctx.strokeStyle = OUTLINE_COLOR;
+      sctx.lineWidth = 1.6;
+
+      if (style === 'sunflower') {
+        const count = 8;
+        sctx.fillStyle = petalColor;
+        for (let p = 0; p < count; p++) {
+          const ang = (p / count) * Math.PI * 2;
+          sctx.beginPath();
+          sctx.arc(
+            cx + Math.cos(ang) * radius * 0.65,
+            cy + Math.sin(ang) * radius * 0.5,
+            radius * 0.38,
+            0,
+            Math.PI * 2,
+          );
+          sctx.fill();
+          sctx.stroke();
+        }
+        sctx.fillStyle = coreColor;
+        sctx.beginPath();
+        sctx.ellipse(cx, cy, radius * 0.52, radius * 0.4, 0, 0, Math.PI * 2);
+        sctx.fill();
+        sctx.stroke();
+        return;
+      }
+
+      if (style === 'lavender') {
+        sctx.fillStyle = petalColor;
+        const pts = [
+          { dx: -radius * 0.42, dy: radius * 0.14, r: radius * 0.36 },
+          { dx: radius * 0.42, dy: radius * 0.14, r: radius * 0.36 },
+          { dx: 0, dy: radius * 0.28, r: radius * 0.38 },
+          { dx: -radius * 0.28, dy: -radius * 0.22, r: radius * 0.35 },
+          { dx: radius * 0.28, dy: -radius * 0.22, r: radius * 0.35 },
+          { dx: 0, dy: -radius * 0.48, r: radius * 0.36 },
+        ];
+        for (const pt of pts) {
+          sctx.beginPath();
+          sctx.arc(cx + pt.dx, cy + pt.dy, pt.r, 0, Math.PI * 2);
+          sctx.fill();
+          sctx.stroke();
+        }
+        sctx.fillStyle = coreColor;
+        sctx.beginPath();
+        sctx.arc(cx, cy - radius * 0.1, radius * 0.24, 0, Math.PI * 2);
+        sctx.fill();
+        return;
+      }
+
+      const petals = style === 'poppy' ? 4 : style === 'autumn' ? 6 : 5;
+      const rotOffset = style === 'poppy' ? Math.PI / 4 : -Math.PI / 2;
+      const pDist = radius * 0.52;
+      const pRad = style === 'poppy' ? radius * 0.5 : radius * 0.44;
+
+      sctx.fillStyle = petalColor;
+      for (let p = 0; p < petals; p++) {
+        const ang = (p / petals) * Math.PI * 2 + rotOffset;
+        sctx.beginPath();
+        sctx.ellipse(
+          cx + Math.cos(ang) * pDist,
+          cy + Math.sin(ang) * pDist * 0.76,
+          pRad,
+          pRad * 0.82,
+          ang,
+          0,
+          Math.PI * 2,
+        );
+        sctx.fill();
+        sctx.stroke();
+      }
+
+      sctx.fillStyle = coreColor;
+      sctx.beginPath();
+      sctx.ellipse(cx, cy, radius * 0.36, radius * 0.28, 0, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.stroke();
+
+      sctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      sctx.fillRect((cx - 1.5) | 0, (cy - 1.5) | 0, 2, 2);
+    };
+
+    const drawFlowerStamp = (
+      style: FlowerStyle,
+      petalColor: string,
+      accentColor: string,
+      tier: number,
+      special?: 'golden' | 'rich' | 'buff',
+    ): HTMLCanvasElement => {
+      const c = document.createElement('canvas');
+      c.width = 40;
+      c.height = 44;
+      const sctx = c.getContext('2d');
+      if (!sctx) return c;
+
+      const cx = 20;
+      const padColors = getPadColors(style, special);
+      drawLeafPad(sctx, padColors.top, padColors.lip, padColors.rim, 18, 21);
+
+      // 2.5D Stem connecting pad up to elevated blossom crown
+      sctx.strokeStyle = '#14532D';
+      sctx.lineWidth = 3;
+      sctx.beginPath();
+      sctx.moveTo(cx, 28);
+      sctx.lineTo(cx, tier === 2 ? 15 : tier === 1 ? 19 : 23);
+      sctx.stroke();
+
+      if (tier === 0) {
+        drawBssBlossom(sctx, cx, 24, 9.6, style, petalColor, accentColor);
+      } else if (tier === 1) {
+        drawBssBlossom(sctx, cx - 3, 25, 8.6, style, petalColor, accentColor);
+        drawBssBlossom(sctx, cx + 2.5, 18, 9.4, style, petalColor, accentColor);
+      } else {
+        drawBssBlossom(sctx, cx - 5.5, 24, 7.8, style, petalColor, accentColor);
+        drawBssBlossom(sctx, cx + 5.5, 24, 7.8, style, petalColor, accentColor);
+        drawBssBlossom(sctx, cx, 14, 10.0, style, petalColor, accentColor);
+      }
+
+      if (special) {
+        const spark =
+          special === 'golden'
+            ? '#FEF9C3'
+            : special === 'rich'
+              ? '#6EE7B7'
+              : '#E9D5FF';
+        sctx.fillStyle = spark;
+        sctx.fillRect(4, 4, 2, 6);
+        sctx.fillRect(2, 6, 6, 2);
+        sctx.fillRect(33, 6, 2, 5);
+        sctx.fillRect(31.5, 7.5, 5, 2);
+      }
+
+      return c;
+    };
+
+    const drawDepletedPadStamp = (
+      style: FlowerStyle,
+      petalColor: string,
+      isSprout: boolean,
+    ): HTMLCanvasElement => {
+      const c = document.createElement('canvas');
+      c.width = 40;
+      c.height = 44;
+      const sctx = c.getContext('2d');
+      if (!sctx) return c;
+
+      const padColors = getPadColors(style);
+      sctx.globalAlpha = isSprout ? 0.92 : 0.78;
+      drawLeafPad(sctx, padColors.lip, '#152B12', padColors.rim, 20, 19);
+
+      sctx.strokeStyle = OUTLINE_COLOR;
+      sctx.lineWidth = 1.5;
+      if (isSprout) {
+        sctx.fillStyle = petalColor;
+        sctx.beginPath();
+        sctx.arc(20, 26, 4.8, 0, Math.PI * 2);
+        sctx.fill();
+        sctx.stroke();
+        sctx.fillStyle = '#FEF08A';
+        sctx.beginPath();
+        sctx.arc(20, 26, 2.0, 0, Math.PI * 2);
+        sctx.fill();
+      } else {
+        sctx.fillStyle = petalColor;
+        sctx.beginPath();
+        sctx.arc(20, 28, 2.8, 0, Math.PI * 2);
+        sctx.fill();
+        sctx.stroke();
+      }
+
+      return c;
+    };
+
+    for (const biome of BIOMES) {
+      const style = biome.flowerStyle;
+      biome.flowerColors.forEach((color, cIdx) => {
+        this.flowerSprites.set(
+          `bud_${style}_c${cIdx}`,
+          drawDepletedPadStamp(style, color, false),
+        );
+        this.flowerSprites.set(
+          `sprout_${style}_c${cIdx}`,
+          drawDepletedPadStamp(style, color, true),
+        );
+        for (let k = 0; k < 3; k++) {
+          this.flowerSprites.set(
+            `${style}_c${cIdx}_k${k}`,
+            drawFlowerStamp(style, color, biome.flowerAccent, k),
+          );
+          this.flowerSprites.set(
+            `rich_${style}_c${cIdx}_k${k}`,
+            drawFlowerStamp(style, color, '#34D399', k, 'rich'),
+          );
+          this.flowerSprites.set(
+            `buff_${style}_c${cIdx}_k${k}`,
+            drawFlowerStamp(style, color, '#C084FC', k, 'buff'),
+          );
+        }
+      });
+    }
+
+    for (let k = 0; k < 3; k++) {
+      this.flowerSprites.set(
+        `golden_k${k}`,
+        drawFlowerStamp('meadow', '#FDE047', '#EA580C', k, 'golden'),
+      );
+    }
+  }
+
+  // ---- Update Loop ----
+  private update(dt: number) {
+    if (this.phase === 'paused') return;
+
+    this.elapsedSec += dt;
+
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) {
+        this.activeBanner = null;
+      }
+    }
+
+    const save = this.callbacks.getSaveState();
+    const mods = getSkillModifiers(save);
+
+    if (
+      this.beeActors.length !== save.bees.length ||
+      this.beeActors.some((b, i) => b.uid !== save.bees[i]?.uid)
+    ) {
+      this.syncBees(save);
+    }
+
+    if (this.phase === 'playing' && this.comboHits > 0) {
+      this.comboDecayTimer -= dt;
+      if (this.comboDecayTimer <= 0) {
+        this.comboHits = 0;
+        this.comboDecayTimer = 0;
+        this.lastComboTierAnnounced = 1;
+      }
+    }
+
+    const hasteActive = this.buffs.hasteUntil > this.elapsedSec;
+    const speedFactor = hasteActive ? 1.38 : 1.0;
+    let dxDir = 0;
+    let dyDir = 0;
+
+    if (this.phase === 'playing') {
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dyDir -= 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dyDir += 1;
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dxDir -= 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dxDir += 1;
+
+      if (dxDir !== 0 || dyDir !== 0) {
+        this.pointerTargetActive = false;
+        const len = Math.hypot(dxDir, dyDir) || 1;
+        const nx = dxDir / len;
+        const ny = dyDir / len;
+        const speedPx = 370 * speedFactor;
+        this.playerX += nx * speedPx * dt;
+        this.playerY += ny * speedPx * dt;
+        this.lastMoveDirX = nx;
+        this.lastMoveDirY = ny;
+        if (dxDir !== 0) this.playerFacing = dxDir > 0 ? 1 : -1;
+        this.isWalking = true;
+        this.walkSpeedRatio = 1;
+      } else if (this.pointerTargetActive) {
+        const diffX = this.targetWorldX - this.playerX;
+        const diffY = this.targetWorldY - this.playerY;
+        const distPx = Math.hypot(diffX, diffY);
+        if (distPx <= 8) {
+          this.pointerTargetActive = false;
+          this.isWalking = false;
+          this.walkSpeedRatio = 0;
+        } else {
+          const stepPx = Math.min(distPx, 355 * speedFactor * dt);
+          const nx = diffX / distPx;
+          const ny = diffY / distPx;
+          this.playerX += nx * stepPx;
+          this.playerY += ny * stepPx;
+          this.lastMoveDirX = nx;
+          this.lastMoveDirY = ny;
+          if (Math.abs(nx) > 0.12) this.playerFacing = nx > 0 ? 1 : -1;
+          this.isWalking = true;
+          this.walkSpeedRatio = 1;
+        }
+      } else {
+        this.isWalking = false;
+        this.walkSpeedRatio = Math.max(0, this.walkSpeedRatio - dt * 8);
+      }
+
+      if (
+        !this.converting &&
+        save.pollen >= 1 &&
+        Math.hypot(this.playerX - HIVE_PAD_X, this.playerY - HIVE_PAD_Y) <= 44
+      ) {
+        this.converting = true;
+        this.convertTickTimer = 0;
+      }
+
+      this.biomeCheckAccum += dt;
+      if (this.biomeCheckAccum >= 0.25) {
+        this.biomeCheckAccum = 0;
+        const nextIdx = getBiomeIdxAt(this.playerX, this.playerY);
+        this.currentBiomeIdx = nextIdx;
+        const domBiome = BIOMES[nextIdx];
+        if (domBiome.id !== save.biomeId) {
+          let isFirst = false;
+          this.callbacks.setSaveState((prev) => {
+            const res = discoverMixedBiome(prev, domBiome.id);
+            isFirst = res.firstTime;
+            return res.state;
+          });
+          if (this.lastAnnouncedBiomeId !== domBiome.id) {
+            this.lastAnnouncedBiomeId = domBiome.id;
+            if (isFirst) soundEngine.playSuccess();
+            this.showBanner(
+              domBiome.name,
+              domBiome.bonusLabel,
+              domBiome.gateColor,
+              2.2,
+            );
+          }
+        }
+      }
+    } else if (this.phase === 'title') {
+      this.playerX = Math.sin(this.elapsedSec * 0.35) * 90;
+      this.playerY = 120 + Math.cos(this.elapsedSec * 0.45) * 48;
+      this.playerFacing = Math.cos(this.elapsedSec * 0.35) >= 0 ? 1 : -1;
+      this.isWalking = true;
+      this.walkSpeedRatio = 0.45;
+    } else {
+      this.isWalking = false;
+      this.walkSpeedRatio = 0;
+    }
+
+    const desiredCamX = this.playerX - (this.width / this.cameraZoom) * 0.5;
+    const desiredCamY = this.playerY - (this.height / this.cameraZoom) * 0.5;
+    const camLerp = Math.min(1, dt * 10);
+    this.cameraX += (desiredCamX - this.cameraX) * camLerp;
+    this.cameraY += (desiredCamY - this.cameraY) * camLerp;
+
+    this.syncVisibleChunks(false);
+
+    if (this.isWalking) {
+      this.runCycle += dt * (this.phase === 'title' ? 5 : 10.5 * speedFactor);
+    }
+
+    this.scaleX += (1 - this.scaleX) * Math.min(1, dt * 14);
+    this.scaleY += (1 - this.scaleY) * Math.min(1, dt * 14);
+    this.backpackPulse = Math.max(0, this.backpackPulse - dt * 3);
+    this.trauma = Math.max(0, this.trauma - dt * 2.5);
+    this.electricFlash = Math.max(0, this.electricFlash - dt * 3.8);
+    this.swingCooldown = Math.max(0, this.swingCooldown - dt);
+    this.swingAnimTimer = Math.max(0, this.swingAnimTimer - dt);
+
+    const curCoeff = getGatherCoefficient(save);
+    for (let i = 0; i < this.activeFlowers.length; i++) {
+      const f = this.activeFlowers[i];
+      if (f.pollen <= 0 && f.regrowTimer > 0) {
+        f.regrowTimer -= dt;
+        if (f.regrowTimer <= 0) {
+          f.regrowTimer = 0;
+          this.harvestedCooldowns.delete(f.key);
+          const b = BIOMES[f.biomeIdx];
+          f.maxPollen = Math.max(
+            4,
+            Math.round(9 * curCoeff * b.pollenMult * f.pollenScale),
+          );
+          f.pollen = f.maxPollen;
+        }
+      }
+    }
+
+    this.pruneCooldownAccum += dt;
+    if (this.pruneCooldownAccum >= 4.0) {
+      this.pruneCooldownAccum = 0;
+      for (const [k, entry] of this.harvestedCooldowns.entries()) {
+        if (this.elapsedSec >= entry.until) {
+          this.harvestedCooldowns.delete(k);
+        }
+      }
+    }
+
+    if (this.phase === 'playing' && this.swingCooldown <= 0) {
+      const gatherRange = BASE_GATHER_RANGE + mods.netRangeBonus;
+      const originX = this.playerX;
+      const originY = this.playerY;
+      const rangeSq = gatherRange * gatherRange * 1.05;
+
+      let hasTarget = false;
+      this.forEachFlowerInBox(
+        originX - gatherRange,
+        originX + gatherRange,
+        originY - gatherRange,
+        originY + gatherRange,
+        (f) => {
+          if (f.pollen <= 0.5) return true;
+          const dx = f.x - originX;
+          const dy = f.y - originY;
+          if (dx * dx + dy * dy <= rangeSq) {
+            hasTarget = true;
+            return false;
+          }
+          return true;
+        },
+      );
+
+      if (!hasTarget) {
+        for (const t of this.tokens) {
+          if (Math.hypot(t.x - originX, t.y - originY) <= gatherRange * 1.1) {
+            hasTarget = true;
+            break;
+          }
+        }
+      }
+      if (!hasTarget && this.bearBoss.active && this.bearBoss.hp > 0) {
+        if (
+          Math.hypot(this.bearBoss.x - originX, this.bearBoss.y - originY) <=
+          gatherRange * 1.35
+        ) {
+          hasTarget = true;
+        }
+      }
+      if (hasTarget) {
+        this.triggerNetSwing();
+      }
+    }
+
+    if (this.phase === 'playing' && mods.nectarPulseLevel > 0) {
+      this.nectarPulseTimer -= dt;
+      if (this.nectarPulseTimer <= 0) {
+        this.nectarPulseTimer = mods.nectarPulseCooldown;
+        this.triggerNectarPulse(save, mods);
+      }
+    }
+
+    if (this.phase === 'playing') {
+      for (let i = this.tokens.length - 1; i >= 0; i--) {
+        const token = this.tokens[i];
+        token.life -= dt;
+        token.pulse += dt * 5;
+        const dx = this.playerX - token.x;
+        const dy = this.playerY - token.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 44 && dist <= mods.tokenMagnetRange) {
+          const pull = Math.min(dist, mods.tokenMagnetSpeed * dt);
+          token.x += (dx / dist) * pull;
+          token.y += (dy / dist) * pull;
+        }
+        if (dist <= 46) {
+          this.activateAbilityToken(token);
+          this.tokens.splice(i, 1);
+          continue;
+        }
+        if (token.life <= 0) {
+          this.tokens.splice(i, 1);
+        }
+      }
+    }
+
+    if (this.bearBoss.active) {
+      this.bearBoss.bobPhase += dt * 2.4;
+      this.bearBoss.hitFlash = Math.max(0, this.bearBoss.hitFlash - dt);
+      if (this.bearBoss.hp <= 0) {
+        this.bearBoss.respawnTimer -= dt;
+        if (this.bearBoss.respawnTimer <= 0) {
+          const nextLvl = this.bearBoss.level + 1;
+          this.bearBoss.level = nextLvl;
+          this.bearBoss.maxHp = Math.round(450 * Math.pow(1.5, nextLvl - 1));
+          this.bearBoss.hp = this.bearBoss.maxHp;
+        }
+      }
+    }
+
+    const activeBiome = BIOMES[this.currentBiomeIdx] ?? getBiome(save.biomeId);
+    this.updateBees(dt, save, activeBiome, hasteActive ? 1.42 : 1);
+
+    if (this.phase === 'playing' && this.converting) {
+      this.convertTickTimer -= dt;
+      if (this.convertTickTimer <= 0) {
+        this.convertTickTimer = 0.085 / mods.convertSpeedMult;
+        let gained = 0;
+        let finished = false;
+        this.callbacks.setSaveState((prev) => {
+          if (prev.pollen <= 0) {
+            finished = true;
+            return prev;
+          }
+          const batch = Math.max(12, prev.pollen * 0.22);
+          const res = convertPollenAmount(prev, batch, this.buffs, this.elapsedSec);
+          gained = res.honeyGained;
+          if (res.state.pollen <= 0) {
+            finished = true;
+          }
+          return res.state;
+        });
+        if (gained > 0) {
+          soundEngine.playConvertTick();
+          this.spawnHoneyOrbToCounter(this.playerX - 10, this.playerY - 14);
+          this.spawnRoutineGroupedText(
+            this.playerX - 8,
+            this.playerY - 64,
+            gained,
+            'honey',
+            '#F59E0B',
+          );
+        }
+        if (finished) {
+          this.converting = false;
+        }
+      }
+    }
+
+    this.updateAmbientLife(dt);
+    this.updateEffects(dt);
+
+    this.hudSyncAccum += dt;
+    if (this.hudSyncAccum >= 0.08) {
+      this.hudSyncAccum = 0;
+      this.emitHudSnapshot();
+    }
+  }
+
+  private triggerNectarPulse(
+    save: GameSaveState,
+    mods: ReturnType<typeof getSkillModifiers>,
+  ) {
+    const biome = BIOMES[this.currentBiomeIdx] ?? getBiome(save.biomeId);
+    const coeff = getGatherCoefficient(save);
+    const radius = mods.nectarPulseRadius;
+    const rSq = radius * radius;
+    let pulsePollen = 0;
+    const amount =
+      22 *
+      mods.nectarPulsePowerMult *
+      mods.globalGatherMult *
+      coeff *
+      biome.pollenMult;
+
+    this.forEachFlowerInBox(
+      this.playerX - radius,
+      this.playerX + radius,
+      this.playerY - radius,
+      this.playerY + radius,
+      (f) => {
+        if (f.pollen <= 0.5) return true;
+        const dx = f.x - this.playerX;
+        const dy = f.y - this.playerY;
+        if (dx * dx + dy * dy <= rSq) {
+          const take = Math.min(f.pollen, amount);
+          f.pollen -= take;
+          if (f.pollen <= 0.5) {
+            this.markFlowerHarvested(f, f.regrowDuration * mods.goldenRegrowBoost);
+          }
+          pulsePollen += take;
+        }
+        return true;
+      },
+    );
+
+    if (pulsePollen <= 0) return;
+    this.spawnShockwave(this.playerX, this.playerY - 12, radius, '#FBBF24');
+    this.spawnParticles(this.playerX, this.playerY - 12, '#FDE047', 6, 130);
+    this.callbacks.setSaveState((prev) => {
+      let next = addPollen(prev, pulsePollen).state;
+      if (mods.nectarPulseAutoConvert && next.pollen >= 10) {
+        const conv = convertPollenAmount(
+          next,
+          next.pollen * 0.1,
+          this.buffs,
+          this.elapsedSec,
+        );
+        next = conv.state;
+      }
+      return next;
+    });
+    this.spawnRoutineGroupedText(
+      this.playerX,
+      this.playerY - 64,
+      pulsePollen,
+      'pollen',
+      '#FDE047',
+    );
   }
 
   public triggerNetSwing() {
     if (this.phase !== 'playing' || this.swingCooldown > 0) return;
     const state = this.callbacks.getSaveState();
-    const net = getNet(state);
     const mods = getSkillModifiers(state);
+    const biome = BIOMES[this.currentBiomeIdx] ?? getBiome(state.biomeId);
 
-    this.swingCooldown = net.cooldown;
+    this.swingCooldown = BASE_GATHER_COOLDOWN;
     this.swingAnimTimer = 0.22;
-    this.scaleX = 1.18;
-    this.scaleY = 0.86;
+    this.scaleX = 1.15;
+    this.scaleY = 0.87;
     soundEngine.playSwing();
 
-    const loc = getLocation(state);
-    const coeff = getGatherCoefficient(state);
-    const prestigeMult = getPrestigeMultiplier(state);
-    const vortexMult = this.buffs.vortexUntil > this.elapsedSec ? 2 : 1;
-
-    const netRange = net.range + mods.netRangeBonus;
-    const rangeSq = netRange * netRange;
-    const originX = this.playerX + 26;
+    const gatherRange = BASE_GATHER_RANGE + mods.netRangeBonus;
+    const originX = this.playerX;
     const originY = this.playerY;
 
-    // Preview combo multiplier (will increment if this swing hits anything)
+    const arc = this.swingArcs[this.swingArcCursor];
+    this.swingArcCursor = (this.swingArcCursor + 1) % SWING_ARC_POOL_SIZE;
+    arc.active = true;
+    arc.x = this.playerX;
+    arc.y = this.playerY - 10;
+    arc.facing = this.playerFacing;
+    arc.radius = Math.min(130, gatherRange * 0.78);
+    arc.color = GATHER_PULSE_COLOR;
+    arc.maxLife = 0.22;
+    arc.life = 0.22;
+
+    const coeff = getGatherCoefficient(state);
+    const vortexMult = this.buffs.vortexUntil > this.elapsedSec ? 2 : 1;
     const nextHits = this.comboHits + 1;
     const activeComboMult = computeComboMultiplier(nextHits, mods.comboMaxCap);
 
     const critRoll = Math.random() < mods.netDoubleChance ? 2 : 1;
     const swingPower =
-      net.power *
+      BASE_GATHER_POWER *
       mods.netPowerMult *
       mods.globalGatherMult *
       mods.comboPollenMult *
       mods.netCritMult *
       critRoll *
       activeComboMult *
-      prestigeMult *
       coeff *
-      loc.pollenMultiplier *
+      biome.pollenMult *
       vortexMult;
 
     let hitFlowers = 0;
@@ -537,77 +2043,85 @@ export class SwarmCanvasEngine {
     let hitGolden = false;
     let hitBuffFlower = false;
 
-    for (let i = 0; i < this.flowers.length; i++) {
-      const f = this.flowers[i];
-      if (f.pollen <= 0.5) continue;
-      const dx = f.x - originX;
-      if (dx < -netRange || dx > netRange) continue;
-      const dy = f.y - originY;
-      if (dx * dx + dy * dy <= rangeSq) {
-        hitFlowers += 1;
-        const take = Math.min(f.pollen, swingPower);
-        f.pollen -= take;
-        f.hitFlash = 0.16;
+    const rangeSq = gatherRange * gatherRange;
+    this.forEachFlowerInBox(
+      originX - gatherRange,
+      originX + gatherRange,
+      originY - gatherRange,
+      originY + gatherRange,
+      (f) => {
+        if (f.pollen <= 0.5) return true;
+        const dx = f.x - originX;
+        const dy = f.y - originY;
+        if (dx * dx + dy * dy <= rangeSq) {
+          hitFlowers += 1;
+          const take = Math.min(f.pollen, swingPower);
+          f.pollen -= take;
 
-        let yieldPollen = take;
-        if (f.specialType === 'golden') {
-          hitGolden = true;
-          yieldPollen *= mods.goldenBonusMult;
-          directHoneyBonus += Math.max(
-            4,
-            Math.round(yieldPollen * mods.specialDirectHoneyMult * prestigeMult),
-          );
-        } else if (f.specialType === 'buff') {
-          hitBuffFlower = true;
-          directHoneyBonus += Math.max(
-            2,
-            Math.round(yieldPollen * mods.specialDirectHoneyMult * 0.5),
-          );
-        } else if (f.specialType === 'rich') {
-          yieldPollen *= 1.15;
-        }
+          let yieldPollen = take;
+          if (f.specialType === 'golden') {
+            hitGolden = true;
+            yieldPollen *= mods.goldenBonusMult;
+            directHoneyBonus += Math.max(
+              4,
+              Math.round(yieldPollen * mods.specialDirectHoneyMult * biome.honeyMult),
+            );
+          } else if (f.specialType === 'buff') {
+            hitBuffFlower = true;
+            directHoneyBonus += Math.max(
+              2,
+              Math.round(yieldPollen * mods.specialDirectHoneyMult * 0.5 * biome.honeyMult),
+            );
+          } else if (f.specialType === 'rich') {
+            yieldPollen *= 1.15;
+          }
 
-        if (f.pollen <= 0.5) {
-          f.pollen = 0;
-          f.regrowTimer = f.regrowDuration * mods.goldenRegrowBoost;
+          if (f.pollen <= 0.5) {
+            this.markFlowerHarvested(f, f.regrowDuration * mods.goldenRegrowBoost);
+          }
+          totalGathered += yieldPollen;
+          if (hitFlowers <= 4) {
+            this.spawnParticles(
+              f.x,
+              f.y - 6,
+              f.specialType === 'golden' ? '#FDE047' : '#FEF08A',
+              2,
+              110,
+            );
+          }
         }
-        totalGathered += yieldPollen;
-        if (hitFlowers <= 6 || i % 3 === 0) {
-          this.spawnParticles(
-            f.x,
-            f.y,
-            f.specialType === 'golden' ? '#FDE047' : f.color,
-            f.specialType === 'golden' ? 5 : 2,
-            100,
-          );
-        }
-      }
+        return true;
+      },
+    );
+
+    let hitBear = false;
+    if (
+      this.bearBoss.active &&
+      this.bearBoss.hp > 0 &&
+      Math.hypot(this.bearBoss.x - originX, this.bearBoss.y - originY) <= gatherRange * 1.35
+    ) {
+      hitBear = true;
+      this.damageBearBoss(Math.max(14, swingPower * 0.45));
     }
 
     let grabbedToken = false;
     for (let i = this.tokens.length - 1; i >= 0; i--) {
       const t = this.tokens[i];
-      if (Math.hypot(t.x - originX, t.y - originY) <= netRange * 1.05) {
+      if (Math.hypot(t.x - originX, t.y - originY) <= gatherRange * 1.08) {
         this.activateAbilityToken(t);
         this.tokens.splice(i, 1);
         grabbedToken = true;
       }
     }
 
-    if (hitFlowers > 0 || grabbedToken) {
+    if (hitFlowers > 0 || grabbedToken || hitBear) {
       this.comboHits = nextHits;
       this.comboDecayTimer = 2.6 + mods.comboWindowBonus;
 
       const wholeTier = Math.floor(activeComboMult);
       if (wholeTier > this.lastComboTierAnnounced && wholeTier >= 2) {
         this.lastComboTierAnnounced = wholeTier;
-        this.spawnImportantText(
-          this.playerX + 18,
-          this.playerY - 76,
-          `КОМБО x${wholeTier}!`,
-          '#FDE047',
-          1.35,
-        );
+        this.showBanner(`КОМБО x${wholeTier}!`, undefined, '#FDE047', 1.6);
       }
 
       if (hitBuffFlower) {
@@ -615,14 +2129,13 @@ export class SwarmCanvasEngine {
       }
 
       if (hitGolden) {
-        this.trauma = Math.min(1, this.trauma + 0.35);
-        this.spawnShockwave(this.playerX + 24, this.playerY, 130, '#FACC15');
-        this.spawnImportantText(
-          this.playerX + 20,
+        this.trauma = Math.min(1, this.trauma + 0.3);
+        this.spawnShockwave(this.playerX, this.playerY - 10, 140, '#FACC15');
+        this.spawnCritText(
+          this.playerX,
           this.playerY - 94,
-          `ЗОЛОТОЙ ЦВЕТОК! +${Math.round(totalGathered)}`,
-          '#FEF08A',
-          1.4,
+          `ЗОЛОТОЙ! +${Math.round(totalGathered)}`,
+          '#FDE047',
         );
       }
 
@@ -638,72 +2151,106 @@ export class SwarmCanvasEngine {
           if (directHoneyBonus > 0) {
             next = addDirectHoney(next, directHoneyBonus);
           }
+          const synced = syncUnlockedBiomes(next);
           return {
-            ...next,
+            ...synced.state,
             stats: {
-              ...next.stats,
-              netSwings: next.stats.netSwings + 1,
+              ...synced.state.stats,
+              netSwings: synced.state.stats.netSwings + 1,
             },
           };
         });
         if (actualAdded > 0) {
           this.backpackPulse = 1;
+          if (critRoll > 1 || actualAdded >= 120) {
+            this.spawnCritText(
+              this.playerX + this.playerFacing * 18,
+              this.playerY - 78,
+              `+${Math.round(actualAdded)}`,
+              '#FDE047',
+            );
+          } else {
+            this.spawnRoutineGroupedText(
+              this.playerX + this.playerFacing * 18,
+              this.playerY - 70,
+              actualAdded,
+              'pollen',
+              '#FEF08A',
+            );
+          }
+        }
+        if (directHoneyBonus > 0) {
           this.spawnRoutineGroupedText(
-            this.playerX + 18,
-            this.playerY - 46,
-            actualAdded,
-            'pollen',
-            '#FEF08A',
+            this.playerX - 18,
+            this.playerY - 84,
+            directHoneyBonus,
+            'honey',
+            '#F59E0B',
           );
         }
-      }
-    } else {
-      // Missing a swing resets combo
-      if (this.comboHits > 0) {
-        this.comboHits = 0;
-        this.comboDecayTimer = 0;
-        this.lastComboTierAnnounced = 1;
       }
     }
     this.emitHudSnapshot();
   }
 
+  private damageBearBoss(dmg: number) {
+    if (!this.bearBoss.active || this.bearBoss.hp <= 0) return;
+    this.bearBoss.hp = Math.max(0, this.bearBoss.hp - dmg);
+    this.bearBoss.hitFlash = 0.16;
+    this.spawnParticles(this.bearBoss.x, this.bearBoss.y - 20, '#F59E0B', 3, 120);
+
+    if (this.bearBoss.hp <= 0) {
+      this.bearBoss.respawnTimer = 6.0;
+      const rewardHoney = Math.round(180 * Math.pow(1.45, this.bearBoss.level - 1));
+      const rewardPollen = Math.round(280 * Math.pow(1.4, this.bearBoss.level - 1));
+      this.trauma = Math.min(1, this.trauma + 0.45);
+      this.spawnShockwave(this.bearBoss.x, this.bearBoss.y - 16, 190, '#F59E0B');
+      this.spawnParticles(this.bearBoss.x, this.bearBoss.y - 20, '#FBBF24', 12, 200);
+      for (let i = 0; i < 5; i++) {
+        this.spawnHoneyOrbToCounter(
+          this.bearBoss.x + (Math.random() - 0.5) * 40,
+          this.bearBoss.y - 24,
+        );
+      }
+      this.callbacks.setSaveState((prev) => {
+        const withPollen = addPollen(prev, rewardPollen).state;
+        const withHoney = addDirectHoney(withPollen, rewardHoney);
+        return {
+          ...withHoney,
+          stats: {
+            ...withHoney.stats,
+            bearBossDefeats: (withHoney.stats.bearBossDefeats ?? 0) + 1,
+          },
+        };
+      });
+      soundEngine.playSuccess();
+      this.showBanner(
+        `Босс-Медведь угощён!`,
+        `+${rewardHoney} мёда и +${rewardPollen} пыльцы`,
+        '#F59E0B',
+        2.8,
+      );
+    }
+  }
+
   private grantFlowerBuff(extraDurationSec: number) {
     const roll = Math.random();
-    const dur = 4.5 + extraDurationSec;
-    if (roll < 0.38) {
+    const dur = 5.0 + extraDurationSec;
+    if (roll < 0.36) {
+      this.buffMaxDurations.haste = dur;
       this.buffs.hasteUntil = Math.max(this.buffs.hasteUntil, this.elapsedSec + dur);
-      this.spawnImportantText(
-        this.playerX + 30,
-        this.playerY - 68,
-        'БАФФ: УСКОРЕНИЕ',
-        '#FBBF24',
-        1.25,
-      );
-    } else if (roll < 0.72) {
+      this.showBanner('Ускорение роя!', '+40% скорости и сбора', '#FBBF24', 2.0);
+    } else if (roll < 0.7) {
+      this.buffMaxDurations.honeyMark = dur + 1;
       this.buffs.honeyMarkUntil = Math.max(
         this.buffs.honeyMarkUntil,
         this.elapsedSec + dur + 1,
       );
-      this.spawnImportantText(
-        this.playerX + 30,
-        this.playerY - 68,
-        'БАФФ: МЁД +50%',
-        '#F59E0B',
-        1.25,
-      );
+      this.showBanner('Медовая метка!', '+50% к выходу мёда', '#F59E0B', 2.0);
     } else {
-      this.buffs.vortexUntil = Math.max(
-        this.buffs.vortexUntil,
-        this.elapsedSec + dur,
-      );
-      this.spawnImportantText(
-        this.playerX + 30,
-        this.playerY - 68,
-        'БАФФ: ВИХРЬ x2',
-        '#E9D5FF',
-        1.25,
-      );
+      this.buffMaxDurations.vortex = dur;
+      this.buffs.vortexUntil = Math.max(this.buffs.vortexUntil, this.elapsedSec + dur);
+      this.showBanner('Цветочный вихрь x2!', 'Двойной сбор пыльцы', '#C084FC', 2.0);
     }
     soundEngine.playAbility('buff');
   }
@@ -711,13 +2258,7 @@ export class SwarmCanvasEngine {
   public startConversion() {
     const state = this.callbacks.getSaveState();
     if (state.pollen <= 0) {
-      this.spawnImportantText(
-        this.playerX,
-        this.playerY - 52,
-        'Соберите пыльцу!',
-        '#FDE68A',
-        1.1,
-      );
+      this.showBanner('Соберите пыльцу!', undefined, '#FDE68A', 1.6);
       return;
     }
     this.converting = true;
@@ -739,676 +2280,357 @@ export class SwarmCanvasEngine {
         speciesId: owned.speciesId,
         level: owned.level,
         tier: owned.tier ?? 1,
-        x: this.playerX - 30 + Math.cos(angle) * 40,
-        y: this.playerY + Math.sin(angle) * 40,
+        x: this.playerX - 24 + Math.cos(angle) * 44,
+        y: this.playerY - 18 + Math.sin(angle) * 36,
         vx: 0,
         vy: 0,
-        state: 'orbit',
-        targetFlowerId: null,
+        altitude: owned.speciesId === 'royal' ? 30 : 18,
+        state: 'patrol',
+        targetFlowerKey: null,
         harvestTimer: 0,
-        carryPollen: 0,
-        abilityTimer: idx === 0 ? 1.1 : 2.2 + idx * 1.1 + Math.random() * 1.5,
+        abilityTimer: idx === 0 ? 1.5 : 2.6 + idx * 1.1 + Math.random() * 1.5,
         wingPhase: Math.random() * Math.PI * 2,
         orbitAngle: angle,
         zigPhase: Math.random() * Math.PI * 2,
         dashCooldown: 0,
+        chainRemaining: 0,
+        staticCharge: 0,
+        divePhase: 0,
       };
     });
     this.beeActors = nextActors;
   }
 
-  private buildFlowerSpriteCache() {
-    if (typeof document === 'undefined') return;
-    const drawStamp = (
-      petalColor: string,
-      accentColor: string,
-      stemColor: string,
-      leafColor: string,
-      kind: number,
-      ringColor?: string,
-    ): HTMLCanvasElement => {
-      const c = document.createElement('canvas');
-      c.width = 40;
-      c.height = 40;
-      const sctx = c.getContext('2d');
-      if (!sctx) return c;
-
-      if (ringColor) {
-        sctx.strokeStyle = ringColor;
-        sctx.lineWidth = 2.2;
-        sctx.beginPath();
-        sctx.arc(20, 17, 13.5, 0, Math.PI * 2);
-        sctx.stroke();
-      }
-
-      // Stem
-      sctx.strokeStyle = stemColor;
-      sctx.lineWidth = 2.1;
-      sctx.lineCap = 'round';
-      sctx.beginPath();
-      sctx.moveTo(20, 36);
-      sctx.lineTo(20, 20);
-      sctx.stroke();
-
-      // Leaf
-      sctx.fillStyle = leafColor;
-      sctx.beginPath();
-      sctx.ellipse(23.5, 29, 3.8, 1.8, -0.4, 0, Math.PI * 2);
-      sctx.fill();
-
-      // Petals
-      const petalCount = kind === 1 ? 4 : kind === 2 ? 6 : 5;
-      const pr = kind === 2 ? 4.2 : 4.8;
-      const dist = kind === 2 ? 6.0 : 6.5;
-      sctx.fillStyle = petalColor;
-      sctx.beginPath();
-      for (let p = 0; p < petalCount; p++) {
-        const ang = (p / petalCount) * Math.PI * 2 - Math.PI / 2;
-        const px = 20 + Math.cos(ang) * dist;
-        const py = 17 + Math.sin(ang) * dist;
-        sctx.moveTo(px + pr, py);
-        sctx.arc(px, py, pr, 0, Math.PI * 2);
-      }
-      sctx.fill();
-
-      // Center disk
-      sctx.fillStyle = accentColor;
-      sctx.beginPath();
-      sctx.arc(20, 17, 4.4, 0, Math.PI * 2);
-      sctx.fill();
-
-      return c;
-    };
-
-    (['white', 'red', 'blue'] as FlowerColorBucket[]).forEach((bucket) => {
-      const pal = FLOWER_COLOR_PALETTES[bucket];
-      pal.colors.forEach((color, cIdx) => {
-        for (let k = 0; k < 3; k++) {
-          this.flowerSprites.set(
-            `b_${bucket}_c${cIdx}_k${k}`,
-            drawStamp(color, pal.accent, '#14532D', '#166534', k),
-          );
-          this.flowerSprites.set(
-            `rich_b_${bucket}_c${cIdx}_k${k}`,
-            drawStamp(color, '#34D399', '#14532D', '#166534', k, '#6EE7B7'),
-          );
-          this.flowerSprites.set(
-            `buff_b_${bucket}_c${cIdx}_k${k}`,
-            drawStamp(color, '#C084FC', '#14532D', '#166534', k, '#A855F7'),
-          );
-        }
-      });
-    });
-
-    for (let k = 0; k < 3; k++) {
-      this.flowerSprites.set(
-        `golden_k${k}`,
-        drawStamp('#FDE047', '#F97316', '#854D0E', '#A16207', k, '#FEF08A'),
-      );
-      this.flowerSprites.set(
-        `gray_k${k}`,
-        drawStamp('#8B95A5', '#64748B', '#475569', '#475569', k),
-      );
-    }
-
-    this.flashSprite = drawStamp('#FFFFFF', '#FEF08A', '#14532D', '#166534', 0);
-  }
-
-  private buildBgPreviewSeeds() {
-    this.bgPreviewFlowers = [];
-    for (let i = 0; i < 60; i++) {
-      const s1 = Math.sin(i * 12.9898 + 1.23) * 43758.5453;
-      const s2 = Math.sin(i * 78.233 + 4.56) * 43758.5453;
-      const s3 = Math.sin(i * 39.425 + 7.89) * 43758.5453;
-      const fx = s1 - Math.floor(s1);
-      const fy = s2 - Math.floor(s2);
-      const fr = s3 - Math.floor(s3);
-      this.bgPreviewFlowers.push({
-        nx: 0.04 + fx * 0.92,
-        ny: 0.08 + fy * 0.88,
-        cIdx: i % 3,
-        kind: (i + 1) % 3,
-        rngBucket: fr,
-      });
-    }
-    this.bgPreviewFlowers.sort((a, b) => a.ny - b.ny);
-  }
-
-  public notifyLocationChanged() {
-    this.flowers = [];
-    this.tokens = [];
-    this.seedInitialFlowers();
-  }
-
-  private resize() {
-    const rect = this.canvas.getBoundingClientRect();
-    this.width = Math.max(320, rect.width || window.innerWidth);
-    this.height = Math.max(320, rect.height || window.innerHeight);
-    this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    this.canvas.width = Math.round(this.width * this.dpr);
-    this.canvas.height = Math.round(this.height * this.dpr);
-
-    const { topY, bottomY, minX, maxX } = this.getMeadowBounds();
-    this.playerX = minX + this.playerNormX * (maxX - minX);
-    this.playerY = topY + this.playerNormY * (bottomY - topY);
-    this.recomputeBgFieldHitboxes();
-
-    if (this.flowers.length > 0) {
-      let maxFlowerX = -Infinity;
-      for (let i = 0; i < this.flowers.length; i++) {
-        if (this.flowers[i].x > maxFlowerX) maxFlowerX = this.flowers[i].x;
-      }
-      if (maxFlowerX < this.width + 120) {
-        const save = this.callbacks.getSaveState();
-        const loc = getLocation(save);
-        const coeff = getGatherCoefficient(save);
-        const goldenLvl = getSkillLevel(save, 'golden_sense');
-        for (
-          let x = maxFlowerX + FLOWER_COL_STEP;
-          x < this.width + 140;
-          x += FLOWER_COL_STEP
-        ) {
-          this.spawnFlowerColumn(x, loc, save.activeFieldId, coeff, goldenLvl);
-        }
-      }
-    }
-    if (this.phase === 'paused') {
-      this.render();
-    }
-  }
-
-  private getMeadowBounds() {
-    const topY = this.height * 0.43;
-    const bottomY = this.height * 0.86;
-    const minX = Math.max(54, this.width * 0.11);
-    const maxX = Math.max(minX + 120, this.width * 0.68);
-    return { topY, bottomY, minX, maxX };
-  }
-
-  private recomputeBgFieldHitboxes() {
-    const activeFieldId = this.callbacks.getSaveState().activeFieldId;
-    const others = ZONE_THEMES.filter((z) => z.id !== activeFieldId);
-    const w = this.width;
-    const boxY = this.height * 0.21;
-    const boxH = this.height * 0.23;
-    const spans = [
-      { x: -w * 0.06, w: w * 0.49 },
-      { x: w * 0.2, w: w * 0.6 },
-      { x: w * 0.57, w: w * 0.49 },
-    ];
-    this.bgFieldHitboxes = others.map((theme, idx) => ({
-      theme,
-      x: spans[idx]?.x ?? idx * (w / 3),
-      y: boxY,
-      w: spans[idx]?.w ?? w / 3,
-      h: boxH,
-    }));
-  }
-
-  private seedInitialFlowers(overrideFieldId?: FieldId) {
-    const save = this.callbacks.getSaveState();
-    const loc = getLocation(save);
-    const fieldId = overrideFieldId ?? save.activeFieldId;
-    const coeff = getGatherCoefficient(save);
-    const goldenLvl = getSkillLevel(save, 'golden_sense');
-    for (let x = 14; x < this.width + 140; x += FLOWER_COL_STEP) {
-      this.spawnFlowerColumn(x, loc, fieldId, coeff, goldenLvl);
-    }
-  }
-
-  private spawnFlowerColumn(
-    x: number,
-    loc: LocationDef,
-    fieldId: FieldId,
-    coeff: number,
-    goldenLvl: number,
-  ) {
-    const bandSize = 0.92 / FLOWER_LANES;
-    for (let lane = 0; lane < FLOWER_LANES; lane++) {
-      const laneNorm = 0.04 + lane * bandSize + Math.random() * bandSize * 0.82;
-      const jitterX = x + ((lane % 2) * 8 - 4) + (Math.random() - 0.5) * 5;
-      this.spawnFlowerAtX(jitterX, loc, fieldId, coeff, goldenLvl, laneNorm);
-    }
-  }
-
-  private spawnFlowerAtX(
-    x: number,
-    loc: LocationDef,
-    fieldId: FieldId,
-    coeff: number,
-    goldenLvl: number,
-    explicitNorm?: number,
-  ) {
-    const { topY, bottomY } = this.getMeadowBounds();
-    const laneNorm =
-      explicitNorm !== undefined ? explicitNorm : 0.03 + Math.random() * 0.94;
-    const clampedNorm = Math.min(0.97, Math.max(0.03, laneNorm));
-    const y = topY + clampedNorm * (bottomY - topY);
-
-    const specialType = sampleFlowerSpecialType(goldenLvl);
-    const basePollen = Math.max(4, Math.round(12 * coeff * loc.pollenMultiplier));
-    const typeMult =
-      specialType === 'golden'
-        ? 8
-        : specialType === 'rich'
-          ? 3
-          : specialType === 'buff'
-            ? 1.8
-            : 1;
-    const maxPollen = Math.round(basePollen * typeMult);
-
-    const bucket = sampleFlowerColorBucket(fieldId);
-    const pal = FLOWER_COLOR_PALETTES[bucket];
-    const cIdx = Math.floor(Math.random() * pal.colors.length);
-    const kind = Math.floor(Math.random() * 3);
-
-    const spriteKey =
-      specialType === 'golden'
-        ? `golden_k${kind}`
-        : specialType === 'rich'
-          ? `rich_b_${bucket}_c${cIdx}_k${kind}`
-          : specialType === 'buff'
-            ? `buff_b_${bucket}_c${cIdx}_k${kind}`
-            : `b_${bucket}_c${cIdx}_k${kind}`;
-
-    this.flowers.push({
-      id: this.nextEntityId++,
-      x,
-      laneNorm: clampedNorm,
-      y,
-      pollen: maxPollen,
-      maxPollen,
-      specialType,
-      regrowTimer: 0,
-      regrowDuration:
-        specialType === 'golden' ? 6.5 : specialType === 'normal' ? 4.3 : 5.2,
-      bloomPop: 0,
-      color: specialType === 'golden' ? '#FDE047' : pal.colors[cIdx],
-      spriteKey,
-      grayKey: `gray_k${kind}`,
-      size:
-        specialType === 'golden'
-          ? 16.5
-          : specialType === 'rich'
-            ? 15
-            : specialType === 'buff'
-              ? 14.5
-              : 11.5 + Math.random() * 3.5,
-      hitFlash: 0,
-    });
-    this.flowersDirtyOrder = true;
-  }
-
-  private update(dt: number) {
-    if (this.phase === 'paused') {
-      return;
-    }
-
-    this.elapsedSec += dt;
-    if (this.fieldTransition < 1) {
-      this.fieldTransition = Math.min(1, this.fieldTransition + dt * 2.1);
-      if (this.fieldTransition >= 1) {
-        this.prevFieldTheme = null;
-      }
-    }
-    const fieldIds: FieldId[] = ['mixed', 'white', 'red', 'blue'];
-    for (let i = 0; i < fieldIds.length; i++) {
-      const id = fieldIds[i];
-      const target = this.hoveredFieldId === id ? 1 : 0;
-      const cur = this.bgHoverProgress[id];
-      this.bgHoverProgress[id] = cur + (target - cur) * Math.min(1, dt * 8);
-    }
-
-    const save = this.callbacks.getSaveState();
-    const loc = getLocation(save);
-    const mods = getSkillModifiers(save);
-
-    if (
-      this.beeActors.length !== save.bees.length ||
-      this.beeActors.some((b, i) => b.uid !== save.bees[i]?.uid)
-    ) {
-      this.syncBees(save);
-    }
-
-    // Combo decay
-    if (this.phase === 'playing' && this.comboHits > 0) {
-      this.comboDecayTimer -= dt;
-      if (this.comboDecayTimer <= 0) {
-        this.comboHits = 0;
-        this.comboDecayTimer = 0;
-        this.lastComboTierAnnounced = 1;
-      }
-    }
-
-    // Player 2D movement (up/down + side-to-side)
-    const { topY, bottomY, minX, maxX } = this.getMeadowBounds();
-    let dxDir = 0;
-    let dyDir = 0;
-    if (this.phase === 'playing') {
-      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dyDir -= 1;
-      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dyDir += 1;
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dxDir -= 1;
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dxDir += 1;
-
-      if (dxDir !== 0 || dyDir !== 0) {
-        this.pointerTargetActive = false;
-        this.playerNormX = Math.min(
-          0.95,
-          Math.max(0.05, this.playerNormX + dxDir * 0.56 * dt),
-        );
-        this.playerNormY = Math.min(
-          0.95,
-          Math.max(0.05, this.playerNormY + dyDir * 0.52 * dt),
-        );
-      } else if (this.pointerTargetActive) {
-        const diffX = this.targetNormX - this.playerNormX;
-        const diffY = this.targetNormY - this.playerNormY;
-        const maxStepX = 0.65 * dt;
-        const maxStepY = 0.6 * dt;
-        this.playerNormX +=
-          Math.abs(diffX) <= maxStepX ? diffX : Math.sign(diffX) * maxStepX;
-        this.playerNormY +=
-          Math.abs(diffY) <= maxStepY ? diffY : Math.sign(diffY) * maxStepY;
-      }
-    } else {
-      this.playerNormX = 0.24 + Math.cos(this.elapsedSec * 0.45) * 0.03;
-      this.playerNormY = 0.54 + Math.sin(this.elapsedSec * 0.65) * 0.06;
-    }
-
-    this.playerX = minX + this.playerNormX * (maxX - minX);
-    this.playerY = topY + this.playerNormY * (bottomY - topY);
-
-    const hasteActive = this.buffs.hasteUntil > this.elapsedSec;
-    const stridePaceBonus = dxDir > 0 ? 1.15 : dxDir < 0 ? 0.86 : 1;
-    const runSpeed =
-      this.phase === 'title'
-        ? 70
-        : (145 + Math.min(60, save.bees.length * 4)) *
-          stridePaceBonus *
-          (hasteActive ? 1.4 : 1);
-
-    this.scrollDistance += runSpeed * dt;
-    this.runCycle += (runSpeed * dt) / 26;
-
-    this.scaleX += (1 - this.scaleX) * Math.min(1, dt * 14);
-    this.scaleY += (1 - this.scaleY) * Math.min(1, dt * 14);
-    this.backpackPulse = Math.max(0, this.backpackPulse - dt * 3);
-    this.trauma = Math.max(0, this.trauma - dt * 2.4);
-    this.swingCooldown = Math.max(0, this.swingCooldown - dt);
-    this.swingAnimTimer = Math.max(0, this.swingAnimTimer - dt);
-
-    // Scroll, update regrowth, and compact flowers in-place
-    const dxScroll = runSpeed * dt;
-    const meadowHeight = bottomY - topY;
-    let writeIdx = 0;
-    for (let i = 0; i < this.flowers.length; i++) {
-      const f = this.flowers[i];
-      f.x -= dxScroll;
-      f.y = topY + f.laneNorm * meadowHeight;
-      if (f.hitFlash > 0) f.hitFlash = Math.max(0, f.hitFlash - dt);
-      if (f.bloomPop > 0) f.bloomPop = Math.max(0, f.bloomPop - dt);
-
-      if (f.pollen <= 0 && f.regrowTimer > 0) {
-        f.regrowTimer -= dt;
-        if (f.regrowTimer <= 0) {
-          f.regrowTimer = 0;
-          f.pollen = f.maxPollen;
-          f.bloomPop = 0.28;
-        }
-      }
-
-      if (f.x >= -50) {
-        this.flowers[writeIdx++] = f;
-      }
-    }
-    this.flowers.length = writeIdx;
-
-    const coeff = getGatherCoefficient(save);
-    const goldenLvl = getSkillLevel(save, 'golden_sense');
-    this.flowerSpawnAccum += dxScroll;
-    while (this.flowerSpawnAccum >= FLOWER_COL_STEP) {
-      this.flowerSpawnAccum -= FLOWER_COL_STEP;
-      this.spawnFlowerColumn(
-        this.width + 44,
-        loc,
-        save.activeFieldId,
-        coeff,
-        goldenLvl,
-      );
-    }
-
-    // Update Ability Tokens
-    if (this.phase === 'playing') {
-      for (let i = this.tokens.length - 1; i >= 0; i--) {
-        const token = this.tokens[i];
-        token.x -= runSpeed * 0.72 * dt;
-        token.life -= dt;
-        token.pulse += dt * 5;
-
-        const dist = Math.hypot(token.x - this.playerX, token.y - this.playerY);
-        if (dist <= 48) {
-          this.activateAbilityToken(token);
-          this.tokens.splice(i, 1);
-          continue;
-        }
-        if (token.life <= 0 || token.x < -60) {
-          this.tokens.splice(i, 1);
-        }
-      }
-    }
-
-    // Update Bees + Synergies
-    this.updateBees(dt, save, loc, hasteActive ? 1.42 : 1);
-
-    // Update active conversion stream
-    if (this.phase === 'playing' && this.converting) {
-      this.convertTickTimer -= dt;
-      if (this.convertTickTimer <= 0) {
-        this.convertTickTimer = 0.09 / mods.convertSpeedMult;
-        let gained = 0;
-        let finished = false;
-        this.callbacks.setSaveState((prev) => {
-          if (prev.pollen <= 0) {
-            finished = true;
-            return prev;
-          }
-          const batch = Math.max(14, prev.pollen * 0.22);
-          const res = convertPollenAmount(prev, batch, this.buffs, this.elapsedSec);
-          gained = res.honeyGained;
-          if (res.state.pollen <= 0) {
-            finished = true;
-          }
-          return res.state;
-        });
-        if (gained > 0) {
-          soundEngine.playConvertTick();
-          this.spawnParticles(this.playerX - 16, this.playerY - 12, '#F59E0B', 3, 90);
-          this.spawnRoutineGroupedText(
-            this.playerX - 10,
-            this.playerY - 56,
-            gained,
-            'honey',
-            '#FBBF24',
-          );
-        }
-        if (finished) {
-          this.converting = false;
-        }
-      }
-    }
-
-    this.updateEffects(dt);
-
-    this.hudSyncAccum += dt;
-    if (this.hudSyncAccum >= 0.1) {
-      this.hudSyncAccum = 0;
-      this.emitHudSnapshot();
-    }
-  }
-
   private updateBees(
     dt: number,
     save: GameSaveState,
-    loc: LocationDef,
+    biome: BiomeDef,
     hasteMult: number,
   ) {
     const mods = getSkillModifiers(save);
-    const prestigeMult = getPrestigeMultiplier(save);
     const vortexMult = this.buffs.vortexUntil > this.elapsedSec ? 2 : 1;
     const activeSynergies = getActiveSynergies(save.bees);
+    const coeff = getGatherCoefficient(save);
 
     this.chainExplosionCooldown = Math.max(0, this.chainExplosionCooldown - dt);
     this.stormHasteCooldown = Math.max(0, this.stormHasteCooldown - dt);
     this.goldenAlchemyCooldown = Math.max(0, this.goldenAlchemyCooldown - dt);
 
     let pollenDeliveredThisFrame = 0;
+    let directHoneyFromBees = 0;
+
+    const royalPositions: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i < this.beeActors.length; i++) {
+      if (this.beeActors[i].speciesId === 'royal') {
+        royalPositions.push({ x: this.beeActors[i].x, y: this.beeActors[i].y });
+      }
+    }
+
+    const claimedFlowers = new Set<string>();
+    for (let i = 0; i < this.beeActors.length; i++) {
+      const k = this.beeActors[i].targetFlowerKey;
+      if (k !== null) claimedFlowers.add(k);
+    }
 
     for (let i = 0; i < this.beeActors.length; i++) {
       const bee = this.beeActors[i];
       const species = BEE_SPECIES[bee.speciesId];
-      bee.wingPhase += dt * (bee.speciesId === 'shocked' ? 48 : 34);
-      bee.orbitAngle += dt * (bee.speciesId === 'royal' ? 1.55 : 2.1);
+      bee.wingPhase += dt * (bee.speciesId === 'shocked' ? 46 : 34);
+      bee.orbitAngle += dt * (bee.speciesId === 'royal' ? 1.5 : 2.1);
       bee.zigPhase += dt * 9.5;
       bee.dashCooldown = Math.max(0, bee.dashCooldown - dt);
 
+      let commanderBoost = 1;
+      for (const rp of royalPositions) {
+        if (Math.hypot(bee.x - rp.x, bee.y - rp.y) <= 145) {
+          commanderBoost = 1.35;
+          break;
+        }
+      }
+
       const moveSpeed =
-        255 * species.gatherSpeed * mods.wingSpeedMult * hasteMult;
+        290 * species.gatherSpeed * mods.wingSpeedMult * hasteMult * commanderBoost;
 
       if (this.phase === 'playing') {
         bee.abilityTimer -=
           dt *
           mods.abilityPowerMult *
-          loc.abilitySpawnBonus *
           (1 + (bee.tier - 1) * 0.18) *
           (hasteMult > 1 ? 1.2 : 1);
         if (bee.abilityTimer <= 0) {
           bee.abilityTimer = species.abilityCooldown * (0.85 + Math.random() * 0.3);
-          this.spawnAbilityTokenAhead(bee);
+          this.spawnAbilityTokenNearPlayer(bee, mods.tokenLifeBonus);
           if (Math.random() < mods.doubleTokenChance) {
-            this.spawnAbilityTokenAhead(bee);
+            this.spawnAbilityTokenNearPlayer(bee, mods.tokenLifeBonus);
           }
         }
       }
 
       if (this.phase === 'title') {
-        const targetX = this.playerX - 20 + Math.cos(bee.orbitAngle + i) * 44;
-        const targetY = this.playerY - 22 + Math.sin(bee.orbitAngle * 1.3 + i) * 34;
-        this.steerBeeBySpecies(bee, targetX, targetY, moveSpeed * 0.8, dt);
-        bee.state = 'orbit';
+        const targetX = this.playerX + Math.cos(bee.orbitAngle + i) * 72;
+        const targetY = this.playerY - 12 + Math.sin(bee.orbitAngle * 1.3 + i) * 44;
+        bee.altitude += (22 - bee.altitude) * Math.min(1, dt * 6);
+        this.steerBeeBySpecies(bee, targetX, targetY, moveSpeed * 0.85, dt);
+        bee.state = 'patrol';
         continue;
       }
 
-      if (bee.state === 'orbit' || bee.state === 'seeking') {
+      if (bee.state === 'patrol' || bee.state === 'seeking') {
         let target =
-          bee.targetFlowerId !== null
-            ? this.flowers.find((f) => f.id === bee.targetFlowerId)
+          bee.targetFlowerKey !== null
+            ? this.activeFlowerByKey.get(bee.targetFlowerKey)
             : undefined;
 
-        if (!target || target.pollen <= 0.5 || target.x < this.playerX - 90) {
-          target = this.pickFlowerForBee(bee);
-          bee.targetFlowerId = target ? target.id : null;
+        const maxSearchDist = bee.speciesId === 'royal' ? 560 : 440;
+        if (
+          !target ||
+          target.pollen <= 0.5 ||
+          Math.hypot(target.x - this.playerX, target.y - this.playerY) > maxSearchDist
+        ) {
+          if (bee.targetFlowerKey) claimedFlowers.delete(bee.targetFlowerKey);
+          target = this.pickFlowerForBee(bee, claimedFlowers);
+          bee.targetFlowerKey = target ? target.key : null;
+          if (target) claimedFlowers.add(target.key);
         }
 
         if (!target) {
-          // Species-specific idle flight patterns around player
-          let idleX = this.playerX + Math.cos(bee.orbitAngle) * 36;
-          let idleY = this.playerY - 24 + Math.sin(bee.orbitAngle) * 28;
-          if (bee.speciesId === 'basic') {
-            // Figure-8 patrol
-            idleX = this.playerX + Math.sin(bee.orbitAngle) * 44;
-            idleY = this.playerY - 24 + Math.sin(bee.orbitAngle * 2) * 24;
-          } else if (bee.speciesId === 'royal') {
-            idleX = this.playerX + Math.cos(bee.orbitAngle) * 62;
-            idleY = this.playerY - 46 + Math.sin(bee.orbitAngle) * 20;
-          }
-          this.steerBeeBySpecies(bee, idleX, idleY, moveSpeed, dt);
-          bee.state = 'orbit';
+          const side = i % 2 === 0 ? 1 : -1;
+          const rank = Math.floor(i / 2) + 1;
+          const forwardLead = this.isWalking ? 44 : 0;
+          const formX =
+            this.playerX +
+            this.lastMoveDirX * forwardLead -
+            this.lastMoveDirX * rank * 22 +
+            -this.lastMoveDirY * side * (28 + rank * 18) +
+            Math.cos(bee.orbitAngle) * 14;
+          const formY =
+            this.playerY +
+            this.lastMoveDirY * forwardLead -
+            this.lastMoveDirY * rank * 16 +
+            this.lastMoveDirX * side * (22 + rank * 14) +
+            Math.sin(bee.orbitAngle) * 12;
+          const targetAlt = bee.speciesId === 'royal' ? 30 : 20;
+          bee.altitude += (targetAlt - bee.altitude) * Math.min(1, dt * 6);
+          this.steerBeeBySpecies(bee, formX, formY, moveSpeed, dt);
+          bee.state = 'patrol';
         } else {
           bee.state = 'seeking';
-          // Shocked bee can lightning-blink when target is far
+          const wantAlt =
+            bee.speciesId === 'bomber'
+              ? 36
+              : bee.speciesId === 'royal'
+                ? 30
+                : 20;
+          bee.altitude += (wantAlt - bee.altitude) * Math.min(1, dt * 7);
+
+          const horizDist = Math.hypot(target.x - bee.x, target.y - bee.y);
           if (
             bee.speciesId === 'shocked' &&
             bee.dashCooldown <= 0 &&
-            Math.hypot(target.x - bee.x, target.y - 10 - bee.y) > 130
+            horizDist > 140
           ) {
             const oldX = bee.x;
             const oldY = bee.y;
-            bee.x = target.x - 16;
-            bee.y = target.y - 18;
-            bee.dashCooldown = 1.6;
+            bee.x = target.x - 10;
+            bee.y = target.y - 6;
+            bee.dashCooldown = 1.45;
             this.spawnLightning(
               [
-                { x: oldX, y: oldY },
-                { x: bee.x, y: bee.y },
+                { x: oldX, y: oldY - bee.altitude },
+                { x: bee.x, y: bee.y - bee.altitude },
               ],
               '#38BDF8',
             );
           } else {
-            this.steerBeeBySpecies(bee, target.x, target.y - 12, moveSpeed, dt);
+            this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed, dt);
           }
 
-          if (Math.hypot(bee.x - target.x, bee.y - (target.y - 12)) < 19) {
+          if (bee.speciesId === 'bomber' && horizDist < 38) {
+            bee.state = 'dive';
+            bee.divePhase = 0;
+          } else if (horizDist < 20) {
             bee.state = 'harvesting';
-            bee.harvestTimer = 0.28 / (species.gatherSpeed * hasteMult);
+            bee.harvestTimer =
+              (0.24 * mods.beeRestReduction) /
+              (species.gatherSpeed * hasteMult * commanderBoost);
           }
         }
-      } else if (bee.state === 'harvesting') {
-        const target = this.flowers.find((f) => f.id === bee.targetFlowerId);
+      } else if (bee.state === 'dive') {
+        const target =
+          bee.targetFlowerKey !== null
+            ? this.activeFlowerByKey.get(bee.targetFlowerKey)
+            : undefined;
         if (!target || target.pollen <= 0.5) {
-          bee.state = 'orbit';
+          bee.state = 'patrol';
+          bee.targetFlowerKey = null;
           continue;
         }
-        this.steerBeeBySpecies(bee, target.x, target.y - 12, moveSpeed * 0.45, dt);
+        bee.divePhase += dt * 4.8;
+        bee.altitude = Math.max(6, 36 * (1 - bee.divePhase));
+        this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed * 1.45, dt);
+
+        if (bee.divePhase >= 1) {
+          const owned = save.bees[i];
+          const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
+          const flowerBiome = BIOMES[target.biomeIdx] ?? biome;
+          const splashPower =
+            species.gatherAmount *
+            0.85 *
+            beePowerMult *
+            mods.globalGatherMult *
+            coeff *
+            flowerBiome.pollenMult *
+            flowerBiome.bomberMult *
+            vortexMult;
+
+          let splashTotal = 0;
+          let splashHits = 0;
+          this.forEachFlowerInBox(
+            target.x - 75,
+            target.x + 75,
+            target.y - 75,
+            target.y + 75,
+            (f) => {
+              if (f.pollen <= 0.5 || splashHits >= 4) return true;
+              if (Math.hypot(f.x - target.x, f.y - target.y) <= 78) {
+                const take = Math.min(f.pollen, splashPower);
+                f.pollen -= take;
+                if (f.pollen <= 0.5) {
+                  this.markFlowerHarvested(f, f.regrowDuration * mods.goldenRegrowBoost);
+                }
+                splashTotal += take;
+                splashHits++;
+              }
+              return true;
+            },
+          );
+
+          if (Math.random() < mods.beeCritChance) {
+            splashTotal *= mods.beeCritMult;
+            this.spawnCritText(target.x, target.y - 34, `БОМБ-КРИТ! +${Math.round(splashTotal)}`, '#FB923C');
+          }
+          pollenDeliveredThisFrame += splashTotal;
+          this.spawnShockwave(target.x, target.y, 60, '#FB923C');
+          this.spawnParticles(target.x, target.y - 8, '#FB923C', 4, 130);
+
+          if (
+            this.bearBoss.active &&
+            this.bearBoss.hp > 0 &&
+            Math.hypot(this.bearBoss.x - target.x, this.bearBoss.y - target.y) <= 460
+          ) {
+            this.damageBearBoss(splashPower * 0.8);
+          }
+
+          bee.altitude = 24;
+          bee.targetFlowerKey = null;
+          bee.state = 'seeking';
+        }
+      } else if (bee.state === 'harvesting') {
+        const target =
+          bee.targetFlowerKey !== null
+            ? this.activeFlowerByKey.get(bee.targetFlowerKey)
+            : undefined;
+        if (!target || target.pollen <= 0.5) {
+          bee.state = 'patrol';
+          bee.targetFlowerKey = null;
+          continue;
+        }
+        bee.altitude += (11 - bee.altitude) * Math.min(1, dt * 10);
+        this.steerBeeBySpecies(bee, target.x, target.y, moveSpeed * 0.35, dt);
         bee.harvestTimer -= dt;
         if (bee.harvestTimer <= 0) {
           const owned = save.bees[i];
           const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
-          const coeff = getGatherCoefficient(save);
+          const flowerBiome = BIOMES[target.biomeIdx] ?? biome;
           const want =
             species.gatherAmount *
             beePowerMult *
             mods.globalGatherMult *
-            prestigeMult *
             coeff *
-            loc.pollenMultiplier *
+            flowerBiome.pollenMult *
             vortexMult;
-          const taken = Math.min(target.pollen, want);
+          let taken = Math.min(target.pollen, want);
           target.pollen -= taken;
           if (target.pollen <= 0.5) {
-            target.pollen = 0;
-            target.regrowTimer = target.regrowDuration * mods.goldenRegrowBoost;
+            this.markFlowerHarvested(
+              target,
+              target.regrowDuration * mods.goldenRegrowBoost,
+            );
           }
-          target.hitFlash = 0.12;
-          bee.carryPollen = taken;
-          bee.state = 'returning';
-          bee.targetFlowerId = null;
-          // Bomber rebounds slightly upward after slamming a flower
-          if (bee.speciesId === 'bomber') {
-            bee.y -= 14;
+
+          if (Math.random() < mods.beeCritChance) {
+            taken *= mods.beeCritMult;
+            this.spawnParticles(target.x, target.y - 12, '#FDE047', 4, 120);
+            if (mods.beeCritHoneyBonus) {
+              directHoneyFromBees += Math.max(2, Math.round(taken * 0.15));
+            }
           }
-          this.spawnParticles(target.x, target.y, target.color, 2, 70);
-        }
-      } else if (bee.state === 'returning') {
-        const packX = this.playerX - 10;
-        const packY = this.playerY - 12;
-        this.steerBeeBySpecies(
-          bee,
-          packX,
-          packY,
-          moveSpeed * 1.15 * mods.beeReturnMult,
-          dt,
-        );
-        if (Math.hypot(bee.x - packX, bee.y - packY) < 22) {
-          pollenDeliveredThisFrame += bee.carryPollen;
-          bee.carryPollen = 0;
-          bee.state = 'orbit';
+
+          if (bee.speciesId === 'honey') {
+            const directHoney = Math.max(
+              1,
+              Math.round(taken * 0.22 * mods.alchemyMult * flowerBiome.honeyMult),
+            );
+            directHoneyFromBees += directHoney;
+            this.spawnParticles(target.x, target.y - 10, '#F59E0B', 3, 95);
+          }
+
+          if (bee.speciesId === 'shocked') {
+            bee.staticCharge += 1;
+            if (bee.staticCharge >= 3) {
+              bee.staticCharge = 0;
+              const chainPts: Array<{ x: number; y: number }> = [
+                { x: target.x, y: target.y - 10 },
+              ];
+              let chainHits = 0;
+              this.forEachFlowerInBox(
+                target.x - 120,
+                target.x + 120,
+                target.y - 120,
+                target.y + 120,
+                (f) => {
+                  if (f.key === target.key || f.pollen <= 0.5 || chainHits >= 3) return true;
+                  const extra = Math.min(f.pollen, want * 0.75);
+                  f.pollen -= extra;
+                  if (f.pollen <= 0.5) {
+                    this.markFlowerHarvested(f, f.regrowDuration * mods.goldenRegrowBoost);
+                  }
+                  taken += extra;
+                  chainHits++;
+                  chainPts.push({ x: f.x, y: f.y - 10 });
+                  this.spawnParticles(f.x, f.y - 8, '#38BDF8', 2, 110);
+                  return true;
+                },
+              );
+              if (chainPts.length >= 2) {
+                this.spawnLightning(chainPts, '#38BDF8');
+              }
+            }
+          }
+
+          pollenDeliveredThisFrame += taken;
+          this.spawnParticles(target.x, target.y - 10, species.accentColor, 2, 85);
+
+          if (
+            this.bearBoss.active &&
+            this.bearBoss.hp > 0 &&
+            Math.hypot(this.bearBoss.x - target.x, this.bearBoss.y - target.y) <= 460 &&
+            Math.random() < 0.35
+          ) {
+            this.damageBearBoss(want * 0.65);
+          }
+
+          if (bee.speciesId === 'basic') {
+            bee.chainRemaining = (bee.chainRemaining + 1) % 3;
+          }
+          claimedFlowers.delete(target.key);
+          bee.targetFlowerKey = null;
+          bee.state = 'seeking';
         }
       }
     }
 
-    // Swarm Synergies in flight
     if (this.phase === 'playing') {
-      // 1. Chain Explosion: Bomber + Shocked near each other
       if (
         this.chainExplosionCooldown <= 0 &&
         activeSynergies.some((s) => s.id === 'chain_explosion')
@@ -1418,7 +2640,7 @@ export class SwarmCanvasEngine {
         let pairMid: { x: number; y: number } | null = null;
         for (const b of bombers) {
           for (const s of shockeds) {
-            if (Math.hypot(b.x - s.x, b.y - s.y) <= 135) {
+            if (Math.hypot(b.x - s.x, b.y - s.y) <= 145) {
               pairMid = { x: (b.x + s.x) * 0.5, y: (b.y + s.y) * 0.5 };
               break;
             }
@@ -1427,35 +2649,42 @@ export class SwarmCanvasEngine {
         }
         if (pairMid) {
           this.chainExplosionCooldown = 6.2;
-          this.triggerChainExplosionSynergy(pairMid.x, pairMid.y, save, loc);
+          this.triggerChainExplosionSynergy(pairMid.x, pairMid.y, save, biome);
         }
       }
 
-      // 2. Storm Haste: Basic + Shocked while haste active
       if (
         this.stormHasteCooldown <= 0 &&
         hasteMult > 1 &&
         activeSynergies.some((s) => s.id === 'storm_haste')
       ) {
         this.stormHasteCooldown = 2.6;
-        const sparkTarget = this.flowers.find(
-          (f) => f.pollen > 0.5 && f.x > this.playerX && f.x < this.width - 80,
+        let sparkTarget: FlowerEntity | undefined;
+        this.forEachFlowerInBox(
+          this.playerX - 300,
+          this.playerX + 300,
+          this.playerY - 300,
+          this.playerY + 300,
+          (f) => {
+            if (f.pollen > 0.5) {
+              sparkTarget = f;
+              return false;
+            }
+            return true;
+          },
         );
         if (sparkTarget) {
-          const coeff = getGatherCoefficient(save);
           const take = Math.min(
             sparkTarget.pollen,
-            14 * mods.synergyPowerMult * coeff * loc.pollenMultiplier,
+            15 * mods.synergyPowerMult * coeff * biome.pollenMult,
           );
           sparkTarget.pollen -= take;
           if (sparkTarget.pollen <= 0.5) {
-            sparkTarget.pollen = 0;
-            sparkTarget.regrowTimer = sparkTarget.regrowDuration;
+            this.markFlowerHarvested(sparkTarget, sparkTarget.regrowDuration);
           }
-          sparkTarget.hitFlash = 0.2;
           this.spawnLightning(
             [
-              { x: this.playerX, y: this.playerY - 14 },
+              { x: this.playerX, y: this.playerY - 12 },
               { x: sparkTarget.x, y: sparkTarget.y },
             ],
             '#38BDF8',
@@ -1464,7 +2693,6 @@ export class SwarmCanvasEngine {
         }
       }
 
-      // 3. Golden Alchemy: Honey + Royal periodic nectar pulse
       if (
         this.goldenAlchemyCooldown <= 0 &&
         activeSynergies.some((s) => s.id === 'golden_alchemy')
@@ -1472,36 +2700,45 @@ export class SwarmCanvasEngine {
         this.goldenAlchemyCooldown = 7.5;
         const bonus = Math.max(
           5,
-          Math.round(8 * mods.synergyPowerMult * getPrestigeMultiplier(save)),
+          Math.round(9 * mods.synergyPowerMult * biome.honeyMult),
         );
-        this.callbacks.setSaveState((prev) => addDirectHoney(prev, bonus));
-        this.spawnParticles(this.playerX, this.playerY - 22, '#F59E0B', 10, 110);
-        this.spawnRoutineGroupedText(
-          this.playerX - 10,
-          this.playerY - 62,
-          bonus,
-          'honey',
-          '#FBBF24',
-        );
+        directHoneyFromBees += bonus;
+        this.spawnHoneyOrbToCounter(this.playerX, this.playerY - 22);
       }
     }
 
-    if (pollenDeliveredThisFrame > 0) {
-      let added = 0;
+    if (pollenDeliveredThisFrame > 0 || directHoneyFromBees > 0) {
+      let addedPollen = 0;
       this.callbacks.setSaveState((prev) => {
-        const res = addPollen(prev, pollenDeliveredThisFrame);
-        added = res.added;
-        return res.state;
+        let next = prev;
+        if (pollenDeliveredThisFrame > 0) {
+          const res = addPollen(next, pollenDeliveredThisFrame);
+          addedPollen = res.added;
+          next = res.state;
+        }
+        if (directHoneyFromBees > 0) {
+          next = addDirectHoney(next, directHoneyFromBees);
+        }
+        return next;
       });
-      if (added > 0) {
-        this.backpackPulse = 0.6;
+      if (addedPollen > 0) {
+        this.backpackPulse = 0.55;
         soundEngine.playGather(1);
         this.spawnRoutineGroupedText(
-          this.playerX - 14,
-          this.playerY - 38,
-          added,
+          this.playerX - 10,
+          this.playerY - 64,
+          addedPollen,
           'pollen',
-          '#FDE68A',
+          '#FEF08A',
+        );
+      }
+      if (directHoneyFromBees > 0) {
+        this.spawnRoutineGroupedText(
+          this.playerX + 12,
+          this.playerY - 78,
+          directHoneyFromBees,
+          'honey',
+          '#F59E0B',
         );
       }
     }
@@ -1511,13 +2748,16 @@ export class SwarmCanvasEngine {
     cx: number,
     cy: number,
     save: GameSaveState,
-    loc: LocationDef,
+    biome: BiomeDef,
   ) {
     const mods = getSkillModifiers(save);
     const coeff = getGatherCoefficient(save);
-    const prestigeMult = getPrestigeMultiplier(save);
-    const candidates = this.flowers
-      .filter((f) => f.pollen > 0.5 && f.x > this.playerX - 60)
+    const nearby: FlowerEntity[] = [];
+    this.forEachFlowerInBox(cx - 220, cx + 220, cy - 220, cy + 220, (f) => {
+      if (f.pollen > 0.5) nearby.push(f);
+      return true;
+    });
+    const candidates = nearby
       .sort(
         (a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy),
       )
@@ -1531,26 +2771,25 @@ export class SwarmCanvasEngine {
       26 *
       mods.synergyPowerMult *
       mods.globalGatherMult *
-      prestigeMult *
       coeff *
-      loc.pollenMultiplier;
+      biome.pollenMult *
+      biome.bomberMult;
 
     for (const f of candidates) {
       points.push({ x: f.x, y: f.y });
       const take = Math.min(f.pollen, hitAmount);
       f.pollen -= take;
       if (f.pollen <= 0.5) {
-        f.pollen = 0;
-        f.regrowTimer = f.regrowDuration * mods.goldenRegrowBoost;
+        this.markFlowerHarvested(f, f.regrowDuration * mods.goldenRegrowBoost);
       }
-      f.hitFlash = 0.24;
       totalSynergyPollen += take;
-      this.spawnShockwave(f.x, f.y, 75, '#FB7185');
-      this.spawnParticles(f.x, f.y, '#FB7185', 6, 140);
+      this.spawnShockwave(f.x, f.y, 64, '#FB923C');
+      this.spawnParticles(f.x, f.y, '#FB923C', 3, 130);
     }
 
     this.spawnLightning(points, '#38BDF8');
-    this.trauma = Math.min(1, this.trauma + 0.45);
+    this.electricFlash = 0.3;
+    this.trauma = Math.min(1, this.trauma + 0.4);
     soundEngine.playAbility('bomb');
     soundEngine.playAbility('bolt');
 
@@ -1565,12 +2804,11 @@ export class SwarmCanvasEngine {
       };
     });
 
-    this.spawnImportantText(
+    this.spawnCritText(
       cx,
       cy - 34,
       `ЦЕПНОЙ ВЗРЫВ! +${Math.round(totalSynergyPollen)}`,
-      '#FDA4AF',
-      1.38,
+      '#FB923C',
     );
   }
 
@@ -1590,24 +2828,14 @@ export class SwarmCanvasEngine {
     let ny = dy / dist;
 
     if (bee.speciesId === 'shocked') {
-      // Snappy zig-zag perpendicular jitter
       const zig = Math.sin(bee.zigPhase * 2.1) * 0.48;
-      const px = -ny;
-      const py = nx;
-      nx += px * zig;
-      ny += py * zig;
+      nx += -ny * zig;
+      ny += nx * zig;
     } else if (bee.speciesId === 'bomber') {
-      // Heavy arc-swoop (arcs up slightly when far, dives sharply when near)
-      if (dist > 45) {
-        ny -= 0.25;
-      } else {
-        ny += 0.22;
-      }
+      ny += dist > 45 ? -0.22 : 0.22;
     } else if (bee.speciesId === 'honey') {
-      // Smooth wave gliding
       ny += Math.sin(bee.zigPhase * 0.55) * 0.28;
     } else if (bee.speciesId === 'royal') {
-      // High sweeping glide
       const swoop = Math.cos(bee.orbitAngle * 1.6) * 0.3;
       nx += -ny * swoop;
       ny += nx * swoop;
@@ -1624,46 +2852,59 @@ export class SwarmCanvasEngine {
     bee.y += ny * step;
   }
 
-  private pickFlowerForBee(bee: BeeActor): FlowerEntity | undefined {
+  private pickFlowerForBee(
+    bee: BeeActor,
+    claimedFlowers: Set<string>,
+  ): FlowerEntity | undefined {
     let best: FlowerEntity | undefined;
     let bestScore = Infinity;
-    const minX = this.playerX - 40;
-    const maxX = this.width - 40;
-    const frontX = this.playerX + 30;
-    for (let i = 0; i < this.flowers.length; i++) {
-      const f = this.flowers[i];
-      if (f.pollen <= 0.5 || f.x < minX || f.x > maxX) {
-        continue;
-      }
-      const dx = f.x - bee.x;
-      const dy = f.y - bee.y;
-      let score = dx * dx + dy * dy + (f.x < frontX ? 6400 : 0);
-      // Royal bee prefers golden/rich/buff flowers; Honey bee stays closer to player
-      if (bee.speciesId === 'royal') {
-        if (f.specialType === 'golden') score *= 0.25;
-        else if (f.specialType !== 'normal') score *= 0.55;
-      } else if (bee.speciesId === 'honey') {
-        score += Math.hypot(f.x - this.playerX, f.y - this.playerY) * 18;
-      }
-      if (score < bestScore) {
-        bestScore = score;
-        best = f;
-      }
-    }
+    const maxR = bee.speciesId === 'royal' ? 500 : 400;
+    const maxDistSq = maxR * maxR;
+    const anchorX =
+      bee.speciesId === 'basic' && bee.chainRemaining > 0 ? bee.x : this.playerX;
+    const anchorY =
+      bee.speciesId === 'basic' && bee.chainRemaining > 0 ? bee.y : this.playerY;
+
+    this.forEachFlowerInBox(
+      anchorX - maxR,
+      anchorX + maxR,
+      anchorY - maxR,
+      anchorY + maxR,
+      (f) => {
+        if (f.pollen <= 0.5) return true;
+        const pdx = f.x - this.playerX;
+        const pdy = f.y - this.playerY;
+        if (pdx * pdx + pdy * pdy > maxDistSq) return true;
+        const dx = f.x - bee.x;
+        const dy = f.y - bee.y;
+        let score = dx * dx + dy * dy;
+
+        if (claimedFlowers.has(f.key)) {
+          score *= 4.5;
+        }
+        if (bee.speciesId === 'royal') {
+          if (f.specialType === 'golden') score *= 0.12;
+          else if (f.specialType !== 'normal') score *= 0.38;
+        } else if (bee.speciesId === 'honey') {
+          if (f.specialType === 'rich' || f.specialType === 'golden') score *= 0.45;
+        }
+        if (score < bestScore) {
+          bestScore = score;
+          best = f;
+        }
+        return true;
+      },
+    );
     return best;
   }
 
-  private spawnAbilityTokenAhead(bee: BeeActor) {
-    if (this.tokens.length >= 5) return;
+  private spawnAbilityTokenNearPlayer(bee: BeeActor, lifeBonusSec = 0) {
+    if (this.tokens.length >= 6) return;
     const species = BEE_SPECIES[bee.speciesId];
-    const { topY, bottomY } = this.getMeadowBounds();
-    const lanes = [0.16, 0.34, 0.52, 0.7, 0.86];
-    const lane = lanes[Math.floor(Math.random() * lanes.length)];
-    const y = topY + lane * (bottomY - topY);
-    const x = Math.min(
-      this.width - 70,
-      Math.max(this.playerX + 260, this.playerX + 300 + Math.random() * 190),
-    );
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 85 + Math.random() * 125;
+    const x = this.playerX + Math.cos(angle) * dist;
+    const y = this.playerY + Math.sin(angle) * dist;
 
     const shortLabel: Record<AbilityKind, string> = {
       haste: 'Ускорение',
@@ -1681,114 +2922,127 @@ export class SwarmCanvasEngine {
       y,
       label: shortLabel[species.abilityKind],
       color: species.accentColor,
-      life: 7.5,
-      maxLife: 7.5,
+      life: 9.0 + lifeBonusSec,
       pulse: 0,
     });
 
-    this.spawnParticles(x, y, species.accentColor, 6, 80);
+    this.spawnParticles(x, y, species.accentColor, 4, 80);
   }
 
   private activateAbilityToken(token: AbilityTokenEntity) {
     const save = this.callbacks.getSaveState();
-    const loc = getLocation(save);
+    const domIdx = getBiomeIdxAt(token.x, token.y);
+    const biome = BIOMES[domIdx] ?? getBiome(save.biomeId);
     const mods = getSkillModifiers(save);
-    const prestigeMult = getPrestigeMultiplier(save);
     const vortexMult = this.buffs.vortexUntil > this.elapsedSec ? 2 : 1;
 
-    this.callbacks.setSaveState((prev) => ({
-      ...prev,
-      stats: {
-        ...prev.stats,
-        abilitiesTriggered: prev.stats.abilitiesTriggered + 1,
-      },
-    }));
+    this.callbacks.setSaveState((prev) => {
+      let next: GameSaveState = {
+        ...prev,
+        stats: {
+          ...prev.stats,
+          abilitiesTriggered: prev.stats.abilitiesTriggered + 1,
+        },
+      };
+      if (mods.tokenEchoPollen) {
+        next = addPollen(next, 60 * mods.globalGatherMult * biome.pollenMult).state;
+      }
+      return next;
+    });
 
     if (token.kind === 'haste') {
-      this.buffs.hasteUntil = Math.max(
-        this.buffs.hasteUntil,
-        this.elapsedSec + 8 + mods.buffDurationBonus,
-      );
+      const dur = 8 + mods.buffDurationBonus;
+      this.buffMaxDurations.haste = dur;
+      this.buffs.hasteUntil = Math.max(this.buffs.hasteUntil, this.elapsedSec + dur);
       soundEngine.playAbility('buff');
-      this.spawnImportantText(token.x, token.y - 26, 'Ускорение роя!', '#FBBF24', 1.25);
-      this.spawnParticles(token.x, token.y, '#FBBF24', 14, 150);
+      this.showBanner('Ускорение роя!', '+40% скорости бега и сбора', '#FBBF24', 2.2);
+      this.spawnParticles(token.x, token.y, '#FBBF24', 8, 140);
     } else if (token.kind === 'bomb') {
       soundEngine.playAbility('bomb');
-      this.trauma = Math.min(1, this.trauma + 0.5);
-      this.spawnShockwave(token.x, token.y, 220, '#FB7185');
-      this.spawnParticles(token.x, token.y, '#FB7185', 20, 210);
+      this.trauma = Math.min(1, this.trauma + 0.45);
+      this.spawnShockwave(token.x, token.y, 190, '#FB923C');
+      this.spawnParticles(token.x, token.y, '#FB923C', 10, 190);
 
       let burstPollen = 0;
       const coeff = getGatherCoefficient(save);
-      const rSq = 220 * 220;
+      const rSq = 190 * 190;
       const burstAmount =
-        26 *
+        28 *
         mods.abilityPowerMult *
         mods.globalGatherMult *
-        prestigeMult *
         coeff *
-        loc.pollenMultiplier *
+        biome.pollenMult *
+        biome.bomberMult *
         vortexMult;
-      for (let i = 0; i < this.flowers.length; i++) {
-        const f = this.flowers[i];
-        if (f.pollen <= 0.5) continue;
-        const dx = f.x - token.x;
-        if (dx < -220 || dx > 220) continue;
-        const dy = f.y - token.y;
-        if (dx * dx + dy * dy <= rSq) {
-          const take = Math.min(f.pollen, burstAmount);
-          f.pollen -= take;
-          if (f.pollen <= 0.5) {
-            f.pollen = 0;
-            f.regrowTimer = f.regrowDuration * mods.goldenRegrowBoost;
+      this.forEachFlowerInBox(
+        token.x - 190,
+        token.x + 190,
+        token.y - 190,
+        token.y + 190,
+        (f) => {
+          if (f.pollen <= 0.5) return true;
+          const dx = f.x - token.x;
+          const dy = f.y - token.y;
+          if (dx * dx + dy * dy <= rSq) {
+            const take = Math.min(f.pollen, burstAmount);
+            f.pollen -= take;
+            if (f.pollen <= 0.5) {
+              this.markFlowerHarvested(f, f.regrowDuration * mods.goldenRegrowBoost);
+            }
+            burstPollen += take;
           }
-          f.hitFlash = 0.2;
-          burstPollen += take;
-        }
+          return true;
+        },
+      );
+      if (
+        this.bearBoss.active &&
+        Math.hypot(this.bearBoss.x - token.x, this.bearBoss.y - token.y) <= 210
+      ) {
+        this.damageBearBoss(burstAmount * 1.4);
       }
       if (burstPollen > 0) {
         this.callbacks.setSaveState((prev) => addPollen(prev, burstPollen).state);
         this.backpackPulse = 1;
-        this.spawnImportantText(
-          token.x,
-          token.y - 26,
-          `Бум! +${Math.round(burstPollen)}`,
-          '#FDA4AF',
-          1.25,
-        );
+        this.spawnCritText(token.x, token.y - 24, `БУМ! +${Math.round(burstPollen)}`, '#FB923C');
       }
     } else if (token.kind === 'honey_mark') {
+      const dur = 10 + mods.buffDurationBonus;
+      this.buffMaxDurations.honeyMark = dur;
       this.buffs.honeyMarkUntil = Math.max(
         this.buffs.honeyMarkUntil,
-        this.elapsedSec + 10 + mods.buffDurationBonus,
+        this.elapsedSec + dur,
       );
       soundEngine.playAbility('buff');
       let bonusHoney = 0;
       this.callbacks.setSaveState((prev) => {
         if (prev.pollen <= 0) return prev;
         const instantAmt = Math.max(4, prev.pollen * 0.25);
-        const conv = convertPollenAmount(
-          prev,
-          instantAmt,
-          this.buffs,
-          this.elapsedSec,
-        );
+        const conv = convertPollenAmount(prev, instantAmt, this.buffs, this.elapsedSec);
         bonusHoney = conv.honeyGained;
         return conv.state;
       });
-      this.spawnImportantText(
-        token.x,
-        token.y - 26,
-        bonusHoney > 0 ? `Метка! +${bonusHoney} мёда` : 'Медовая метка +50%',
-        '#F59E0B',
-        1.25,
-      );
-      this.spawnParticles(token.x, token.y, '#F59E0B', 14, 150);
+      if (bonusHoney > 0) {
+        this.spawnHoneyOrbToCounter(token.x, token.y);
+        this.spawnCritText(token.x, token.y - 24, `+${bonusHoney} мёда`, '#F59E0B');
+      }
+      this.showBanner('Медовая метка +50%!', 'Повышенный выход мёда', '#F59E0B', 2.2);
+      this.spawnParticles(token.x, token.y, '#F59E0B', 8, 140);
     } else if (token.kind === 'chain_bolt') {
       soundEngine.playAbility('bolt');
+      this.electricFlash = 0.45;
       const coeff = getGatherCoefficient(save);
-      const candidates = this.flowers
-        .filter((f) => f.pollen > 0.5 && f.x > this.playerX - 40)
+      const nearList: FlowerEntity[] = [];
+      this.forEachFlowerInBox(
+        token.x - 280,
+        token.x + 280,
+        token.y - 280,
+        token.y + 280,
+        (f) => {
+          if (f.pollen > 0.5) nearList.push(f);
+          return true;
+        },
+      );
+      const candidates = nearList
         .sort(
           (a, b) =>
             Math.hypot(a.x - token.x, a.y - token.y) -
@@ -1802,50 +3056,72 @@ export class SwarmCanvasEngine {
         points.push({ x: f.x, y: f.y });
         const take = Math.min(
           f.pollen,
-          30 *
+          32 *
             mods.abilityPowerMult *
             mods.globalGatherMult *
-            prestigeMult *
             coeff *
-            loc.pollenMultiplier *
+            biome.pollenMult *
             vortexMult,
         );
         f.pollen -= take;
         if (f.pollen <= 0.5) {
-          f.pollen = 0;
-          f.regrowTimer = f.regrowDuration * mods.goldenRegrowBoost;
+          this.markFlowerHarvested(f, f.regrowDuration * mods.goldenRegrowBoost);
         }
-        f.hitFlash = 0.22;
         boltPollen += take;
-        this.spawnParticles(f.x, f.y, '#38BDF8', 4, 120);
+        this.spawnParticles(f.x, f.y, '#38BDF8', 2, 120);
       }
       this.spawnLightning(points, '#38BDF8');
+      this.spawnShockwave(token.x, token.y, 120, '#38BDF8');
+      if (
+        this.bearBoss.active &&
+        this.bearBoss.hp > 0 &&
+        Math.hypot(this.bearBoss.x - token.x, this.bearBoss.y - token.y) <= 360
+      ) {
+        this.damageBearBoss(36 * mods.abilityPowerMult * coeff);
+      }
       if (boltPollen > 0) {
         this.callbacks.setSaveState((prev) => addPollen(prev, boltPollen).state);
         this.backpackPulse = 1;
-        this.spawnImportantText(
-          token.x,
-          token.y - 26,
-          `Разряд! +${Math.round(boltPollen)}`,
-          '#7DD3FC',
-          1.25,
-        );
+        this.spawnCritText(token.x, token.y - 24, `РАЗРЯД! +${Math.round(boltPollen)}`, '#7DD3FC');
       }
     } else if (token.kind === 'petal_vortex') {
-      this.buffs.vortexUntil = Math.max(
-        this.buffs.vortexUntil,
-        this.elapsedSec + 10 + mods.buffDurationBonus,
-      );
+      const dur = 10 + mods.buffDurationBonus;
+      this.buffMaxDurations.vortex = dur;
+      this.buffs.vortexUntil = Math.max(this.buffs.vortexUntil, this.elapsedSec + dur);
       soundEngine.playAbility('buff');
-      this.spawnShockwave(token.x, token.y, 175, '#C084FC');
-      this.spawnImportantText(
-        token.x,
-        token.y - 26,
-        'Цветочный вихрь x2!',
-        '#E9D5FF',
-        1.25,
+      this.spawnShockwave(token.x, token.y, 155, '#C084FC');
+      this.showBanner('Цветочный вихрь x2!', 'Весь сбор пыльцы удвоен', '#E879F9', 2.2);
+      this.spawnParticles(token.x, token.y, '#E879F9', 10, 155);
+    }
+  }
+
+  private wrapCoord(val: number, min: number, span: number): number {
+    const rel = (((val - min) % span) + span) % span;
+    return min + rel;
+  }
+
+  private updateAmbientLife(dt: number) {
+    const minX = this.cameraX - 80;
+    const minY = this.cameraY - 80;
+    const spanX = this.width / this.cameraZoom + 160;
+    const spanY = this.height / this.cameraZoom + 160;
+
+    for (const bf of this.butterflies) {
+      bf.wingPhase += dt * 15;
+      bf.x = this.wrapCoord(bf.x + bf.vx * dt, minX, spanX);
+      bf.y = this.wrapCoord(
+        bf.y + bf.vy * dt + Math.sin(this.elapsedSec * 2.5 + bf.wingPhase * 0.2) * 14 * dt,
+        minY,
+        spanY,
       );
-      this.spawnParticles(token.x, token.y, '#C084FC', 18, 165);
+    }
+
+    if (BIOMES[this.currentBiomeIdx]?.isNight) {
+      for (const ff of this.fireflies) {
+        ff.phase += dt * 3.1;
+        ff.x = this.wrapCoord(ff.x + ff.vx * dt + Math.sin(ff.phase) * 8 * dt, minX, spanX);
+        ff.y = this.wrapCoord(ff.y + ff.vy * dt + Math.cos(ff.phase * 0.8) * 6 * dt, minY, spanY);
+      }
     }
   }
 
@@ -1865,30 +3141,48 @@ export class SwarmCanvasEngine {
       p.x = x;
       p.y = y;
       p.vx = Math.cos(angle) * mag;
-      p.vy = Math.sin(angle) * mag - 25;
-      p.radius = 2.4 + Math.random() * 3.0;
+      p.vy = Math.sin(angle) * mag - 24;
+      p.size = 4 + (i % 3);
       p.color = color;
-      p.maxLife = 0.35 + Math.random() * 0.25;
+      p.maxLife = 0.34 + Math.random() * 0.18;
       p.life = p.maxLife;
-      p.alpha = 1;
+      p.gravity = 155;
     }
+  }
+
+  private spawnHoneyOrbToCounter(worldX: number, worldY: number) {
+    const startX = (worldX - this.cameraX) * this.cameraZoom;
+    const startY = (worldY - this.cameraY) * this.cameraZoom;
+    const orb = this.orbs[this.orbCursor];
+    this.orbCursor = (this.orbCursor + 1) % ORB_POOL_SIZE;
+    orb.active = true;
+    orb.startX = startX;
+    orb.startY = startY;
+    orb.ctrlX = (startX + 76) * 0.5 + (Math.random() - 0.5) * 80;
+    orb.ctrlY = Math.min(startY, 44) - 50;
+    orb.targetX = 76;
+    orb.targetY = 38;
+    orb.progress = 0;
+    orb.duration = 0.5;
+    orb.color = Math.random() < 0.5 ? '#F59E0B' : '#FDE047';
+    orb.radius = 5;
   }
 
   private resolveFloatY(x: number, baseY: number): number {
     let y = baseY;
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; pass < 3; pass++) {
       let shifted = false;
       for (let i = 0; i < this.floatingTexts.length; i++) {
         const other = this.floatingTexts[i];
         if (!other.active) continue;
-        if (Math.abs(other.x - x) < 105 && Math.abs(other.y - y) < 26) {
+        if (Math.abs(other.x - x) < 110 && Math.abs(other.y - y) < 28) {
           y -= 28;
           shifted = true;
         }
       }
       if (!shifted) break;
     }
-    return Math.max(85, y);
+    return Math.max(this.cameraY + 92, y);
   }
 
   private spawnRoutineGroupedText(
@@ -1901,14 +3195,13 @@ export class SwarmCanvasEngine {
     const rounded = Math.round(amount);
     if (rounded <= 0) return;
 
-    // Coalesce with an existing active routine popup of the same groupKey
     for (let i = 0; i < this.floatingTexts.length; i++) {
       const existing = this.floatingTexts[i];
       if (
         existing.active &&
         existing.priority === 'routine' &&
         existing.groupKey === groupKey &&
-        existing.life > 0.18
+        existing.life > 0.15
       ) {
         existing.numericValue += rounded;
         existing.text =
@@ -1916,6 +3209,7 @@ export class SwarmCanvasEngine {
             ? `+${existing.numericValue} мёда`
             : `+${existing.numericValue}`;
         existing.life = Math.min(existing.maxLife, existing.life + 0.35);
+        existing.scale = Math.min(1.25, 0.92 + Math.log10(existing.numericValue + 1) * 0.12);
         existing.x = x;
         return;
       }
@@ -1930,32 +3224,27 @@ export class SwarmCanvasEngine {
     ft.numericValue = rounded;
     ft.text = groupKey === 'honey' ? `+${rounded} мёда` : `+${rounded}`;
     ft.color = color;
-    ft.maxLife = 0.72;
+    ft.maxLife = 0.74;
     ft.life = ft.maxLife;
-    ft.scale = 0.88;
+    ft.scale = 0.95;
     ft.priority = 'routine';
     ft.groupKey = groupKey;
   }
 
-  private spawnImportantText(
-    x: number,
-    y: number,
-    text: string,
-    color: string,
-    scale = 1.3,
-  ) {
+  private spawnCritText(x: number, y: number, text: string, color: string) {
     const ft = this.floatingTexts[this.floatCursor];
     this.floatCursor = (this.floatCursor + 1) % FLOAT_TEXT_POOL_SIZE;
+    const viewW = this.width / this.cameraZoom;
     ft.active = true;
-    ft.x = Math.min(this.width - 110, Math.max(110, x));
+    ft.x = Math.max(this.cameraX + 90, Math.min(this.cameraX + viewW - 90, x));
     ft.y = this.resolveFloatY(ft.x, y);
     ft.vy = -28;
     ft.text = text;
     ft.color = color;
-    ft.maxLife = 1.15;
+    ft.maxLife = 0.95;
     ft.life = ft.maxLife;
-    ft.scale = scale;
-    ft.priority = 'important';
+    ft.scale = 1.28;
+    ft.priority = 'crit';
     ft.groupKey = 'none';
     ft.numericValue = 0;
   }
@@ -1969,7 +3258,7 @@ export class SwarmCanvasEngine {
     sw.radius = 12;
     sw.maxRadius = maxRadius;
     sw.color = color;
-    sw.maxLife = 0.38;
+    sw.maxLife = 0.35;
     sw.life = sw.maxLife;
   }
 
@@ -1994,8 +3283,13 @@ export class SwarmCanvasEngine {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 180 * dt;
-      p.alpha = p.life / p.maxLife;
+      p.vy += p.gravity * dt;
+    }
+
+    for (const orb of this.orbs) {
+      if (!orb.active) continue;
+      orb.progress += dt / orb.duration;
+      if (orb.progress >= 1) orb.active = false;
     }
 
     for (const ft of this.floatingTexts) {
@@ -2024,11 +3318,17 @@ export class SwarmCanvasEngine {
       arc.life -= dt;
       if (arc.life <= 0) arc.active = false;
     }
+
+    for (const sa of this.swingArcs) {
+      if (!sa.active) continue;
+      sa.life -= dt;
+      if (sa.life <= 0) sa.active = false;
+    }
   }
 
   public emitHudSnapshot() {
     const save = this.callbacks.getSaveState();
-    const field = getFieldTheme(save.activeFieldId);
+    const biome = BIOMES[this.currentBiomeIdx] ?? getBiome(save.biomeId);
     const coeff = getGatherCoefficient(save);
     const mods = getSkillModifiers(save);
     const comboMult = computeComboMultiplier(this.comboHits, mods.comboMaxCap);
@@ -2039,19 +3339,40 @@ export class SwarmCanvasEngine {
     const hasteSec = Math.max(0, this.buffs.hasteUntil - this.elapsedSec);
     const honeyMarkSec = Math.max(0, this.buffs.honeyMarkUntil - this.elapsedSec);
     const vortexSec = Math.max(0, this.buffs.vortexUntil - this.elapsedSec);
-    const pending = getPendingRoyalJelly(save);
 
-    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}|${save.royalJelly}|${save.prestigeCount}|${pending}|${save.bees.length}|${field.id}|${coeff}|${this.converting}|${this.comboHits}|${comboTimerRatio.toFixed(1)}|${hasteSec.toFixed(1)}|${honeyMarkSec.toFixed(1)}|${vortexSec.toFixed(1)}`;
+    const mx = Math.round(this.playerX / 40);
+    const my = Math.round(-this.playerY / 40);
+
+    const bannerKey = this.activeBanner ? `${this.activeBanner.id}` : 'none';
+    const nearBear =
+      Math.hypot(this.playerX - this.bearBoss.x, this.playerY - this.bearBoss.y) < 720;
+    const bearKey =
+      this.bearBoss.active && nearBear
+        ? `${Math.round(this.bearBoss.hp)}/${this.bearBoss.level}`
+        : 'no';
+
+    const activeField = getActiveFieldAt(this.playerX, this.playerY);
+    const nearHive =
+      Math.hypot(this.playerX - HIVE_PAD_X, this.playerY - HIVE_PAD_Y) <= 130;
+    const miniBiomeName = activeField
+      ? activeField.theme.name
+      : nearHive
+        ? 'Площадка Улья'
+        : 'Парковая тропа';
+
+    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}|${save.bees.length}|${biome.id}|${miniBiomeName}|${mx},${my}|${coeff}|${this.converting}|${this.comboHits}|${comboTimerRatio.toFixed(1)}|${hasteSec.toFixed(1)}|${honeyMarkSec.toFixed(1)}|${vortexSec.toFixed(1)}|${bannerKey}|${bearKey}`;
     if (key === this.lastHudKey) return;
     this.lastHudKey = key;
 
     this.callbacks.onHudUpdate({
       honey: save.honey,
       pollen: save.pollen,
-      royalJelly: save.royalJelly,
-      prestigeCount: save.prestigeCount,
       beeCount: save.bees.length,
-      locationName: field.name,
+      biomeId: biome.id,
+      locationName: biome.name,
+      biomeBonusLabel: biome.bonusLabel,
+      miniBiomeName,
+      worldMeters: { x: mx, y: my },
       pollenMultiplier: coeff,
       gatherCoeff: coeff,
       comboHits: this.comboHits,
@@ -2059,116 +3380,168 @@ export class SwarmCanvasEngine {
       comboTimerRatio,
       activeBuffs: {
         hasteSec,
+        hasteMax: this.buffMaxDurations.haste,
         honeyMarkSec,
+        honeyMarkMax: this.buffMaxDurations.honeyMark,
         vortexSec,
+        vortexMax: this.buffMaxDurations.vortex,
       },
       converting: this.converting,
+      banner: this.activeBanner,
+      bearBoss:
+        this.bearBoss.active && nearBear
+          ? {
+              active: true,
+              hp: this.bearBoss.hp,
+              maxHp: this.bearBoss.maxHp,
+              level: this.bearBoss.level,
+            }
+          : null,
     });
   }
 
+  // ---- Render Pipeline ----
   private render() {
     const ctx = this.ctx;
     const w = this.width;
     const h = this.height;
     const save = this.callbacks.getSaveState();
-    const activeField = getFieldTheme(save.activeFieldId);
-    this.recomputeBgFieldHitboxes();
+    const camX = this.cameraX;
+    const camY = this.cameraY;
 
     ctx.save();
-    ctx.scale(this.dpr, this.dpr);
 
     if (this.trauma > 0.01) {
-      const shake = this.trauma * this.trauma * 10;
+      const shake = this.trauma * this.trauma * 8;
       ctx.translate(
-        (Math.random() - 0.5) * 2 * shake,
-        (Math.random() - 0.5) * 2 * shake,
+        Math.round((Math.random() - 0.5) * 2 * shake),
+        Math.round((Math.random() - 0.5) * 2 * shake),
       );
     }
 
-    // 1. Sky
-    const transT =
-      this.fieldTransition < 1
-        ? this.fieldTransition * this.fieldTransition * (3 - 2 * this.fieldTransition)
-        : 1;
-    const drawSky = (field: ZoneTheme, alpha: number) => {
-      if (alpha <= 0.01) return;
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.45);
-      skyGrad.addColorStop(0, field.skyTop);
-      skyGrad.addColorStop(1, field.skyBottom);
-      ctx.fillStyle = skyGrad;
-      ctx.fillRect(0, 0, w, h * 0.45);
-      ctx.restore();
-    };
-    if (this.prevFieldTheme && transT < 1) {
-      drawSky(this.prevFieldTheme, 1);
-      drawSky(activeField, transT);
-    } else {
-      drawSky(activeField, 1);
+    const zoom = this.cameraZoom;
+    const viewW = w / zoom;
+    const viewH = h / zoom;
+    ctx.save();
+    ctx.scale(zoom, zoom);
+    ctx.translate(-Math.round(camX), -Math.round(camY));
+
+    // 1. Calm Pre-baked BSS Lawn, Stone Avenues, Terrace & Fenced Beds
+    const activeBiome = BIOMES[this.currentBiomeIdx] ?? BIOMES[0];
+    for (let i = 0; i < this.visibleChunks.length; i++) {
+      const ch = this.visibleChunks[i];
+      if (ch.bgCanvas) {
+        ctx.drawImage(ch.bgCanvas, ch.worldX, ch.worldY);
+      } else {
+        ctx.fillStyle = activeBiome.groundTop;
+        ctx.fillRect(ch.worldX, ch.worldY, CHUNK_SIZE, CHUNK_SIZE);
+      }
     }
 
-    ctx.fillStyle = 'rgba(254, 249, 195, 0.50)';
-    ctx.beginPath();
-    ctx.arc(w * 0.86, h * 0.12, 42, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FEF08A';
-    ctx.beginPath();
-    ctx.arc(w * 0.86, h * 0.12, 26, 0, Math.PI * 2);
-    ctx.fill();
+    const viewMinX = camX - 80;
+    const viewMaxX = camX + viewW + 80;
+    const viewMinY = camY - 80;
+    const viewMaxY = camY + viewH + 80;
 
-    this.drawClouds(ctx, w, h);
-    this.drawParallaxHills(ctx, w, h, h * 0.25, 0.16, activeField.hillFar, 22);
-    this.drawBackgroundFieldTerraces(ctx);
-
-    const { topY, bottomY } = this.getMeadowBounds();
-    if (this.prevFieldTheme && transT < 1) {
-      this.drawActiveMeadowGround(ctx, w, h, topY, this.prevFieldTheme, 1);
-      this.drawActiveMeadowGround(ctx, w, h, topY, activeField, transT);
-    } else {
-      this.drawActiveMeadowGround(ctx, w, h, topY, activeField, 1);
+    // 1b. 2.5D BSS Honeycomb Hive Wall & Convert Pad
+    if (
+      HIVE_POS_X >= viewMinX - 240 &&
+      HIVE_POS_X <= viewMaxX + 240 &&
+      HIVE_POS_Y >= viewMinY - 180 &&
+      HIVE_POS_Y <= viewMaxY + 180
+    ) {
+      this.drawBssHive(ctx, save);
     }
 
-    // Subtle dimming scrim over meadow grass so foreground actors & special flowers pop
-    ctx.fillStyle = 'rgba(8, 28, 15, 0.20)';
-    ctx.fillRect(0, topY - 14, w, h - (topY - 14));
+    // 1c. Tidy Wooden Field Signposts & Occasional 2.5D Park Trees
+    this.drawVisibleFieldSignsAndTrees(ctx, viewMinX, viewMaxX, viewMinY, viewMaxY);
 
-    this.drawTrackGrooves(ctx, w, topY, bottomY);
+    // 2. Depth-Sorted Ultra-Dense BSS Flower Carpet + Bigger Hero + Bear Boss
+    const bearVisible =
+      this.bearBoss.active &&
+      this.bearBoss.hp > 0 &&
+      this.bearBoss.x >= viewMinX - 60 &&
+      this.bearBoss.x <= viewMaxX + 60 &&
+      this.bearBoss.y >= viewMinY - 60 &&
+      this.bearBoss.y <= viewMaxY + 60;
 
-    // 2. Depth-sorted Flowers & Player
-    if (this.flowersDirtyOrder) {
-      this.flowers.sort((a, b) => a.laneNorm - b.laneNorm);
-      this.flowersDirtyOrder = false;
-    }
     let playerDrawn = false;
-    for (let i = 0; i < this.flowers.length; i++) {
-      const f = this.flowers[i];
+    let bearDrawn = !bearVisible;
+    const sprites = this.flowerSprites;
+
+    for (let i = 0; i < this.activeFlowers.length; i++) {
+      const f = this.activeFlowers[i];
+      if (!bearDrawn && f.y > this.bearBoss.y) {
+        this.drawBearBoss(ctx);
+        bearDrawn = true;
+      }
       if (!playerDrawn && f.y > this.playerY) {
         this.drawPlayer(ctx, save);
         playerDrawn = true;
       }
-      this.drawFlower(ctx, f);
+      if (f.x < viewMinX || f.x > viewMaxX || f.y < viewMinY || f.y > viewMaxY) {
+        continue;
+      }
+      const spKey =
+        f.pollen > 0.5
+          ? f.spriteKey
+          : f.regrowTimer < f.regrowDuration * 0.45
+            ? f.sproutKey
+            : f.budKey;
+      const sp = sprites.get(spKey);
+      if (sp) {
+        const dw = f.drawSize;
+        const dh = Math.round(dw * 1.1);
+        ctx.drawImage(
+          sp,
+          (f.x - dw * 0.5) | 0,
+          (f.y - dh * 0.62) | 0,
+          dw,
+          dh,
+        );
+      }
     }
-    if (!playerDrawn) {
-      this.drawPlayer(ctx, save);
-    }
+    if (!bearDrawn) this.drawBearBoss(ctx);
+    if (!playerDrawn) this.drawPlayer(ctx, save);
 
-    // 3. Ability tokens
+    // 3. BSS Ability Tokens
     for (const token of this.tokens) {
+      if (
+        token.x < viewMinX ||
+        token.x > viewMaxX ||
+        token.y < viewMinY ||
+        token.y > viewMaxY
+      ) {
+        continue;
+      }
       this.drawAbilityToken(ctx, token);
     }
 
-    // 4. Bee Swarm
+    // 4. Chunky 2.5D BSS Cube-Bee Swarm
     for (const bee of this.beeActors) {
       this.drawBee(ctx, bee);
     }
 
-    // 5. Shockwaves & Lightning
+    // 5. Gather Waves, Shockwaves & Lightning
+    for (const sa of this.swingArcs) {
+      if (!sa.active) continue;
+      const p = 1 - sa.life / sa.maxLife;
+      ctx.save();
+      ctx.translate(sa.x, sa.y);
+      ctx.globalAlpha = (1 - p) * 0.72;
+      ctx.strokeStyle = sa.color;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(0, 0, sa.radius * (0.45 + p * 0.65), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     for (const sw of this.shockwaves) {
       if (!sw.active) continue;
       ctx.save();
       ctx.strokeStyle = sw.color;
-      ctx.globalAlpha = (sw.life / sw.maxLife) * 0.85;
+      ctx.globalAlpha = (sw.life / sw.maxLife) * 0.8;
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
@@ -2179,468 +3552,430 @@ export class SwarmCanvasEngine {
     for (const arc of this.lightningArcs) {
       if (!arc.active || arc.points.length < 2) continue;
       ctx.save();
-      ctx.strokeStyle = arc.color;
-      ctx.lineWidth = 4;
       ctx.globalAlpha = arc.life / arc.maxLife;
+      ctx.strokeStyle = '#BAE6FD';
+      ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(arc.points[0].x, arc.points[0].y);
       for (let i = 1; i < arc.points.length; i++) {
-        const mx = (arc.points[i - 1].x + arc.points[i].x) / 2;
-        const my =
-          (arc.points[i - 1].y + arc.points[i].y) / 2 +
-          (Math.random() - 0.5) * 18;
-        ctx.lineTo(mx, my);
         ctx.lineTo(arc.points[i].x, arc.points[i].y);
       }
       ctx.stroke();
       ctx.restore();
     }
 
-    // 6. Particles
+    // 6. Minimal Ambient & Square Particles
+    this.drawAmbientLife(ctx, activeBiome.isNight === true);
     for (const p of this.particles) {
       if (!p.active) continue;
-      ctx.save();
-      ctx.globalAlpha = p.alpha;
       ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      ctx.fillRect(p.x | 0, p.y | 0, p.size, p.size);
     }
 
-    // 7. Grouped & Prioritized Floating Text
+    // 7. Floating Text
     if (this.phase === 'playing') {
+      ctx.textAlign = 'center';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = OUTLINE_COLOR;
       for (const ft of this.floatingTexts) {
         if (!ft.active) continue;
-        const lifeFrac = ft.life / ft.maxLife;
-        const alpha =
-          ft.priority === 'routine'
-            ? Math.min(0.85, lifeFrac * 1.2)
-            : Math.min(1, lifeFrac * 1.5);
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.font =
-          ft.priority === 'important'
-            ? `800 ${Math.round(16 * ft.scale)}px "Rubik", sans-serif`
-            : `700 ${Math.round(14 * ft.scale)}px "Rubik", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.lineWidth = ft.priority === 'important' ? 5 : 3;
-        ctx.strokeStyle = 'rgba(18, 12, 5, 0.92)';
-        ctx.strokeText(ft.text, ft.x, ft.y);
+        const pxSize = ft.priority === 'crit' ? 19 : 14;
+        ctx.font = `800 ${pxSize}px "Rubik", sans-serif`;
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(ft.text, ft.x | 0, ft.y | 0);
         ctx.fillStyle = ft.color;
-        ctx.fillText(ft.text, ft.x, ft.y);
-        ctx.restore();
+        ctx.fillText(ft.text, ft.x | 0, ft.y | 0);
       }
     }
 
-    // Haste speed lines
-    if (this.phase === 'playing' && this.buffs.hasteUntil > this.elapsedSec) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(254, 249, 195, 0.28)';
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 6; i++) {
-        const ly = topY + ((i * 73 + this.elapsedSec * 90) % (bottomY - topY));
-        const lx = w - ((this.elapsedSec * 900 + i * 240) % (w + 180));
-        ctx.beginPath();
-        ctx.moveTo(lx, ly);
-        ctx.lineTo(lx + 75, ly);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+    ctx.restore(); // End world-space layer
 
-    ctx.restore();
-  }
-
-  private drawClouds(ctx: CanvasRenderingContext2D, w: number, h: number) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-    const span = w + 300;
-    for (let i = 0; i < 5; i++) {
-      const cx =
-        (((i * 310 - this.scrollDistance * 0.06) % span) + span) % span - 140;
-      const cy = h * (0.08 + (i % 3) * 0.055);
+    // 8. Screen-space Honey Orbs
+    for (const orb of this.orbs) {
+      if (!orb.active) continue;
+      const t = orb.progress;
+      const inv = 1 - t;
+      const x =
+        inv * inv * orb.startX + 2 * inv * t * orb.ctrlX + t * t * orb.targetX;
+      const y =
+        inv * inv * orb.startY + 2 * inv * t * orb.ctrlY + t * t * orb.targetY;
+      ctx.fillStyle = orb.color;
       ctx.beginPath();
-      ctx.arc(cx, cy, 24, 0, Math.PI * 2);
-      ctx.moveTo(cx + 52, cy - 8);
-      ctx.arc(cx + 22, cy - 8, 30, 0, Math.PI * 2);
-      ctx.moveTo(cx + 70, cy);
-      ctx.arc(cx + 48, cy, 22, 0, Math.PI * 2);
+      ctx.arc(x, y, orb.radius, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    if (this.electricFlash > 0.02) {
+      ctx.fillStyle = `rgba(186, 230, 253, ${this.electricFlash * 0.28})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+
     ctx.restore();
   }
 
-  private drawParallaxHills(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    baseY: number,
-    speedFactor: number,
-    color: string,
-    amp: number,
-  ) {
+  private drawBssHive(ctx: CanvasRenderingContext2D, save: GameSaveState) {
     ctx.save();
-    ctx.fillStyle = color;
+    const padPulse = 1 + Math.sin(this.elapsedSec * 3.5) * 0.04;
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.32)';
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(0, h);
-    const offset = this.scrollDistance * speedFactor;
-    for (let x = 0; x <= w + 72; x += 72) {
-      const worldX = x + offset;
-      const y =
-        baseY +
-        Math.sin(worldX * 0.0055) * amp +
-        Math.cos(worldX * 0.011) * (amp * 0.4);
-      ctx.lineTo(x, y);
+    ctx.ellipse(HIVE_PAD_X, HIVE_PAD_Y, 40 * padPulse, 20 * padPulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = '800 11px "Rubik", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = OUTLINE_COLOR;
+    ctx.lineWidth = 3.5;
+    ctx.strokeText('УЛЕЙ · В МЁД [E]', HIVE_PAD_X, HIVE_PAD_Y + 3);
+    ctx.fillStyle = '#FEF08A';
+    ctx.fillText('УЛЕЙ · В МЁД [E]', HIVE_PAD_X, HIVE_PAD_Y + 3);
+
+    const hx = HIVE_POS_X;
+    const hy = HIVE_POS_Y;
+    const slots = Math.max(5, Math.min(15, save.bees.length));
+    const cols = 5;
+    const rows = Math.ceil(slots / cols);
+    const panelW = cols * 36 + 38;
+    const panelH = rows * 31 + 38;
+
+    // 2.5D Wall Drop Shadow
+    ctx.fillStyle = 'rgba(18, 12, 6, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(hx, hy + 26, panelW * 0.54, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2.5D Raised Wooden Hive Wall Body
+    ctx.fillStyle = '#B45309';
+    ctx.strokeStyle = OUTLINE_COLOR;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.roundRect(hx - panelW * 0.5, hy - panelH + 18, panelW, panelH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Pitched Top Timber Cornice Cap
+    ctx.fillStyle = '#D97706';
+    ctx.beginPath();
+    ctx.roundRect(hx - panelW * 0.5 - 8, hy - panelH + 10, panelW + 16, 14, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner Dark Comb Frame
+    ctx.fillStyle = '#451A03';
+    ctx.beginPath();
+    ctx.roundRect(hx - panelW * 0.5 + 9, hy - panelH + 28, panelW - 18, panelH - 18, 8);
+    ctx.fill();
+
+    for (let idx = 0; idx < slots; idx++) {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const cx = hx - (cols - 1) * 18 + col * 36;
+      const cy = hy - (row + 0.5) * 31 + 10;
+      const owned = save.bees[idx];
+      const sp = owned ? BEE_SPECIES[owned.speciesId] : null;
+
+      ctx.fillStyle = sp ? sp.bodyColor : '#78350F';
+      ctx.strokeStyle = sp ? '#FEF08A' : '#92400E';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let a = 0; a < 6; a++) {
+        const ang = (a / 6) * Math.PI * 2 + Math.PI / 6;
+        const px = cx + Math.cos(ang) * 13.5;
+        const py = cy + Math.sin(ang) * 13.5;
+        if (a === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (owned && (owned.tier ?? 1) > 1) {
+        ctx.fillStyle = '#FEF9C3';
+        ctx.font = '800 9px "Rubik", sans-serif';
+        ctx.fillText(`★${owned.tier}`, cx, cy + 3);
+      }
     }
-    ctx.lineTo(w, h);
+
+    ctx.restore();
+  }
+
+  private drawVisibleFieldSignsAndTrees(
+    ctx: CanvasRenderingContext2D,
+    viewMinX: number,
+    viewMaxX: number,
+    viewMinY: number,
+    viewMaxY: number,
+  ) {
+    const minSx = Math.floor((viewMinX + SECTOR_SIZE * 0.5) / SECTOR_SIZE) - 1;
+    const maxSx = Math.floor((viewMaxX + SECTOR_SIZE * 0.5) / SECTOR_SIZE) + 1;
+    const minSy = Math.floor((viewMinY + SECTOR_SIZE * 0.5) / SECTOR_SIZE) - 1;
+    const maxSy = Math.floor((viewMaxY + SECTOR_SIZE * 0.5) / SECTOR_SIZE) + 1;
+
+    ctx.save();
+    for (let sy = minSy; sy <= maxSy; sy++) {
+      for (let sx = minSx; sx <= maxSx; sx++) {
+        const field = getSectorFieldMeta(sx, sy);
+
+        // Wooden Field Signpost beside front gate
+        const signX = field.fcx - 98;
+        const signY = field.fcy + field.halfH + 22;
+        if (
+          signX >= viewMinX - 80 &&
+          signX <= viewMaxX + 80 &&
+          signY >= viewMinY - 40 &&
+          signY <= viewMaxY + 40
+        ) {
+          ctx.fillStyle = '#78350F';
+          ctx.strokeStyle = OUTLINE_COLOR;
+          ctx.lineWidth = 2.2;
+          ctx.fillRect(signX - 3, signY - 8, 6, 16);
+          ctx.strokeRect(signX - 3, signY - 8, 6, 16);
+
+          ctx.fillStyle = '#B45309';
+          ctx.beginPath();
+          ctx.roundRect(signX - 58, signY - 26, 116, 20, 5);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#FEF3C7';
+          ctx.font = '800 10px "Manrope", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(field.theme.name, signX, signY - 16);
+        }
+
+        // Single calm 2.5D Pine/Oak Tree tucked in top-right lawn corner of sector (never chaotic!)
+        const tx = sx * SECTOR_SIZE + 368;
+        const ty = sy * SECTOR_SIZE - 344;
+        if (
+          tx >= viewMinX - 40 &&
+          tx <= viewMaxX + 40 &&
+          ty >= viewMinY - 40 &&
+          ty <= viewMaxY + 40
+        ) {
+          const biome = BIOMES[field.biomeIdx];
+          ctx.fillStyle = 'rgba(18, 12, 6, 0.24)';
+          ctx.beginPath();
+          ctx.ellipse(tx, ty + 14, 24, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#78350F';
+          ctx.strokeStyle = OUTLINE_COLOR;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.roundRect(tx - 6, ty - 6, 12, 20, 3);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = biome.hillNear;
+          ctx.beginPath();
+          ctx.arc(tx, ty - 18, 22, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = biome.groundPatch;
+          ctx.beginPath();
+          ctx.arc(tx - 5, ty - 24, 13, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawBearBoss(ctx: CanvasRenderingContext2D) {
+    if (!this.bearBoss.active || this.bearBoss.hp <= 0) return;
+    const b = this.bearBoss;
+    const bob = Math.sin(b.bobPhase) * 3.5;
+
+    ctx.save();
+    ctx.translate(b.x, b.y);
+
+    // 2.5D Raised Stone Pedestal under Bear Boss
+    ctx.fillStyle = '#78716C';
+    ctx.strokeStyle = OUTLINE_COLOR;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.ellipse(0, 34, 44, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.translate(0, bob);
+    ctx.strokeStyle = OUTLINE_COLOR;
+    ctx.lineWidth = 3.0;
+
+    ctx.fillStyle = b.hitFlash > 0 ? '#FEF3C7' : '#9A5B2F';
+    ctx.beginPath();
+    ctx.arc(-20, -40, 10, 0, Math.PI * 2);
+    ctx.arc(20, -40, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = b.hitFlash > 0 ? '#FEF3C7' : '#B46936';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 30, 30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FCD34D';
+    ctx.beginPath();
+    ctx.ellipse(0, 8, 17, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = b.hitFlash > 0 ? '#FEF3C7' : '#B46936';
+    ctx.beginPath();
+    ctx.arc(0, -24, 21, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FDE68A';
+    ctx.beginPath();
+    ctx.ellipse(-4, -20, 10, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = OUTLINE_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(-6, -23, 4, 2.8, 0, 0, Math.PI * 2);
+    ctx.arc(-10, -30, 2.6, 0, Math.PI * 2);
+    ctx.arc(4, -30, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.moveTo(-10, -43);
+    ctx.lineTo(-12, -54);
+    ctx.lineTo(-4, -47);
+    ctx.lineTo(0, -56);
+    ctx.lineTo(4, -47);
+    ctx.lineTo(12, -54);
+    ctx.lineTo(10, -43);
     ctx.closePath();
     ctx.fill();
-    ctx.restore();
-  }
+    ctx.stroke();
 
-  private drawTrackGrooves(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    topY: number,
-    bottomY: number,
-  ) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.07)';
-    ctx.lineWidth = 2;
-    const rows = 5;
-    for (let r = 0; r < rows; r++) {
-      const y = topY + (r / (rows - 1)) * (bottomY - topY);
-      ctx.setLineDash([24, 28]);
-      ctx.lineDashOffset = (this.scrollDistance * 1.0) % 52;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  private drawBackgroundFieldTerraces(ctx: CanvasRenderingContext2D) {
-    const t = this.elapsedSec;
-    const { topY } = this.getMeadowBounds();
-    const activeField = getFieldTheme(this.callbacks.getSaveState().activeFieldId);
-    const count = this.bgFieldHitboxes.length;
-    if (count === 0) return;
-
-    const drawOrder = count >= 3 ? [1, 0, 2] : [0, 1];
-    const nearY = topY + 6;
-
-    for (const idx of drawOrder) {
-      const box = this.bgFieldHitboxes[idx];
-      if (!box) continue;
-      const hover = this.bgHoverProgress[box.theme.id] ?? 0;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(box.x, nearY);
-      const steps = 22;
-      for (let s = 0; s <= steps; s++) {
-        const u = s / steps;
-        const px = box.x + u * box.w;
-        const py = this.getHillCrestY(box, idx, px);
-        ctx.lineTo(px, py);
-      }
-      ctx.lineTo(box.x + box.w, nearY);
-      ctx.closePath();
-
-      const peakY = this.getHillCrestY(box, idx, box.x + box.w * 0.5);
-      ctx.globalAlpha = (idx === 1 ? 0.68 : 0.76) + hover * 0.22;
-      const grad = ctx.createLinearGradient(0, peakY, 0, nearY);
-      grad.addColorStop(0, box.theme.hillFar);
-      grad.addColorStop(0.42, box.theme.hillNear);
-      grad.addColorStop(1, box.theme.groundTop);
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      ctx.lineWidth = 1.2 + hover * 1.6;
-      ctx.strokeStyle =
-        hover > 0.04
-          ? `rgba(254, 240, 138, ${0.18 + hover * 0.52})`
-          : 'rgba(255, 255, 255, 0.16)';
-      ctx.stroke();
-
-      ctx.clip();
-
-      const hazeGrad = ctx.createLinearGradient(0, peakY - 4, 0, nearY);
-      hazeGrad.addColorStop(0, activeField.skyBottom);
-      hazeGrad.addColorStop(0.55, 'rgba(224, 242, 254, 0.22)');
-      hazeGrad.addColorStop(1, 'rgba(224, 242, 254, 0.02)');
-      ctx.globalAlpha = Math.max(0.14, (idx === 1 ? 0.46 : 0.36) - hover * 0.22);
-      ctx.fillStyle = hazeGrad;
-      ctx.fillRect(box.x, peakY - 8, box.w, nearY - peakY + 12);
-
-      if (hover > 0.02) {
-        ctx.globalAlpha = hover * 0.14;
-        ctx.fillStyle = '#FEF08A';
-        ctx.fillRect(box.x, peakY - 8, box.w, nearY - peakY + 12);
-      }
-
-      for (let i = 0; i < this.bgPreviewFlowers.length; i++) {
-        const pf = this.bgPreviewFlowers[i];
-        const bucket = sampleFlowerColorBucket(box.theme.id, pf.rngBucket);
-        const sprite = this.flowerSprites.get(
-          `b_${bucket}_c${pf.cIdx}_k${pf.kind}`,
-        );
-        if (!sprite) continue;
-
-        const u = 0.05 + pf.nx * 0.9;
-        const baseX = box.x + u * box.w;
-        const crestAtU = this.getHillCrestY(box, idx, baseX) + 5;
-        const spanAtU = Math.max(12, nearY - crestAtU);
-
-        const d = pf.ny;
-        const perspD = d * d * 0.42 + d * 0.58;
-        const swayX =
-          Math.sin(t * 1.45 + u * 10 + d * 4 + idx) *
-          (0.9 + perspD * 1.3 + hover * 0.7);
-        const swayY = Math.cos(t * 1.05 + u * 7 + idx) * (0.4 + perspD * 0.5);
-
-        const fx = baseX + swayX;
-        const fy = crestAtU + perspD * spanAtU + swayY;
-        const fSize = (idx === 1 ? 6.5 : 7.5) + perspD * 9.5;
-
-        ctx.globalAlpha =
-          (0.36 + perspD * 0.44) * ((idx === 1 ? 0.76 : 0.86) + hover * 0.14);
-        ctx.drawImage(
-          sprite,
-          fx - fSize * 0.5,
-          fy - fSize * 0.78,
-          fSize,
-          fSize,
-        );
-      }
-
-      ctx.fillStyle = '#FEF9C3';
-      for (let m = 0; m < 5; m++) {
-        const mu = 0.22 + m * 0.14;
-        const mx =
-          box.x + mu * box.w + Math.sin(t * 0.85 + m * 2.3 + idx) * 14;
-        const crestM = this.getHillCrestY(box, idx, mx);
-        const my =
-          crestM +
-          (nearY - crestM) * (0.28 + (m % 2) * 0.28) +
-          Math.cos(t * 1.2 + m) * 5;
-        ctx.globalAlpha =
-          (0.18 + hover * 0.34) * (0.55 + 0.45 * Math.sin(t * 1.8 + m));
-        ctx.beginPath();
-        ctx.arc(mx, my, 1.6 + hover * 0.8, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      ctx.restore();
-    }
-  }
-
-  private drawActiveMeadowGround(
-    ctx: CanvasRenderingContext2D,
-    w: number,
-    h: number,
-    topY: number,
-    field: ZoneTheme,
-    alpha: number,
-  ) {
-    if (alpha <= 0.01) return;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    const grad = ctx.createLinearGradient(0, topY - 14, 0, h);
-    grad.addColorStop(0, field.groundTop);
-    grad.addColorStop(1, field.groundBottom);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, topY - 14, w, h - (topY - 14));
-
-    const mistGrad = ctx.createLinearGradient(0, topY - 22, 0, topY + 12);
-    mistGrad.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
-    mistGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = mistGrad;
-    ctx.fillRect(0, topY - 22, w, 34);
-    ctx.restore();
-  }
-
-  private drawFlower(ctx: CanvasRenderingContext2D, f: FlowerEntity) {
-    const isCollected = f.pollen <= 0.5;
-    const sprite =
-      f.hitFlash > 0
-        ? this.flashSprite
-        : isCollected
-          ? this.flowerSprites.get(f.grayKey)
-          : this.flowerSprites.get(f.spriteKey);
-    if (!sprite) return;
-
-    const popBoost = f.bloomPop > 0 ? 1 + Math.sin((f.bloomPop / 0.28) * Math.PI) * 0.25 : 1;
-    const drawSize =
-      (isCollected
-        ? f.size * 1.65
-        : f.size * (1.68 + 0.28 * (f.pollen / f.maxPollen))) * popBoost;
-
-    ctx.save();
-    if (isCollected) {
-      ctx.globalAlpha = 0.48;
-    } else if (f.specialType === 'normal') {
-      // Softened so player, bees, tokens, and rare flowers pop cleanly
-      ctx.globalAlpha = 0.68;
-    } else {
-      ctx.globalAlpha = 1;
-      // Glowing halo behind special flowers
-      ctx.fillStyle =
-        f.specialType === 'golden'
-          ? 'rgba(253, 224, 71, 0.35)'
-          : f.specialType === 'buff'
-            ? 'rgba(192, 132, 252, 0.30)'
-            : 'rgba(110, 231, 183, 0.25)';
-      ctx.beginPath();
-      ctx.arc(
-        f.x,
-        f.y - drawSize * 0.26,
-        drawSize * (f.specialType === 'golden' ? 0.62 : 0.5),
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-    }
-
-    ctx.drawImage(
-      sprite,
-      f.x - drawSize * 0.5,
-      f.y - drawSize * 0.78,
-      drawSize,
-      drawSize,
-    );
     ctx.restore();
   }
 
   private drawPlayer(ctx: CanvasRenderingContext2D, save: GameSaveState) {
-    const net = getNet(save);
-    const bob = Math.abs(Math.sin(this.runCycle)) * -5;
-    const legSwing = Math.sin(this.runCycle) * 8;
+    const walkBob = this.isWalking
+      ? Math.abs(Math.sin(this.runCycle)) * -5 * this.walkSpeedRatio
+      : Math.sin(this.elapsedSec * 2.6) * -1.2;
+    const legSwing = this.isWalking ? Math.sin(this.runCycle) * 8 * this.walkSpeedRatio : 0;
 
     ctx.save();
     ctx.translate(this.playerX, this.playerY);
 
-    // Subtle ground spotlight halo so the hero always stands out over dense flowers
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.22)';
+    ctx.fillStyle = 'rgba(18, 12, 6, 0.36)';
     ctx.beginPath();
-    ctx.ellipse(0, 10, 34, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 16, 19, 7.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(10, 8, 4, 0.45)';
-    ctx.beginPath();
-    ctx.ellipse(0, 18, 22, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Soft bright outline aura behind player silhouette
-    ctx.strokeStyle = 'rgba(255, 251, 235, 0.55)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(2, -13 + bob, 22, 34, 0, 0, Math.PI * 2);
-    ctx.stroke();
+    if (this.buffs.vortexUntil > this.elapsedSec) {
+      ctx.strokeStyle = '#E879F9';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, -12, 34, 19, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     if (this.buffs.honeyMarkUntil > this.elapsedSec) {
       ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(0, -10, 34, 38, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    if (this.buffs.vortexUntil > this.elapsedSec) {
-      ctx.strokeStyle = 'rgba(192, 132, 252, 0.88)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(0, -10, 40, 44, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -16, 28, 32, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    ctx.translate(0, bob);
-    ctx.scale(this.scaleX, this.scaleY);
+    ctx.translate(0, walkBob);
+    // Bigger BSS Hero (~70px tall vs ~32px dense flower tiles!)
+    ctx.scale(this.playerFacing * 1.12 * this.scaleX, 1.12 * this.scaleY);
 
-    // Legs
-    ctx.strokeStyle = '#140F08';
-    ctx.lineWidth = 6.5;
+    const packScale = 1 + this.backpackPulse * 0.12;
+    const fillRatio = Math.min(1, save.pollen / 1000);
+    ctx.save();
+    ctx.translate(-11, -13);
+    ctx.scale(packScale, packScale);
+    ctx.fillStyle = '#92400E';
+    ctx.strokeStyle = OUTLINE_COLOR;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(-8, -12, 14, 24, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#451A03';
+    ctx.fillRect(-5, -8, 8, 16);
+    if (fillRatio > 0.02) {
+      const h = Math.max(2, Math.round(16 * fillRatio));
+      ctx.fillStyle = '#FDE047';
+      ctx.fillRect(-5, 8 - h, 8, h);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = OUTLINE_COLOR;
+    ctx.lineWidth = 6.2;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(-4, 4);
-    ctx.lineTo(-4 - legSwing, 16);
-    ctx.moveTo(5, 4);
-    ctx.lineTo(5 + legSwing, 16);
+    ctx.lineTo(-4 - legSwing * 0.65, 16);
+    ctx.moveTo(4, 4);
+    ctx.lineTo(4 + legSwing * 0.65, 16);
     ctx.stroke();
 
-    // Torso
     ctx.fillStyle = '#FEF3C7';
-    ctx.strokeStyle = '#140F08';
+    ctx.strokeStyle = OUTLINE_COLOR;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.roundRect(-11, -22, 22, 28, 7);
+    ctx.roundRect(-10, -21, 20, 26, 6);
     ctx.fill();
     ctx.stroke();
 
-    // Belt
     ctx.fillStyle = '#92400E';
-    ctx.fillRect(-10, -3, 20, 4);
+    ctx.fillRect(-9, -3, 18, 4);
+    ctx.fillRect(-2, -20, 4, 17);
 
-    // Head
     ctx.fillStyle = '#FDBA74';
     ctx.beginPath();
-    ctx.arc(2, -31, 10, 0, Math.PI * 2);
+    ctx.arc(2, -30, 9.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Hat brim & dome
     ctx.fillStyle = '#F59E0B';
     ctx.beginPath();
-    ctx.ellipse(2, -37, 15, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(2, -36, 14.5, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(2, -39, 9, Math.PI, 0);
+    ctx.arc(2, -38, 8.5, Math.PI, 0);
     ctx.fill();
     ctx.stroke();
 
-    // Eye
-    ctx.fillStyle = '#140F08';
+    ctx.fillStyle = OUTLINE_COLOR;
     ctx.beginPath();
-    ctx.arc(7, -31, 2.0, 0, Math.PI * 2);
+    ctx.arc(6.5, -30, 1.9, 0, Math.PI * 2);
     ctx.fill();
 
-    // Net / Collector
-    ctx.save();
-    ctx.translate(10, -10);
-    const swingAngle =
+    const armSwing =
       this.swingAnimTimer > 0
-        ? -0.9 + (1 - this.swingAnimTimer / 0.22) * 2.1
-        : Math.sin(this.runCycle) * 0.14 - 0.25;
-    ctx.rotate(swingAngle);
-
-    ctx.strokeStyle = '#78350F';
-    ctx.lineWidth = 4.2;
+        ? Math.sin((1 - this.swingAnimTimer / 0.22) * Math.PI) * 10
+        : this.isWalking
+          ? Math.sin(this.runCycle) * 6
+          : 0;
+    ctx.strokeStyle = OUTLINE_COLOR;
+    ctx.lineWidth = 5.2;
     ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(28, -14);
+    ctx.moveTo(8, -13);
+    ctx.lineTo(13 + armSwing * 0.5, -3 - armSwing * 0.35);
     ctx.stroke();
-
-    ctx.strokeStyle = net.color;
-    ctx.lineWidth = 3.8;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.fillStyle = '#FDBA74';
     ctx.beginPath();
-    ctx.ellipse(34, -18, 9, 13, 0.4, 0, Math.PI * 2);
+    ctx.arc(13 + armSwing * 0.5, -3 - armSwing * 0.35, 3.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.restore();
-
-    if (this.swingAnimTimer > 0) {
-      ctx.save();
-      ctx.strokeStyle = net.color;
-      ctx.globalAlpha = (this.swingAnimTimer / 0.22) * 0.78;
-      ctx.lineWidth = 5.5;
-      ctx.beginPath();
-      ctx.arc(28, -10, (net.range + getSkillModifiers(save).netRangeBonus) * 0.65, -0.9, 0.9);
-      ctx.stroke();
-      ctx.restore();
-    }
 
     ctx.restore();
   }
@@ -2650,140 +3985,190 @@ export class SwarmCanvasEngine {
     ctx.save();
     ctx.translate(token.x, token.y + hover);
 
-    // High-contrast backing halo
-    ctx.fillStyle = 'rgba(15, 12, 8, 0.55)';
+    ctx.fillStyle = 'rgba(18, 12, 6, 0.26)';
     ctx.beginPath();
-    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.ellipse(0, 18 - hover, 13, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = token.color;
-    ctx.globalAlpha = 0.34 + Math.sin(token.pulse * 1.5) * 0.12;
-    ctx.beginPath();
-    ctx.arc(0, 0, 30, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#140F08';
+    ctx.fillStyle = '#24170B';
     ctx.strokeStyle = token.color;
-    ctx.lineWidth = 3.5;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 - Math.PI / 6;
-      const rx = Math.cos(a) * 19;
-      const ry = Math.sin(a) * 19;
-      if (i === 0) ctx.moveTo(rx, ry);
-      else ctx.lineTo(rx, ry);
-    }
-    ctx.closePath();
+    ctx.roundRect(-16, -16, 32, 32, 9);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 13px "Rubik", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const glyph: Record<AbilityKind, string> = {
-      haste: '>>',
-      bomb: '*',
-      honey_mark: 'M',
-      chain_bolt: 'Z',
-      petal_vortex: '@',
-    };
-    ctx.fillText(glyph[token.kind], 0, 1);
+    ctx.fillStyle = token.color;
+    ctx.strokeStyle = '#FFFBEB';
+    ctx.lineWidth = 2.2;
+    if (token.kind === 'haste') {
+      ctx.beginPath();
+      ctx.moveTo(-7, -6);
+      ctx.lineTo(-1, 0);
+      ctx.lineTo(-7, 6);
+      ctx.moveTo(1, -6);
+      ctx.lineTo(7, 0);
+      ctx.lineTo(1, 6);
+      ctx.stroke();
+    } else if (token.kind === 'bomb') {
+      ctx.fillStyle = '#FB923C';
+      ctx.beginPath();
+      ctx.arc(0, 2, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(2, -4);
+      ctx.lineTo(6, -9);
+      ctx.stroke();
+    } else if (token.kind === 'honey_mark') {
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.quadraticCurveTo(8, 2, 0, 8);
+      ctx.quadraticCurveTo(-8, 2, 0, -8);
+      ctx.fill();
+    } else if (token.kind === 'chain_bolt') {
+      ctx.fillStyle = '#7DD3FC';
+      ctx.beginPath();
+      ctx.moveTo(2, -9);
+      ctx.lineTo(-5, 1);
+      ctx.lineTo(0, 1);
+      ctx.lineTo(-3, 9);
+      ctx.lineTo(6, -1);
+      ctx.lineTo(1, -1);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = '#E879F9';
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.fillStyle = '#F5D0FE';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
-    ctx.font = '700 11px "Manrope", sans-serif';
-    ctx.strokeStyle = 'rgba(14, 10, 4, 0.95)';
-    ctx.lineWidth = 4;
-    ctx.strokeText(token.label, 0, -27);
+    ctx.font = '700 10px "Manrope", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = OUTLINE_COLOR;
+    ctx.lineWidth = 3.2;
+    ctx.strokeText(token.label, 0, -23);
     ctx.fillStyle = '#FFFBEB';
-    ctx.fillText(token.label, 0, -27);
+    ctx.fillText(token.label, 0, -23);
 
     ctx.restore();
   }
 
   private drawBee(ctx: CanvasRenderingContext2D, bee: BeeActor) {
     const species = BEE_SPECIES[bee.speciesId];
-    const scale = 1 + Math.min(0.45, (bee.tier - 1) * 0.18);
+    const isRoyal = bee.speciesId === 'royal';
+    const baseScale = isRoyal ? 1.18 : bee.speciesId === 'bomber' ? 1.02 : 0.92;
+    const scale = baseScale * (1 + Math.min(0.28, (bee.tier - 1) * 0.12));
+    const alt = bee.altitude;
 
-    if (bee.state === 'harvesting' && bee.targetFlowerId !== null) {
-      const target = this.flowers.find((f) => f.id === bee.targetFlowerId);
+    const shadowScale = Math.max(0.5, 1 - alt / 72);
+    ctx.fillStyle = 'rgba(18, 12, 6, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(bee.x, bee.y + 10, 10 * shadowScale * scale, 4 * shadowScale * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isRoyal) {
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(bee.x, bee.y, 145, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (bee.state === 'harvesting' && bee.targetFlowerKey !== null) {
+      const target = this.activeFlowerByKey.get(bee.targetFlowerKey);
       if (target) {
-        ctx.save();
         ctx.strokeStyle = species.accentColor;
-        ctx.globalAlpha = 0.72;
-        ctx.lineWidth = 2.8;
+        ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(bee.x, bee.y + 4);
+        ctx.moveTo(bee.x, bee.y - alt + 4);
         ctx.lineTo(target.x, target.y - 8);
         ctx.stroke();
-        ctx.restore();
       }
     }
 
     const facing = bee.vx >= -5 ? 1 : -1;
-    const flap = Math.sin(bee.wingPhase) * 5;
+    const flap = Math.sin(bee.wingPhase) * 3.5;
 
     ctx.save();
-    ctx.translate(bee.x, bee.y);
+    ctx.translate(bee.x, bee.y - alt);
     ctx.scale(facing * scale, scale);
 
-    // Subtle luminous contrast aura so bees stay clearly visible against any flowers
-    ctx.fillStyle =
-      bee.tier > 1 ? 'rgba(253, 224, 71, 0.28)' : 'rgba(255, 255, 255, 0.22)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 14, 10.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Wings
     ctx.fillStyle = species.wingTint;
-    ctx.strokeStyle = '#140F08';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = OUTLINE_COLOR;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(-2, -8 + flap * 0.4, 7, 4.5, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(-4, -9 + flap * 0.45, 6.5, 4.0, -0.3, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Body with crisp dark silhouette
     ctx.fillStyle = species.bodyColor;
-    ctx.strokeStyle = '#140F08';
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 10, 7, 0, 0, Math.PI * 2);
+    ctx.roundRect(-11, -8, 22, 16, 5);
     ctx.fill();
     ctx.stroke();
 
-    // Stripes
     ctx.fillStyle = species.stripeColor;
-    ctx.fillRect(-5, -6, 3, 12);
-    ctx.fillRect(0, -6.5, 3, 13);
+    ctx.fillRect(-8, -7, 4, 14);
+    ctx.fillRect(-2, -7, 4, 14);
 
-    // Eye
-    ctx.fillStyle = '#140F08';
+    ctx.fillStyle = bee.speciesId === 'shocked' ? '#E0F2FE' : OUTLINE_COLOR;
     ctx.beginPath();
-    ctx.arc(6, -1.5, 1.7, 0, Math.PI * 2);
+    ctx.arc(6.5, -2.2, 2.0, 0, Math.PI * 2);
+    ctx.arc(9.5, -2.2, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Merge rank star on tier >= 2 bees
-    if (bee.tier >= 2) {
-      ctx.fillStyle = '#FACC15';
-      ctx.strokeStyle = '#140F08';
-      ctx.lineWidth = 1.2;
+    if (bee.speciesId === 'bomber') {
+      ctx.fillStyle = '#FB923C';
       ctx.beginPath();
-      ctx.arc(-8, -8, 3.3, 0, Math.PI * 2);
+      ctx.roundRect(4.5, -6, 6.5, 5, 2);
       ctx.fill();
       ctx.stroke();
-    }
-
-    if (bee.carryPollen > 0) {
-      ctx.fillStyle = '#FDE047';
-      ctx.strokeStyle = '#140F08';
-      ctx.lineWidth = 1.2;
+    } else if (bee.speciesId === 'shocked') {
+      ctx.fillStyle = '#BAE6FD';
       ctx.beginPath();
-      ctx.arc(0, 8, 3.6, 0, Math.PI * 2);
+      ctx.moveTo(1, -8);
+      ctx.lineTo(5, -15);
+      ctx.lineTo(7.5, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (isRoyal) {
+      ctx.fillStyle = '#FACC15';
+      ctx.beginPath();
+      ctx.moveTo(-1, -8);
+      ctx.lineTo(1.5, -15);
+      ctx.lineTo(4.5, -10.5);
+      ctx.lineTo(7, -15.5);
+      ctx.lineTo(9.5, -8);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
 
     ctx.restore();
+  }
+
+  private drawAmbientLife(ctx: CanvasRenderingContext2D, isNightBiome: boolean) {
+    for (const bf of this.butterflies) {
+      const flap = Math.abs(Math.sin(bf.wingPhase));
+      ctx.fillStyle = bf.color;
+      ctx.fillRect((bf.x - 4 * flap - 1) | 0, (bf.y - 2) | 0, 8 * flap + 2, 4);
+    }
+
+    if (isNightBiome) {
+      ctx.fillStyle = '#FEF08A';
+      for (const ff of this.fireflies) {
+        if (Math.sin(ff.phase) > 0) {
+          ctx.fillRect(ff.x | 0, ff.y | 0, 4, 4);
+        }
+      }
+    }
   }
 }
