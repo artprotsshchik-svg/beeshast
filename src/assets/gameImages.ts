@@ -7,7 +7,7 @@ import beeShockedImg from './images/bee_shocked_portrait_1796296963887.jpg';
 import beeRoyalImg from './images/bee_royal_portrait_1796296966870.jpg';
 import titleMeadowImg from './images/title_meadow_backdrop_1796296965372.jpg';
 
-export const BEE_PORTRAIT_IMAGES: Record<BeeSpeciesId, string> = {
+export const BEE_PORTRAIT_IMAGES: Partial<Record<BeeSpeciesId, string>> = {
   basic: beeBasicImg,
   bomber: beeBomberImg,
   honey: beeHoneyImg,

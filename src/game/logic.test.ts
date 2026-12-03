@@ -1,276 +1,448 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { GameSaveState } from './types';
 import {
-  addDirectHoney,
+  addColoredPollenBatch,
   addPollen,
-  BASE_GATHER_COEFF,
-  buyBeeEgg,
-  buySkillNode,
-  computeComboMultiplier,
+  applyBuffStack,
+  buyAndHatchEgg,
+  buyHiveSlot,
+  buyOrEquipBackpack,
+  buyOrEquipTool,
+  buyStarTreat,
+  buyTreatsPack,
   convertPollenAmount,
+  createInitialActiveBuffs,
   createInitialSaveState,
   deserializeSaveState,
-  discoverMixedBiome,
+  discoverField,
+  feedBeeTreats,
+  getActiveBuffStacks,
   getActiveSynergies,
-  getBeeLevelUpCost,
-  getBiome,
-  getBiomeIndexByWorldX,
-  getEggCost,
+  getBackpackCapacity,
+  getBeeFlowerColorMultiplier,
+  getBeePowerMultiplier,
+  getBuffHudEntries,
+  getColorPollenBuffMultiplier,
+  getConvertRatePerSec,
+  getCritStats,
+  getEggPrice,
+  getField,
+  getFieldAt,
   getGatherCoefficient,
-  getMergeableGroups,
-  getNextBiome,
-  getNextMilestone,
-  getPrevBiome,
-  getSkillCurrentAndNextLabel,
+  getHiveSlotCost,
   getTabBadgeCounts,
-  isBiomeUnlocked,
-  isSkillUnlocked,
-  mergeThreeBees,
+  giveBeeStarTreat,
+  isBackpackFull,
+  isFieldGateOpen,
+  isFieldUnlocked,
+  isPointInToolZone,
+  markAllUnlockedFieldsSeen,
+  pickFlowerPollenColor,
+  rollBeeFromEgg,
   sampleFlowerSpecialType,
   serializeSaveState,
-  travelToBiome,
-  upgradeIndividualBee,
-  ZONE_WIDTH,
 } from './logic';
+import {
+  BACKPACKS,
+  BEE_SPECIES,
+  BEE_SPECIES_LIST,
+  EGGS,
+  FIELD_GATES,
+  FIELDS,
+  INITIAL_HIVE_SLOTS,
+  MAX_BEE_LEVEL,
+  MAX_HIVE_SLOTS,
+  TOOLS,
+  WORLD_HALF_SIZE,
+} from './catalog';
 
-test('gather coefficient starts at 0.35 base and scales via skills without tools', () => {
-  let state = createInitialSaveState();
-  assert.equal(BASE_GATHER_COEFF, 0.35);
-  assert.equal(getGatherCoefficient(state), 0.35);
+test('backpack capacity starts at 200 (Сумка) and stops gathering when full', () => {
+  const s = createInitialSaveState();
+  assert.equal(getBackpackCapacity(s), 200);
+  assert.equal(isBackpackFull(s), false);
 
-  state = { ...state, honey: 100000 };
-  const core = buySkillNode(state, 'hive_core');
-  assert.equal(core.ok, true);
-  assert.ok(getGatherCoefficient(core.state) > 0.35);
+  const r1 = addPollen(s, 140, 'white');
+  assert.equal(r1.added, 140);
+  assert.equal(r1.state.pollen, 140);
+  assert.equal(r1.state.stats.pollenByColor.white, 140);
+  assert.equal(r1.isFull, false);
 
-  const wave = buySkillNode(core.state, 'net_arc');
-  assert.equal(wave.ok, true);
-  assert.ok(getGatherCoefficient(wave.state) > getGatherCoefficient(core.state));
+  const r2 = addPollen(r1.state, 100, 'blue');
+  assert.equal(r2.added, 60);
+  assert.equal(r2.overflow, 40);
+  assert.equal(r2.state.pollen, 200);
+  assert.equal(r2.state.stats.pollenByColor.blue, 60);
+  assert.equal(r2.isFull, true);
+  assert.equal(isBackpackFull(r2.state), true);
+
+  const r3 = addPollen(r2.state, 50, 'red');
+  assert.equal(r3.added, 0);
+  assert.equal(r3.state.pollen, 200);
 });
 
-test('biomes start at blue_field and unlock progressively as runHoney grows', () => {
-  let state = createInitialSaveState();
-  assert.equal(state.biomeId, 'blue_field');
-  assert.equal(getBiome(state.biomeId).name, 'Синее поле');
-  assert.equal(getNextBiome('blue_field')?.id, 'red_field');
-  assert.equal(isBiomeUnlocked(state, 'red_field'), false);
+test('colored pollen batch tracks white/blue/red accurately and clamps proportionally at capacity', () => {
+  let s = createInitialSaveState();
+  s = { ...s, pollen: 150 };
 
-  state = addDirectHoney(state, 260);
-  assert.equal(isBiomeUnlocked(state, 'red_field'), true);
-  assert.ok(state.unlockedBiomes.includes('red_field'));
-
-  const travel = travelToBiome(state, 'red_field');
-  assert.equal(travel.ok, true);
-  assert.equal(travel.state.biomeId, 'red_field');
-  assert.ok(travel.state.seenBiomes.includes('red_field'));
-
-  const back = travelToBiome(travel.state, 'blue_field');
-  assert.equal(back.ok, true);
-  assert.equal(back.state.biomeId, 'blue_field');
+  const res = addColoredPollenBatch(s, { white: 40, blue: 40, red: 20 });
+  assert.equal(Math.round(res.added), 50);
+  assert.equal(Math.round(res.addedByColor.white), 20);
+  assert.equal(Math.round(res.addedByColor.blue), 20);
+  assert.equal(Math.round(res.addedByColor.red), 10);
+  assert.equal(res.isFull, true);
 });
 
-test('skill tree has prerequisites, no hard cap, and milestone markers at 10, 25, 50', () => {
-  let state = { ...createInitialSaveState(), honey: 1_000_000_000_000 };
+test('buying and equipping backpacks scales capacity x3-5 per tier', () => {
+  let s = createInitialSaveState();
+  s = { ...s, honey: 1_000_000 };
 
-  assert.equal(isSkillUnlocked(state, 'hive_core'), true);
-  assert.equal(isSkillUnlocked(state, 'net_arc'), false);
-
-  const first = buySkillNode(state, 'hive_core');
-  assert.equal(first.ok, true);
-  state = first.state;
-  assert.equal(isSkillUnlocked(state, 'net_arc'), true);
-
-  assert.equal(getNextMilestone(0), 10);
-  const hitMilestones: number[] = [];
-  for (let i = 1; i < 55; i++) {
-    const res = buySkillNode(state, 'hive_core');
+  for (let i = 1; i < BACKPACKS.length; i++) {
+    const prevCap = BACKPACKS[i - 1].capacity;
+    const cur = BACKPACKS[i];
+    assert.ok(
+      cur.capacity / prevCap >= 3.5 && cur.capacity / prevCap <= 4.5,
+      `${cur.id} ratio should be x3.5..4.5`,
+    );
+    const res = buyOrEquipBackpack(s, cur.id);
     assert.equal(res.ok, true);
-    state = res.state;
-    if (res.hitMilestone) hitMilestones.push(res.hitMilestone);
+    assert.equal(res.bought, true);
+    s = res.state;
+    assert.equal(getBackpackCapacity(s), cur.capacity);
   }
-  assert.equal(state.skills.hive_core, 55);
-  assert.deepEqual(hitMilestones, [10, 25, 50]);
-  assert.equal(getNextMilestone(55), null);
+
+  const equipJar = buyOrEquipBackpack(s, 'jar');
+  assert.equal(equipJar.ok, true);
+  assert.equal(equipJar.bought, false);
+  assert.equal(getBackpackCapacity(equipJar.state), 750);
 });
 
-test('combo multiplier scales cleanly from x1 up to x5 (or x6 cap)', () => {
-  assert.equal(computeComboMultiplier(0), 1);
-  assert.equal(computeComboMultiplier(4), 2);
-  assert.equal(computeComboMultiplier(8), 3);
-  assert.equal(computeComboMultiplier(16), 5);
-  assert.equal(computeComboMultiplier(30), 5);
-  assert.equal(computeComboMultiplier(24, 6), 6);
+test('tools buy, equip, scale gather coefficient, and match directional shapes', () => {
+  const s = { ...createInitialSaveState(), honey: 5000 };
+  const rakeRes = buyOrEquipTool(s, 'rake');
+  assert.equal(rakeRes.ok, true);
+  assert.equal(rakeRes.bought, true);
+  assert.ok(getGatherCoefficient(rakeRes.state) > getGatherCoefficient(s));
+
+  const scoop = TOOLS[0];
+  assert.equal(isPointInToolZone(0, 0, 0, scoop, 60, 0), true);
+  assert.equal(isPointInToolZone(0, 0, 0, scoop, -60, 0), false);
+
+  const magnet = TOOLS.find((t) => t.id === 'magnet')!;
+  assert.equal(isPointInToolZone(0, 0, 0, magnet, -90, 0), true);
+  assert.equal(isPointInToolZone(0, 0, 0, magnet, 0, 100), true);
 });
 
-test('three identical bees of the same tier merge into one bee of tier+1 keeping best level', () => {
-  let state = createInitialSaveState();
-  state = {
-    ...state,
+test('hive conversion rate and pollen->honey conversion scale with bees and honey mark stacks', () => {
+  let s = createInitialSaveState();
+  s = {
+    ...s,
+    pollen: 120,
+    honey: 5000,
     bees: [
-      { uid: 'b1', speciesId: 'basic', level: 2, tier: 1 },
-      { uid: 'b2', speciesId: 'basic', level: 5, tier: 1 },
-      { uid: 'b3', speciesId: 'basic', level: 1, tier: 1 },
-      { uid: 'b4', speciesId: 'bomber', level: 1, tier: 1 },
+      ...s.bees,
+      { uid: 'b-honey', speciesId: 'honey', level: 1 },
     ],
   };
 
-  const groups = getMergeableGroups(state.bees);
-  assert.equal(groups.length, 1);
-  assert.equal(groups[0].speciesId, 'basic');
-  assert.equal(groups[0].tier, 1);
+  let buffs = createInitialActiveBuffs();
+  buffs = applyBuffStack(buffs, 'honey_mark', 10);
+  buffs = applyBuffStack(buffs, 'honey_mark', 11);
+  assert.equal(getActiveBuffStacks(buffs, 'honey_mark', 12), 2);
+  assert.ok(getConvertRatePerSec(s, buffs, 12) > getConvertRatePerSec(s));
 
-  const merged = mergeThreeBees(state, 'basic', 1);
-  assert.equal(merged.ok, true);
-  assert.equal(merged.state.bees.length, 2);
-  const upgraded = merged.state.bees.find((b) => b.speciesId === 'basic');
-  assert.ok(upgraded);
-  assert.equal(upgraded.tier, 2);
-  assert.equal(upgraded.level, 5);
-  assert.equal(merged.state.stats.mergesDone, 1);
+  const conv = convertPollenAmount(s, 50, buffs, 12);
+  assert.equal(conv.pollenUsed, 50);
+  assert.ok(conv.honeyGained >= 75);
+  assert.equal(conv.state.pollen, 70);
 });
 
-test('synergies activate when required bee pair is in swarm', () => {
-  let state = createInitialSaveState();
-  assert.equal(getActiveSynergies(state.bees).length, 0);
+test('catalog includes 18 bee species across 5 rarities and 4 colors with color match bonus', () => {
+  assert.ok(BEE_SPECIES_LIST.length >= 12);
+  const rarities = new Set(BEE_SPECIES_LIST.map((b) => b.rarity));
+  assert.deepEqual(
+    [...rarities].sort(),
+    ['common', 'epic', 'legendary', 'mythic', 'rare'],
+  );
 
-  state = {
-    ...state,
+  for (const requiredId of [
+    'basic',
+    'bomber',
+    'brave',
+    'bumble',
+    'cool',
+    'hasty',
+    'looker',
+    'rad',
+    'rascal',
+    'stubborn',
+    'bubble',
+  ] as const) {
+    assert.ok(requiredId in BEE_SPECIES, `missing species ${requiredId}`);
+  }
+
+  assert.equal(getBeeFlowerColorMultiplier(BEE_SPECIES.rad.color, 'red'), 1.5);
+  assert.equal(getBeeFlowerColorMultiplier(BEE_SPECIES.rad.color, 'blue'), 1.0);
+  assert.equal(getBeeFlowerColorMultiplier(BEE_SPECIES.cool.color, 'blue'), 1.5);
+  assert.equal(getBeeFlowerColorMultiplier(BEE_SPECIES.stubborn.color, 'white'), 1.5);
+  assert.equal(getBeeFlowerColorMultiplier(BEE_SPECIES.basic.color, 'red'), 1.0);
+});
+
+test('5 egg types roll rarities by probability, scale price, and respect 5..50 hive slots', () => {
+  assert.equal(EGGS.length, 5);
+  assert.equal(rollBeeFromEgg('mythic_egg', 0.5, 0.2, 0.99).species.rarity, 'mythic');
+  assert.equal(rollBeeFromEgg('diamond_egg', 0.5, 0.1, 0.99).species.rarity, 'legendary');
+  assert.equal(rollBeeFromEgg('silver_egg', 0.1, 0.1, 0.99).species.rarity, 'rare');
+  assert.equal(rollBeeFromEgg('basic_egg', 0.1, 0.1, 0.001).gifted, true);
+
+  let s = { ...createInitialSaveState(), honey: 1_000_000 };
+  assert.equal(s.hiveSlots, INITIAL_HIVE_SLOTS);
+  const p1 = getEggPrice(s, 'basic_egg');
+
+  // Fill remaining 4 starter slots (total 5 bees)
+  for (let i = 0; i < 4; i++) {
+    const res = buyAndHatchEgg(s, 'basic_egg', undefined, 0.2, 0.0, 0.99);
+    assert.equal(res.ok, true);
+    assert.ok(res.hatchResult);
+    s = res.state;
+  }
+  assert.equal(s.bees.length, 5);
+  assert.ok(getEggPrice(s, 'basic_egg') > p1);
+
+  // 6th bee blocked until buying a hive slot
+  const blocked = buyAndHatchEgg(s, 'basic_egg');
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.reason, 'hive_full');
+
+  // Buy a hive slot and hatch 6th bee
+  const slotCost = getHiveSlotCost(s.hiveSlots);
+  assert.ok(slotCost > 0);
+  const slotRes = buyHiveSlot(s);
+  assert.equal(slotRes.ok, true);
+  assert.equal(slotRes.state.hiveSlots, 6);
+  s = slotRes.state;
+
+  const res6 = buyAndHatchEgg(s, 'silver_egg', undefined, 0.1, 0.2, 0.99);
+  assert.equal(res6.ok, true);
+  assert.equal(res6.state.bees.length, 6);
+
+  // Hive caps cleanly at MAX_HIVE_SLOTS = 50
+  const maxState = { ...s, hiveSlots: MAX_HIVE_SLOTS };
+  assert.equal(buyHiveSlot(maxState).ok, false);
+});
+
+test('treats level bees from 1 to 25 and star treats grant Gifted glow & bonus', () => {
+  let s = { ...createInitialSaveState(), honey: 500_000 };
+  const uid = s.bees[0].uid;
+
+  const packRes = buyTreatsPack(s, 5000);
+  assert.equal(packRes.ok, true);
+  s = packRes.state;
+
+  const feed1 = feedBeeTreats(s, uid, 10);
+  assert.equal(feed1.ok, true);
+  assert.ok(feed1.state.bees[0].level >= 2);
+  s = feed1.state;
+
+  // Feeding huge amount caps at level 25 and doesn't waste extra treats
+  const bigPack = buyTreatsPack(s, 500_000, 100);
+  s = { ...bigPack.state, treats: 500_000 };
+  const feedMax = feedBeeTreats(s, uid, 500_000);
+  assert.equal(feedMax.ok, true);
+  assert.equal(feedMax.state.bees[0].level, MAX_BEE_LEVEL);
+  assert.ok(feedMax.treatsUsed < 500_000);
+
+  // Gifted bonus
+  const basePow = getBeePowerMultiplier(feedMax.state.bees[0]);
+  const starRes = buyStarTreat(feedMax.state);
+  assert.equal(starRes.ok, true);
+  const giftedRes = giveBeeStarTreat(starRes.state, uid);
+  assert.equal(giftedRes.ok, true);
+  assert.equal(giftedRes.state.bees[0].gifted, true);
+  assert.ok(getBeePowerMultiplier(giftedRes.state.bees[0]) > basePow);
+});
+
+test('all 9 stacking buff tokens and crit stats compute cleanly', () => {
+  let buffs = createInitialActiveBuffs();
+  buffs = applyBuffStack(buffs, 'focus', 10);
+  buffs = applyBuffStack(buffs, 'focus', 11);
+  buffs = applyBuffStack(buffs, 'melody', 11);
+  buffs = applyBuffStack(buffs, 'blue_boost', 11);
+  buffs = applyBuffStack(buffs, 'pollen_mark', 11);
+  buffs = applyBuffStack(buffs, 'inspire', 11);
+
+  const entries = getBuffHudEntries(buffs, 12);
+  assert.equal(entries.length, 5);
+
+  const crit = getCritStats(buffs, createInitialSaveState().bees, 12);
+  assert.ok(crit.critChance > 0.1);
+  assert.ok(crit.critMultiplier >= 2.5);
+
+  const blueMult = getColorPollenBuffMultiplier(buffs, 'blue', 12);
+  const redMult = getColorPollenBuffMultiplier(buffs, 'red', 12);
+  assert.ok(blueMult > redMult);
+});
+
+test('world contains all 14 BSS fields inside 5120x5120 map without overlaps and preserves required pollen colors', () => {
+  assert.equal(FIELDS.length, 14);
+  const expectedNames = [
+    'Подсолнух',
+    'Одуванчик',
+    'Гриб',
+    'Синий цветок',
+    'Клевер',
+    'Паук',
+    'Клубника',
+    'Бамбук',
+    'Ананас',
+    'Пень',
+    'Тыква',
+    'Сосновый лес',
+    'Роза',
+    'Вершина горы',
+  ];
+  for (const name of expectedNames) {
+    assert.ok(
+      FIELDS.some((f) => f.shortName === name),
+      `missing field ${name}`,
+    );
+  }
+
+  for (const f of FIELDS) {
+    assert.ok(f.cx - f.halfW >= -WORLD_HALF_SIZE);
+    assert.ok(f.cx + f.halfW <= WORLD_HALF_SIZE);
+    assert.ok(f.cy - f.halfH >= -WORLD_HALF_SIZE);
+    assert.ok(f.cy + f.halfH <= WORLD_HALF_SIZE);
+  }
+
+  for (let i = 0; i < FIELDS.length; i++) {
+    for (let j = i + 1; j < FIELDS.length; j++) {
+      const a = FIELDS[i];
+      const b = FIELDS[j];
+      const overlapX = Math.abs(a.cx - b.cx) < a.halfW + b.halfW;
+      const overlapY = Math.abs(a.cy - b.cy) < a.halfH + b.halfH;
+      assert.equal(
+        overlapX && overlapY,
+        false,
+        `fields ${a.id} and ${b.id} overlap`,
+      );
+    }
+  }
+
+  assert.equal(getField('mushroom').dominantColor, 'red');
+  assert.equal(getField('strawberry').dominantColor, 'red');
+  assert.equal(getField('rose').dominantColor, 'red');
+  assert.equal(getField('blue_flower').dominantColor, 'blue');
+  assert.equal(getField('bamboo').dominantColor, 'blue');
+  assert.equal(getField('dandelion').dominantColor, 'white');
+  assert.equal(getField('sunflower').dominantColor, 'white');
+  assert.equal(getField('spider').dominantColor, 'white');
+  assert.equal(pickFlowerPollenColor(getField('spider'), 0.7), 'white');
+  assert.equal(getField('pineapple').dominantColor, 'white');
+  assert.equal(getField('clover').dominantColor, 'mixed');
+
+  const hitDandelion = getFieldAt(0, 416);
+  assert.equal(hitDandelion?.id, 'dandelion');
+});
+
+test('field gates check hive bee count against BSS thresholds 5/10/15/25/35', () => {
+  assert.deepEqual([...FIELD_GATES], [5, 10, 15, 25, 35]);
+  let s = createInitialSaveState();
+
+  assert.equal(isFieldUnlocked(s, getField('dandelion')), true);
+  assert.equal(isFieldUnlocked(s, getField('spider')), false);
+  assert.equal(isFieldGateOpen(s, 5), false);
+
+  const bees5 = Array.from({ length: 5 }, (_, idx) => ({
+    uid: `b-${idx}`,
+    speciesId: 'basic' as const,
+    level: 1,
+  }));
+  s = { ...s, bees: bees5, hiveSlots: 5 };
+  assert.equal(isFieldUnlocked(s, getField('spider')), true);
+  assert.equal(isFieldUnlocked(s, getField('pineapple')), false);
+
+  assert.ok(getTabBadgeCounts(s).map >= 3);
+  s = markAllUnlockedFieldsSeen(s);
+  assert.equal(getTabBadgeCounts(s).map, 0);
+
+  s = {
+    ...s,
+    hiveSlots: 35,
+    bees: Array.from({ length: 35 }, (_, idx) => ({
+      uid: `b35-${idx}`,
+      speciesId: 'basic' as const,
+      level: 1,
+    })),
+  };
+  assert.equal(isFieldUnlocked(s, getField('mountain_top')), true);
+});
+
+test('field discovery, synergies, and special flowers behave consistently', () => {
+  let s = createInitialSaveState();
+  const disc = discoverField(s, 'clover');
+  assert.equal(disc.firstTime, true);
+  assert.equal(disc.state.fieldId, 'clover');
+
+  s = {
+    ...s,
     bees: [
-      { uid: 'b1', speciesId: 'bomber', level: 1, tier: 1 },
-      { uid: 'b2', speciesId: 'shocked', level: 1, tier: 1 },
+      { uid: '1', speciesId: 'bomber', level: 1 },
+      { uid: '2', speciesId: 'shocked', level: 1 },
     ],
   };
-  const syns = getActiveSynergies(state.bees);
-  assert.ok(syns.some((s) => s.id === 'chain_explosion'));
+  assert.equal(getActiveSynergies(s.bees).length, 1);
+  assert.equal(sampleFlowerSpecialType(0.005, 1), 'golden');
+  assert.equal(sampleFlowerSpecialType(0.95, 1), 'normal');
 });
 
-test('conversion multiplier scales with biome honey bonus and golden alchemy synergy', () => {
-  let state: GameSaveState = {
-    ...createInitialSaveState(),
+test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing progress', () => {
+  let s = createInitialSaveState();
+  s = {
+    ...s,
+    honey: 900,
+    pollen: 120,
+    hiveSlots: 8,
+    treats: 42,
+    toolId: 'rake',
+    unlockedTools: ['scoop', 'rake'],
+  };
+  const raw = serializeSaveState(s);
+  const restored = deserializeSaveState(raw);
+  assert.equal(restored.saveVersion, 4);
+  assert.equal(restored.honey, 900);
+  assert.equal(restored.pollen, 120);
+  assert.equal(restored.hiveSlots, 8);
+  assert.equal(restored.treats, 42);
+  assert.equal(restored.toolId, 'rake');
+  assert.deepEqual(restored.stats.pollenByColor, { white: 0, blue: 0, red: 0 });
+
+  const legacyV3 = JSON.stringify({
+    saveVersion: 3,
+    honey: 1200,
+    pollen: 5000,
+    netId: 'none',
     biomeId: 'sunflower_grove',
     bees: [
-      { uid: 'b1', speciesId: 'honey', level: 1, tier: 1 },
-      { uid: 'b2', speciesId: 'royal', level: 1, tier: 1 },
+      { uid: 'legacy-1', speciesId: 'royal', level: 4, tier: 2 },
     ],
-  };
-  state = addPollen(state, 100).state;
-  const conv = convertPollenAmount(state, 100);
-  // sunflower_grove honeyMult = 1.45, golden_alchemy synergy = 1.2 => 174 honey
-  assert.equal(conv.honeyGained, 174);
-});
-
-test('special flower sampling spawns golden, buff, rich, and normal flowers', () => {
-  assert.equal(sampleFlowerSpecialType(0, 0.005), 'golden');
-  assert.equal(sampleFlowerSpecialType(0, 0.025), 'buff');
-  assert.equal(sampleFlowerSpecialType(0, 0.06), 'rich');
-  assert.equal(sampleFlowerSpecialType(0, 0.5), 'normal');
-});
-
-test('pollen converts to honey with buff multipliers and updates tab badges', () => {
-  let state = createInitialSaveState();
-  const res1 = addPollen(state, 200);
-  state = res1.state;
-  const conv = convertPollenAmount(
-    state,
-    200,
-    { hasteUntil: 0, honeyMarkUntil: 10, vortexUntil: 0 },
-    5,
-  );
-  assert.equal(conv.honeyGained, 300);
-  const badges = getTabBadgeCounts(conv.state);
-  assert.ok(badges.swarm > 0);
-  assert.ok(badges.upgrades > 0);
-  assert.ok(badges.newLocations >= 1);
-});
-
-test('buying bee eggs and upgrading individual bees infinitely deducts honey', () => {
-  let state = { ...createInitialSaveState(), honey: 10000 };
-  const hatch = buyBeeEgg(state, 'bomber');
-  assert.equal(hatch.ok, true);
-  state = hatch.state;
-  assert.equal(state.bees.length, 2);
-  assert.equal(state.honey, 10000 - getEggCost(createInitialSaveState(), 'bomber'));
-
-  const beeUid = state.bees[0].uid;
-  const lvlCost = getBeeLevelUpCost(state.bees[0]);
-  const upg = upgradeIndividualBee(state, beeUid);
-  assert.equal(upg.ok, true);
-  assert.equal(upg.state.bees[0].level, 2);
-  assert.equal(upg.state.honey, state.honey - lvlCost);
-});
-
-test('save serialization roundtrips and migrates legacy saves safely', () => {
-  const state = { ...createInitialSaveState(), honey: 450, pollen: 33 };
-  const raw = serializeSaveState(state);
-  const restored = deserializeSaveState(raw);
-  assert.equal(restored.honey, 450);
-  assert.equal(restored.pollen, 33);
-  assert.equal(restored.biomeId, 'blue_field');
-
-  const legacyRaw = JSON.stringify({
-    honey: 120,
-    swarmUpgrades: { bee_speed: 4, honey_alchemy: 2 },
-    bees: [{ uid: 'old-1', speciesId: 'basic', level: 3 }],
+    stats: {
+      totalPollen: 8000,
+      totalHoney: 6000,
+      netSwings: 42,
+    },
+    muted: true,
   });
-  const migrated = deserializeSaveState(legacyRaw);
-  assert.equal(migrated.skills.wing_speed, 4);
-  assert.equal(migrated.skills.honey_alchemy, 2);
-  assert.equal(migrated.bees[0].tier, 1);
 
-  const fallback = deserializeSaveState('{broken json');
-  assert.equal(fallback.bees.length, 1);
+  const migrated = deserializeSaveState(legacyV3);
+  assert.equal(migrated.saveVersion, 4);
+  assert.equal(migrated.honey, 1200);
+  assert.equal(migrated.pollen, 200);
+  assert.equal(migrated.hiveSlots, 5);
+  assert.equal(migrated.backpackId, 'pouch');
+  assert.equal(migrated.toolId, 'scoop');
+  assert.equal(migrated.fieldId, 'dandelion');
+  assert.equal(migrated.bees[0].level, 6);
+  assert.equal(migrated.stats.toolSwings, 42);
+  assert.equal(migrated.stats.pollenByColor.white, 8000);
+  assert.equal(migrated.muted, true);
 });
-
-test('open-world worldX maps cleanly across biomes and skill preview shows current and next values', () => {
-  assert.equal(getBiomeIndexByWorldX(100), 0);
-  assert.equal(getBiomeIndexByWorldX(ZONE_WIDTH + 50), 1);
-  assert.equal(getBiomeIndexByWorldX(ZONE_WIDTH * 5 + 200), 5);
-  assert.equal(getPrevBiome('blue_field'), null);
-  assert.equal(getPrevBiome('red_field')?.id, 'blue_field');
-
-  let state = { ...createInitialSaveState(), honey: 10000 };
-  const before = getSkillCurrentAndNextLabel(state, 'hive_core');
-  assert.equal(before.current, '+0%');
-  assert.equal(before.next, '+12%');
-
-  const bought = buySkillNode(state, 'hive_core');
-  assert.equal(bought.ok, true);
-  state = bought.state;
-  const after = getSkillCurrentAndNextLabel(state, 'hive_core');
-  assert.equal(after.current, '+12%');
-  assert.equal(after.next, '+24%');
-
-  const discovered = discoverMixedBiome(state, 'lavender_hills');
-  assert.equal(discovered.firstTime, true);
-  assert.equal(discovered.state.biomeId, 'lavender_hills');
-  assert.ok(discovered.state.seenBiomes.includes('lavender_hills'));
-  assert.ok(discovered.state.unlockedBiomes.includes('lavender_hills'));
-
-  const revisit = discoverMixedBiome(discovered.state, 'lavender_hills');
-  assert.equal(revisit.firstTime, false);
-});
-
-test('expanded skill tree supports deep unlock chain down to nectar_pulse', () => {
-  let state = { ...createInitialSaveState(), honey: 10_000_000 };
-  const buy = (id: Parameters<typeof buySkillNode>[1], times = 1) => {
-    for (let i = 0; i < times; i++) {
-      const res = buySkillNode(state, id);
-      assert.equal(res.ok, true);
-      state = res.state;
-    }
-  };
-  buy('hive_core', 1);
-  buy('net_arc', 3);
-  buy('wing_speed', 3);
-  buy('combo_rhythm', 3);
-  buy('ability_resonance', 3);
-  assert.equal(isSkillUnlocked(state, 'bee_instinct'), true);
-  assert.equal(isSkillUnlocked(state, 'golden_sense'), true);
-  buy('bee_instinct', 2);
-  buy('golden_sense', 2);
-  assert.equal(isSkillUnlocked(state, 'nectar_pulse'), true);
-  buy('nectar_pulse', 1);
-  assert.equal(state.skills.nectar_pulse, 1);
-});
-

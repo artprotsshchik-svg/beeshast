@@ -3,31 +3,52 @@ export type GamePhase = 'title' | 'playing' | 'paused';
 export type BeeSpeciesId =
   | 'basic'
   | 'bomber'
+  | 'brave'
+  | 'bumble'
+  | 'cool'
+  | 'hasty'
+  | 'looker'
+  | 'rad'
+  | 'rascal'
+  | 'stubborn'
+  | 'bubble'
   | 'honey'
   | 'shocked'
-  | 'royal';
+  | 'music'
+  | 'royal'
+  | 'fuzzy'
+  | 'spicy'
+  | 'tadpole';
 
-export type RarityTier = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+export type BeeColor = 'white' | 'blue' | 'red' | 'neutral';
+
+export type RarityTier = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
 export type AbilityKind =
   | 'haste'
+  | 'focus'
+  | 'melody'
   | 'bomb'
   | 'honey_mark'
-  | 'chain_bolt'
-  | 'petal_vortex';
+  | 'pollen_mark'
+  | 'inspire'
+  | 'blue_boost'
+  | 'red_boost'
+  | 'white_boost';
 
 export interface BeeSpecies {
   id: BeeSpeciesId;
   rarity: RarityTier;
   rarityLabel: string;
+  color: BeeColor;
+  colorLabel: string;
   name: string;
-  eggName: string;
   description: string;
   flightStyleLabel: string;
-  abilityKind: AbilityKind;
+  tokenPool: AbilityKind[];
   abilityName: string;
   abilityDesc: string;
-  baseCost: number;
+  giftedBonusDesc: string;
   gatherAmount: number;
   gatherSpeed: number;
   abilityCooldown: number;
@@ -41,97 +62,153 @@ export interface OwnedBee {
   uid: string;
   speciesId: BeeSpeciesId;
   level: number;
-  tier: number;
+  xp?: number;
+  gifted?: boolean;
 }
 
-export type SkillNodeId =
-  | 'hive_core'
-  | 'net_arc'
-  | 'combo_rhythm'
-  | 'golden_sense'
-  | 'wing_speed'
-  | 'ability_resonance'
-  | 'honey_alchemy'
-  | 'royal_nectar'
-  | 'bee_instinct'
-  | 'token_magnet'
-  | 'nectar_pulse';
+export type EggId =
+  | 'basic_egg'
+  | 'silver_egg'
+  | 'gold_egg'
+  | 'diamond_egg'
+  | 'mythic_egg';
 
-export interface SkillMilestone {
-  level: 10 | 25 | 50;
-  title: string;
-  description: string;
-}
-
-export interface SkillNodeDef {
-  id: SkillNodeId;
+export interface EggDef {
+  id: EggId;
   name: string;
-  branch: 'core' | 'net' | 'swarm' | 'nectar';
   description: string;
-  bonusPerLevelLabel: string;
   baseCost: number;
-  costMultiplier: number;
-  col: number;
-  row: number;
-  requires?: { id: SkillNodeId; minLevel: number }[];
-  milestones: SkillMilestone[];
+  costScale: number;
+  giftedChance: number;
+  rarityWeights: Record<RarityTier, number>;
+  shellColor: string;
+  spotColor: string;
+  accentColor: string;
 }
 
-export interface NetGear {
-  id: string;
+export interface EggHatchResult {
+  eggId: EggId;
+  bee: OwnedBee;
+  species: BeeSpecies;
+  replacedUid?: string;
+}
+
+export type BackpackId =
+  | 'pouch'
+  | 'jar'
+  | 'backpack'
+  | 'canister'
+  | 'mega_jug'
+  | 'compressor';
+
+export interface BackpackDef {
+  id: BackpackId;
   name: string;
   description: string;
+  capacity: number;
+  cost: number;
+  color: string;
+  accentColor: string;
+}
+
+export type ToolId =
+  | 'scoop'
+  | 'rake'
+  | 'clippers'
+  | 'magnet'
+  | 'vacuum'
+  | 'super_scooper';
+
+export type ToolZoneShape =
+  | 'small_sector'
+  | 'wide_sector'
+  | 'narrow_fast'
+  | 'magnet_circle'
+  | 'long_cone'
+  | 'super_sector';
+
+export interface ToolDef {
+  id: ToolId;
+  name: string;
+  description: string;
+  shapeLabel: string;
+  shape: ToolZoneShape;
   cost: number;
   power: number;
-  range: number;
   cooldown: number;
-  coeffBonus: number;
+  range: number;
+  arcDeg: number;
   color: string;
+  handleColor: string;
 }
 
-export type BiomeId =
-  | 'blue_field'
-  | 'red_field'
-  | 'lavender_hills'
-  | 'sunflower_grove'
-  | 'night_meadow'
-  | 'bear_apiary';
+export type PollenColor = 'white' | 'blue' | 'red';
+
+export interface PollenByColor {
+  white: number;
+  blue: number;
+  red: number;
+}
+
+export type FieldId =
+  | 'dandelion'
+  | 'sunflower'
+  | 'mushroom'
+  | 'blue_flower'
+  | 'clover'
+  | 'spider'
+  | 'strawberry'
+  | 'bamboo'
+  | 'pineapple'
+  | 'stump'
+  | 'pumpkin'
+  | 'pine_tree'
+  | 'rose'
+  | 'mountain_top';
 
 export type FlowerStyle =
-  | 'meadow'
-  | 'poppy'
-  | 'lavender'
+  | 'dandelion'
   | 'sunflower'
-  | 'moonflower'
-  | 'autumn';
+  | 'mushroom'
+  | 'blue_flower'
+  | 'clover'
+  | 'spider'
+  | 'strawberry'
+  | 'bamboo'
+  | 'pineapple'
+  | 'stump'
+  | 'pumpkin'
+  | 'pine_tree'
+  | 'rose'
+  | 'mountain_top';
 
 export type FlowerSpecialType = 'normal' | 'rich' | 'buff' | 'golden';
 
-export interface BiomeDef {
-  id: BiomeId;
+export interface FieldDef {
+  id: FieldId;
   name: string;
   shortName: string;
-  bonusLabel: string;
-  description: string;
-  unlockRunHoney: number;
-  skyTop: string;
-  skyBottom: string;
-  hillFar: string;
-  hillNear: string;
-  groundTop: string;
-  groundBottom: string;
-  groundPatch: string;
-  pathColor: string;
-  flowerColors: string[];
-  flowerAccent: string;
-  flowerStyle: FlowerStyle;
-  gateColor: string;
+  requiredBees: number;
+  dominantColor: PollenColor | 'mixed';
+  colorLabel: string;
+  colorWeights: PollenByColor;
   pollenMult: number;
   honeyMult: number;
   bomberMult: number;
   goldenChanceMult: number;
-  isNight?: boolean;
-  hasBearBoss?: boolean;
+  description: string;
+  cx: number;
+  cy: number;
+  halfW: number;
+  halfH: number;
+  gateSide: 'north' | 'south' | 'east' | 'west';
+  lawnColor: string;
+  lawnPatch: string;
+  bedColor: string;
+  pathColor: string;
+  accentColor: string;
+  flowerStyle: FlowerStyle;
+  landmark?: 'stump' | 'pine' | 'mountain' | 'webs';
 }
 
 export type SynergyId = 'chain_explosion' | 'golden_alchemy' | 'storm_haste';
@@ -144,43 +221,74 @@ export interface SynergyDef {
   color: string;
 }
 
-export interface ActiveBuffs {
-  hasteUntil: number;
-  honeyMarkUntil: number;
-  vortexUntil: number;
+export type BuffId =
+  | 'haste'
+  | 'focus'
+  | 'melody'
+  | 'honey_mark'
+  | 'pollen_mark'
+  | 'inspire'
+  | 'blue_boost'
+  | 'red_boost'
+  | 'white_boost';
+
+export interface BuffStackState {
+  stacks: number;
+  maxStacks: number;
+  until: number;
+  maxDuration: number;
+}
+
+export type ActiveBuffs = Record<BuffId, BuffStackState>;
+
+export interface BuffHudEntry {
+  id: BuffId;
+  label: string;
+  stacks: number;
+  sec: number;
+  maxSec: number;
+  color: string;
 }
 
 export interface GameStats {
   totalPollen: number;
+  pollenByColor: PollenByColor;
   totalHoney: number;
   runHoney: number;
   abilitiesTriggered: number;
   upgradesBought: number;
-  netSwings: number;
-  mergesDone: number;
+  toolSwings: number;
   synergiesTriggered: number;
   distanceWalked: number;
   bearBossDefeats: number;
+  eggsHatched?: number;
+  treatsFed?: number;
 }
 
 export interface GameSaveState {
+  saveVersion: number;
   honey: number;
   pollen: number;
+  backpackId: BackpackId;
+  unlockedBackpacks: BackpackId[];
+  toolId: ToolId;
+  unlockedTools: ToolId[];
+  hiveSlots: number;
+  treats: number;
+  starTreats: number;
   bees: OwnedBee[];
-  skills: Record<SkillNodeId, number>;
-  netId: string;
-  unlockedNets: string[];
-  biomeId: BiomeId;
-  unlockedBiomes: BiomeId[];
-  seenBiomes: BiomeId[];
+  fieldId: FieldId;
+  discoveredFields: FieldId[];
+  seenFields: FieldId[];
   stats: GameStats;
   muted: boolean;
 }
 
 export interface TabBadgeCounts {
   swarm: number;
-  upgrades: number;
-  world: number;
+  shop: number;
+  map: number;
+  quests: number;
   newLocations: number;
 }
 
@@ -194,25 +302,25 @@ export interface BannerMessage {
 export interface HudSnapshot {
   honey: number;
   pollen: number;
+  capacity: number;
+  backpackName: string;
+  isBackpackFull: boolean;
+  inHiveZone: boolean;
+  convertRate: number;
+  toolId: ToolId;
+  toolName: string;
   beeCount: number;
-  biomeId: BiomeId;
+  hiveSlots: number;
+  treats: number;
+  fieldId: FieldId | null;
   locationName: string;
-  biomeBonusLabel: string;
-  miniBiomeName: string;
+  fieldColorLabel: string;
+  fieldMultLabel: string;
   worldMeters: { x: number; y: number };
+  playerWorldPos: { x: number; y: number };
   pollenMultiplier: number;
-  gatherCoeff: number;
-  comboHits: number;
-  comboMult: number;
-  comboTimerRatio: number;
-  activeBuffs: {
-    hasteSec: number;
-    hasteMax: number;
-    honeyMarkSec: number;
-    honeyMarkMax: number;
-    vortexSec: number;
-    vortexMax: number;
-  };
+  pollenByColor: PollenByColor;
+  buffs: BuffHudEntry[];
   converting: boolean;
   banner: BannerMessage | null;
   bearBoss: {

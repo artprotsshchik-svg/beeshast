@@ -1,265 +1,309 @@
 import {
+  BACKPACK_BY_ID,
+  BACKPACKS,
   BEE_SPECIES,
   BEE_SPECIES_LIST,
-  BIOMES,
-  SKILL_TREE_NODES,
+  EGG_BY_ID,
+  EGGS,
+  FIELD_BY_ID,
+  FIELDS,
+  INITIAL_HIVE_SLOTS,
+  MAX_BEE_LEVEL,
+  MAX_HIVE_SLOTS,
+  STAR_TREAT_COST_HONEY,
   SWARM_SYNERGIES,
+  TOKEN_META,
+  TOOL_BY_ID,
+  TOOLS,
+  TREAT_COST_HONEY,
+  TREAT_XP_VALUE,
 } from './catalog';
 import type {
   ActiveBuffs,
+  BackpackDef,
+  BackpackId,
+  BeeColor,
+  BeeSpecies,
   BeeSpeciesId,
-  BiomeDef,
-  BiomeId,
+  BuffHudEntry,
+  BuffId,
+  EggHatchResult,
+  EggId,
+  FieldDef,
+  FieldId,
   FlowerSpecialType,
   GameSaveState,
   OwnedBee,
-  SkillNodeDef,
-  SkillNodeId,
+  PollenByColor,
+  PollenColor,
+  RarityTier,
   SynergyDef,
   TabBadgeCounts,
+  ToolDef,
+  ToolId,
 } from './types';
 
-export const SAVE_STORAGE_KEY = 'roy_i_med_save_v3';
-export const BASE_GATHER_COEFF = 0.35;
-export const ZONE_WIDTH = 1400;
+export const SAVE_STORAGE_KEY = 'roy_i_med_save_v4';
+export const LEGACY_SAVE_STORAGE_KEY_V3 = 'roy_i_med_save_v3';
+export const BASE_GATHER_COEFF = 0.55;
+export const BASE_CONVERT_RATE = 45; // пыльцы/сек
 
-export function createEmptySkills(): Record<SkillNodeId, number> {
+const BUFF_IDS: BuffId[] = [
+  'haste',
+  'focus',
+  'melody',
+  'honey_mark',
+  'pollen_mark',
+  'inspire',
+  'blue_boost',
+  'red_boost',
+  'white_boost',
+];
+
+export function createInitialActiveBuffs(): ActiveBuffs {
   return {
-    hive_core: 0,
-    net_arc: 0,
-    combo_rhythm: 0,
-    golden_sense: 0,
-    wing_speed: 0,
-    ability_resonance: 0,
-    honey_alchemy: 0,
-    royal_nectar: 0,
-    bee_instinct: 0,
-    token_magnet: 0,
-    nectar_pulse: 0,
+    haste: {
+      stacks: 0,
+      maxStacks: TOKEN_META.haste.maxStacks,
+      until: 0,
+      maxDuration: TOKEN_META.haste.durationSec,
+    },
+    focus: {
+      stacks: 0,
+      maxStacks: TOKEN_META.focus.maxStacks,
+      until: 0,
+      maxDuration: TOKEN_META.focus.durationSec,
+    },
+    melody: {
+      stacks: 0,
+      maxStacks: TOKEN_META.melody.maxStacks,
+      until: 0,
+      maxDuration: TOKEN_META.melody.durationSec,
+    },
+    honey_mark: {
+      stacks: 0,
+      maxStacks: TOKEN_META.honey_mark.maxStacks,
+      until: 0,
+      maxDuration: TOKEN_META.honey_mark.durationSec,
+    },
+    pollen_mark: {
+      stacks: 0,
+      maxStacks: TOKEN_META.pollen_mark.maxStacks,
+      until: 0,
+      maxDuration: TOKEN_META.pollen_mark.durationSec,
+    },
+    inspire: {
+      stacks: 0,
+      maxStacks: TOKEN_META.inspire.maxStacks,
+      until: 0,
+      maxDuration: TOKEN_META.inspire.durationSec,
+    },
+    blue_boost: {
+      stacks: 0,
+      maxStacks: TOKEN_META.blue_boost.maxStacks,
+      until: 0,
+      maxDuration: TOKEN_META.blue_boost.durationSec,
+    },
+    red_boost: {
+      stacks: 0,
+      maxStacks: TOKEN_META.red_boost.maxStacks,
+      until: 0,
+      maxDuration: TOKEN_META.red_boost.durationSec,
+    },
+    white_boost: {
+      stacks: 0,
+      maxStacks: TOKEN_META.white_boost.maxStacks,
+      until: 0,
+      maxDuration: TOKEN_META.white_boost.durationSec,
+    },
   };
+}
+
+export function applyBuffStack(
+  buffs: ActiveBuffs,
+  id: BuffId,
+  nowSec: number,
+  durationSec = TOKEN_META[id].durationSec,
+): ActiveBuffs {
+  const cur = buffs[id];
+  const isActive = cur.until > nowSec && cur.stacks > 0;
+  const nextStacks = isActive
+    ? Math.min(cur.maxStacks, cur.stacks + 1)
+    : 1;
+  return {
+    ...buffs,
+    [id]: {
+      ...cur,
+      stacks: nextStacks,
+      maxDuration: durationSec,
+      until: nowSec + durationSec,
+    },
+  };
+}
+
+export function getActiveBuffStacks(
+  buffs: ActiveBuffs | undefined,
+  id: BuffId,
+  nowSec: number,
+): number {
+  if (!buffs) return 0;
+  const entry = buffs[id];
+  if (!entry || entry.until <= nowSec || entry.stacks <= 0) return 0;
+  return entry.stacks;
+}
+
+export function getBuffHudEntries(
+  buffs: ActiveBuffs,
+  nowSec: number,
+): BuffHudEntry[] {
+  const list: BuffHudEntry[] = [];
+  for (const id of BUFF_IDS) {
+    const state = buffs[id];
+    const meta = TOKEN_META[id];
+    const sec = Math.max(0, state.until - nowSec);
+    if (sec > 0 && state.stacks > 0) {
+      list.push({
+        id,
+        label: meta.label,
+        stacks: state.stacks,
+        sec,
+        maxSec: state.maxDuration,
+        color: meta.color,
+      });
+    }
+  }
+  return list;
+}
+
+export function getColorPollenBuffMultiplier(
+  buffs: ActiveBuffs | undefined,
+  color: PollenColor,
+  nowSec: number,
+): number {
+  if (!buffs) return 1;
+  const markStacks = getActiveBuffStacks(buffs, 'pollen_mark', nowSec);
+  const inspireStacks = getActiveBuffStacks(buffs, 'inspire', nowSec);
+  const boostId: BuffId =
+    color === 'blue'
+      ? 'blue_boost'
+      : color === 'red'
+        ? 'red_boost'
+        : 'white_boost';
+  const boostStacks = getActiveBuffStacks(buffs, boostId, nowSec);
+  const markMult = 1 + markStacks * 0.3;
+  const boostMult = 1 + boostStacks * 0.25;
+  const inspireMult = inspireStacks > 0 ? Math.pow(2, Math.min(2, inspireStacks)) : 1;
+  return markMult * boostMult * inspireMult;
+}
+
+export function getCritStats(
+  buffs: ActiveBuffs | undefined,
+  bees: OwnedBee[],
+  nowSec: number,
+): { critChance: number; critMultiplier: number } {
+  const focusStacks = getActiveBuffStacks(buffs, 'focus', nowSec);
+  const melodyStacks = getActiveBuffStacks(buffs, 'melody', nowSec);
+  const hasGiftedLooker = bees.some((b) => b.gifted && b.speciesId === 'looker');
+  const hasGiftedMusic = bees.some((b) => b.gifted && b.speciesId === 'music');
+  const hasGiftedTadpole = bees.some((b) => b.gifted && b.speciesId === 'tadpole');
+  const critChance = Math.min(
+    0.75,
+    0.03 + focusStacks * 0.05 + (hasGiftedTadpole ? 0.04 : 0),
+  );
+  const critMultiplier =
+    1.5 +
+    (melodyStacks > 0 ? 1.0 : 0) +
+    (hasGiftedLooker ? 0.25 : 0) +
+    (hasGiftedMusic ? 0.25 : 0);
+  return { critChance, critMultiplier };
 }
 
 export function createInitialSaveState(): GameSaveState {
   return {
+    saveVersion: 4,
     honey: 0,
     pollen: 0,
-    bees: [{ uid: 'bee-1', speciesId: 'basic', level: 1, tier: 1 }],
-    skills: createEmptySkills(),
-    netId: 'none',
-    unlockedNets: [],
-    biomeId: 'blue_field',
-    unlockedBiomes: ['blue_field'],
-    seenBiomes: ['blue_field'],
+    backpackId: 'pouch',
+    unlockedBackpacks: ['pouch'],
+    toolId: 'scoop',
+    unlockedTools: ['scoop'],
+    hiveSlots: INITIAL_HIVE_SLOTS,
+    treats: 5,
+    starTreats: 0,
+    bees: [{ uid: 'bee-1', speciesId: 'basic', level: 1, xp: 0 }],
+    fieldId: 'dandelion',
+    discoveredFields: ['dandelion'],
+    seenFields: ['dandelion', 'sunflower', 'mushroom', 'blue_flower', 'clover'],
     stats: {
       totalPollen: 0,
+      pollenByColor: { white: 0, blue: 0, red: 0 },
       totalHoney: 0,
       runHoney: 0,
       abilitiesTriggered: 0,
       upgradesBought: 0,
-      netSwings: 0,
-      mergesDone: 0,
+      toolSwings: 0,
       synergiesTriggered: 0,
       distanceWalked: 0,
       bearBossDefeats: 0,
+      eggsHatched: 0,
+      treatsFed: 0,
     },
     muted: false,
   };
 }
 
-export function getGatherCoefficient(state: GameSaveState): number {
-  const core = getSkillLevel(state, 'hive_core');
-  const wave = getSkillLevel(state, 'net_arc');
-  const bonus = Math.min(0.65, core * 0.015 + wave * 0.02);
-  return Math.round((BASE_GATHER_COEFF + bonus) * 100) / 100;
+// ---- Backpacks & Tools ----
+export function getBackpack(id: BackpackId): BackpackDef {
+  return BACKPACK_BY_ID[id] ?? BACKPACKS[0];
 }
 
-export function getBiome(biomeId: BiomeId): BiomeDef {
-  return BIOMES.find((b) => b.id === biomeId) ?? BIOMES[0];
+export function getCurrentBackpack(state: GameSaveState): BackpackDef {
+  return getBackpack(state.backpackId);
 }
 
-export function getCurrentBiome(state: GameSaveState): BiomeDef {
-  return getBiome(state.biomeId);
+export function getBackpackCapacity(state: GameSaveState): number {
+  return getCurrentBackpack(state).capacity;
 }
 
-export function getPrevBiome(biomeId: BiomeId): BiomeDef | null {
-  const idx = BIOMES.findIndex((b) => b.id === biomeId);
-  if (idx <= 0) return null;
-  return BIOMES[idx - 1];
+export function isBackpackFull(state: GameSaveState): boolean {
+  return state.pollen >= getBackpackCapacity(state);
 }
 
-export function getNextBiome(biomeId: BiomeId): BiomeDef | null {
-  const idx = BIOMES.findIndex((b) => b.id === biomeId);
-  if (idx < 0 || idx >= BIOMES.length - 1) return null;
-  return BIOMES[idx + 1];
-}
+export function buyOrEquipBackpack(
+  state: GameSaveState,
+  backpackId: BackpackId,
+): { ok: boolean; bought: boolean; state: GameSaveState } {
+  const def = BACKPACK_BY_ID[backpackId];
+  if (!def) return { ok: false, bought: false, state };
 
-export function getBiomeIndex(biomeId: BiomeId): number {
-  const idx = BIOMES.findIndex((b) => b.id === biomeId);
-  return idx >= 0 ? idx : 0;
-}
-
-export function getBiomeIndexByWorldX(worldX: number): number {
-  const raw = Math.floor(worldX / ZONE_WIDTH);
-  return Math.max(0, Math.min(BIOMES.length - 1, raw));
-}
-
-export function isBiomeUnlocked(state: GameSaveState, biomeId: BiomeId): boolean {
-  if (state.unlockedBiomes.includes(biomeId)) return true;
-  const def = getBiome(biomeId);
-  return (state.stats.runHoney ?? 0) >= def.unlockRunHoney;
-}
-
-export function syncUnlockedBiomes(state: GameSaveState): {
-  state: GameSaveState;
-  newlyUnlocked: BiomeDef[];
-} {
-  const runHoney = state.stats.runHoney ?? 0;
-  const unlocked = new Set<BiomeId>(state.unlockedBiomes);
-  const newlyUnlocked: BiomeDef[] = [];
-
-  for (const biome of BIOMES) {
-    if (!unlocked.has(biome.id) && runHoney >= biome.unlockRunHoney) {
-      unlocked.add(biome.id);
-      newlyUnlocked.push(biome);
+  if (state.unlockedBackpacks.includes(backpackId)) {
+    if (state.backpackId === backpackId) {
+      return { ok: false, bought: false, state };
     }
-  }
-
-  if (newlyUnlocked.length === 0) {
-    return { state, newlyUnlocked: [] };
-  }
-
-  return {
-    state: {
-      ...state,
-      unlockedBiomes: Array.from(unlocked),
-    },
-    newlyUnlocked,
-  };
-}
-
-export function travelToBiome(
-  state: GameSaveState,
-  biomeId: BiomeId,
-): { ok: boolean; state: GameSaveState } {
-  if (!isBiomeUnlocked(state, biomeId)) {
-    return { ok: false, state };
-  }
-  const seen = state.seenBiomes.includes(biomeId)
-    ? state.seenBiomes
-    : [...state.seenBiomes, biomeId];
-  const unlocked = state.unlockedBiomes.includes(biomeId)
-    ? state.unlockedBiomes
-    : [...state.unlockedBiomes, biomeId];
-
-  return {
-    ok: true,
-    state: {
-      ...state,
-      biomeId,
-      unlockedBiomes: unlocked,
-      seenBiomes: seen,
-    },
-  };
-}
-
-export function markAllBiomesSeen(state: GameSaveState): GameSaveState {
-  const missing = state.unlockedBiomes.filter((id) => !state.seenBiomes.includes(id));
-  if (missing.length === 0) return state;
-  return {
-    ...state,
-    seenBiomes: [...state.seenBiomes, ...missing],
-  };
-}
-
-export function discoverMixedBiome(
-  state: GameSaveState,
-  biomeId: BiomeId,
-): { state: GameSaveState; firstTime: boolean } {
-  const firstTime = !state.seenBiomes.includes(biomeId);
-  const alreadyUnlocked = state.unlockedBiomes.includes(biomeId);
-  if (state.biomeId === biomeId && !firstTime && alreadyUnlocked) {
-    return { state, firstTime: false };
-  }
-  return {
-    firstTime,
-    state: {
-      ...state,
-      biomeId,
-      unlockedBiomes: alreadyUnlocked
-        ? state.unlockedBiomes
-        : [...state.unlockedBiomes, biomeId],
-      seenBiomes: firstTime ? [...state.seenBiomes, biomeId] : state.seenBiomes,
-    },
-  };
-}
-
-export function sampleFlowerSpecialType(
-  goldenSenseLvl: number,
-  rng = Math.random(),
-  biomeGoldenMult = 1,
-): FlowerSpecialType {
-  const senseBoost = 1 + goldenSenseLvl * 0.12;
-  const goldenChance = Math.min(0.14, 0.018 * senseBoost * biomeGoldenMult);
-  const buffChance = Math.min(0.11, 0.028 * senseBoost);
-  const richChance = Math.min(0.18, 0.06 * senseBoost);
-
-  if (rng < goldenChance) return 'golden';
-  if (rng < goldenChance + buffChance) return 'buff';
-  if (rng < goldenChance + buffChance + richChance) return 'rich';
-  return 'normal';
-}
-
-export function getSkillDef(id: SkillNodeId): SkillNodeDef {
-  return SKILL_TREE_NODES.find((n) => n.id === id)!;
-}
-
-export function getSkillLevel(state: GameSaveState, id: SkillNodeId): number {
-  return state.skills[id] ?? 0;
-}
-
-export function isSkillUnlocked(state: GameSaveState, id: SkillNodeId): boolean {
-  const def = getSkillDef(id);
-  if (!def.requires || def.requires.length === 0) return true;
-  return def.requires.every((req) => getSkillLevel(state, req.id) >= req.minLevel);
-}
-
-export function getSkillCost(state: GameSaveState, id: SkillNodeId): number {
-  const def = getSkillDef(id);
-  const lvl = getSkillLevel(state, id);
-  return Math.round(def.baseCost * Math.pow(def.costMultiplier, lvl));
-}
-
-export function getNextMilestone(level: number): 10 | 25 | 50 | null {
-  if (level < 10) return 10;
-  if (level < 25) return 25;
-  if (level < 50) return 50;
-  return null;
-}
-
-export function buySkillNode(
-  state: GameSaveState,
-  id: SkillNodeId,
-): { ok: boolean; hitMilestone: 10 | 25 | 50 | null; state: GameSaveState } {
-  if (!isSkillUnlocked(state, id)) {
-    return { ok: false, hitMilestone: null, state };
-  }
-  const cost = getSkillCost(state, id);
-  if (state.honey < cost) {
-    return { ok: false, hitMilestone: null, state };
-  }
-  const nextLvl = getSkillLevel(state, id) + 1;
-  const hitMilestone =
-    nextLvl === 10 || nextLvl === 25 || nextLvl === 50 ? nextLvl : null;
-  return {
-    ok: true,
-    hitMilestone,
-    state: {
-      ...state,
-      honey: state.honey - cost,
-      skills: {
-        ...state.skills,
-        [id]: nextLvl,
+    const clampedPollen = Math.min(state.pollen, def.capacity);
+    return {
+      ok: true,
+      bought: false,
+      state: {
+        ...state,
+        backpackId,
+        pollen: clampedPollen,
       },
+    };
+  }
+
+  if (state.honey < def.cost) {
+    return { ok: false, bought: false, state };
+  }
+
+  return {
+    ok: true,
+    bought: true,
+    state: {
+      ...state,
+      honey: state.honey - def.cost,
+      backpackId,
+      unlockedBackpacks: [...state.unlockedBackpacks, backpackId],
       stats: {
         ...state.stats,
         upgradesBought: state.stats.upgradesBought + 1,
@@ -268,244 +312,483 @@ export function buySkillNode(
   };
 }
 
-export interface SkillModifiers {
-  globalGatherMult: number;
-  netPowerMult: number;
-  netRangeBonus: number;
-  netDoubleChance: number;
-  netCritMult: number;
-  wingSpeedMult: number;
-  beeReturnMult: number;
-  comboWindowBonus: number;
-  comboPollenMult: number;
-  comboMaxCap: number;
-  abilityPowerMult: number;
-  doubleTokenChance: number;
-  synergyPowerMult: number;
-  buffDurationBonus: number;
-  alchemyMult: number;
-  convertSpeedMult: number;
-  specialDirectHoneyMult: number;
-  goldenBonusMult: number;
-  goldenRegrowBoost: number;
-  beeCritChance: number;
-  beeCritMult: number;
-  beeRestReduction: number;
-  beeCritHoneyBonus: boolean;
-  tokenMagnetRange: number;
-  tokenMagnetSpeed: number;
-  tokenLifeBonus: number;
-  tokenEchoPollen: boolean;
-  nectarPulseLevel: number;
-  nectarPulsePowerMult: number;
-  nectarPulseRadius: number;
-  nectarPulseAutoConvert: boolean;
-  nectarPulseCooldown: number;
+export function getTool(id: ToolId): ToolDef {
+  return TOOL_BY_ID[id] ?? TOOLS[0];
 }
 
-export function getSkillModifiers(state: GameSaveState): SkillModifiers {
-  const core = getSkillLevel(state, 'hive_core');
-  const net = getSkillLevel(state, 'net_arc');
-  const wing = getSkillLevel(state, 'wing_speed');
-  const alchemy = getSkillLevel(state, 'honey_alchemy');
-  const combo = getSkillLevel(state, 'combo_rhythm');
-  const abil = getSkillLevel(state, 'ability_resonance');
-  const royal = getSkillLevel(state, 'royal_nectar');
-  const gold = getSkillLevel(state, 'golden_sense');
-  const instinct = getSkillLevel(state, 'bee_instinct');
-  const magnet = getSkillLevel(state, 'token_magnet');
-  const pulse = getSkillLevel(state, 'nectar_pulse');
-
-  const coreMile =
-    (core >= 10 ? 1.25 : 1) * (core >= 25 ? 1.5 : 1) * (core >= 50 ? 2 : 1);
-  const netMileCrit = net >= 50 ? 2 : 1;
-  const wingMileGather =
-    (wing >= 25 ? 1.35 : 1) * (wing >= 50 ? 1.6 : 1);
-  const alchMile =
-    (alchemy >= 10 ? 1.2 : 1) * (alchemy >= 50 ? 1.75 : 1);
-  const royalMile =
-    (royal >= 25 ? 1.25 : 1) * (royal >= 50 ? 1.5 : 1);
-
-  return {
-    globalGatherMult: (1 + core * 0.12) * coreMile,
-    netPowerMult: (1 + net * 0.18) * (1 + combo * 0.08),
-    netRangeBonus: net * 4 + (net >= 25 ? 28 : 0),
-    netDoubleChance: net >= 10 ? 0.2 : 0,
-    netCritMult: netMileCrit,
-    wingSpeedMult: (1 + wing * 0.12) * wingMileGather,
-    beeReturnMult: wing >= 10 ? 1.25 : 1,
-    comboWindowBonus: combo >= 10 ? 0.8 : 0,
-    comboPollenMult: (combo >= 25 ? 1.35 : 1) * (1 + combo * 0.04),
-    comboMaxCap: combo >= 50 ? 6 : 5,
-    abilityPowerMult: 1 + abil * 0.12,
-    doubleTokenChance: abil >= 10 ? 0.25 : 0,
-    synergyPowerMult: abil >= 25 ? 1.5 : 1,
-    buffDurationBonus: (abil >= 50 ? 4 : 0) + (royal >= 10 ? 2 : 0),
-    alchemyMult: (1 + alchemy * 0.14) * alchMile * royalMile,
-    convertSpeedMult: alchemy >= 25 ? 1.4 : 1,
-    specialDirectHoneyMult: 0.15 + royal * 0.08,
-    goldenBonusMult:
-      (1 + gold * 0.08) * (gold >= 10 ? 1.35 : 1) * (gold >= 50 ? 2 : 1),
-    goldenRegrowBoost: gold >= 25 ? 0.72 : 1,
-    beeCritChance: Math.min(0.65, instinct * 0.06),
-    beeCritMult: instinct >= 10 ? 3.0 : 2.5,
-    beeRestReduction: instinct >= 25 ? 0.7 : 1,
-    beeCritHoneyBonus: instinct >= 50,
-    tokenMagnetRange: 75 + magnet * 22 + (magnet >= 25 ? 80 : 0),
-    tokenMagnetSpeed: magnet >= 10 ? 275 : 180,
-    tokenLifeBonus: magnet * 1.0,
-    tokenEchoPollen: magnet >= 50,
-    nectarPulseLevel: pulse,
-    nectarPulsePowerMult: 1 + pulse * 0.2,
-    nectarPulseRadius: 165 + (pulse >= 10 ? 45 : 0),
-    nectarPulseAutoConvert: pulse >= 25,
-    nectarPulseCooldown: pulse >= 50 ? 2.5 : 5.0,
-  };
+export function getCurrentTool(state: GameSaveState): ToolDef {
+  return getTool(state.toolId);
 }
 
-export function getSkillCurrentAndNextLabel(
+export function buyOrEquipTool(
   state: GameSaveState,
-  id: SkillNodeId,
-): { current: string; next: string } {
-  const lvl = getSkillLevel(state, id);
-  const nextLvl = lvl + 1;
-  switch (id) {
-    case 'hive_core':
-      return { current: `+${lvl * 12}%`, next: `+${nextLvl * 12}%` };
-    case 'net_arc': {
-      const curRange = lvl * 4 + (lvl >= 25 ? 28 : 0);
-      const nxtRange = nextLvl * 4 + (nextLvl >= 25 ? 28 : 0);
-      return {
-        current: `+${lvl * 18}% / +${curRange}px`,
-        next: `+${nextLvl * 18}% / +${nxtRange}px`,
-      };
+  toolId: ToolId,
+): { ok: boolean; bought: boolean; state: GameSaveState } {
+  const def = TOOL_BY_ID[toolId];
+  if (!def) return { ok: false, bought: false, state };
+
+  if (state.unlockedTools.includes(toolId)) {
+    if (state.toolId === toolId) {
+      return { ok: false, bought: false, state };
     }
-    case 'wing_speed':
-      return { current: `+${lvl * 12}%`, next: `+${nextLvl * 12}%` };
-    case 'honey_alchemy':
-      return { current: `+${lvl * 14}%`, next: `+${nextLvl * 14}%` };
-    case 'combo_rhythm':
-      return { current: `+${lvl * 8}%`, next: `+${nextLvl * 8}%` };
-    case 'ability_resonance':
-      return { current: `+${lvl * 12}%`, next: `+${nextLvl * 12}%` };
-    case 'royal_nectar':
-      return {
-        current: `+${15 + lvl * 8}%`,
-        next: `+${15 + nextLvl * 8}%`,
-      };
-    case 'golden_sense':
-      return { current: `+${lvl * 12}%`, next: `+${nextLvl * 12}%` };
-    case 'bee_instinct':
-      return {
-        current: `${Math.min(65, lvl * 6)}%`,
-        next: `${Math.min(65, nextLvl * 6)}%`,
-      };
-    case 'token_magnet': {
-      const curMag = 75 + lvl * 22 + (lvl >= 25 ? 80 : 0);
-      const nxtMag = 75 + nextLvl * 22 + (nextLvl >= 25 ? 80 : 0);
-      return {
-        current: `${curMag}px / +${lvl}с`,
-        next: `${nxtMag}px / +${nextLvl}с`,
-      };
-    }
-    case 'nectar_pulse':
-      return {
-        current: lvl > 0 ? `+${lvl * 20}%` : 'Неакт.',
-        next: `+${nextLvl * 20}%`,
-      };
+    return {
+      ok: true,
+      bought: false,
+      state: {
+        ...state,
+        toolId,
+      },
+    };
   }
-}
 
-export function computeComboMultiplier(hits: number, maxCap = 5): number {
-  if (hits <= 0) return 1;
-  const raw = 1 + hits * 0.25;
-  return Math.min(maxCap, Math.round(raw * 100) / 100);
-}
-
-export function getBeePowerMultiplier(bee: OwnedBee): number {
-  const lvlMult = 1 + (bee.level - 1) * 0.32;
-  const milestoneMult =
-    (bee.level >= 10 ? 1.5 : 1) *
-    (bee.level >= 25 ? 1.85 : 1) *
-    (bee.level >= 50 ? 2.5 : 1);
-  const tierMult = Math.pow(2.4, Math.max(0, (bee.tier ?? 1) - 1));
-  return lvlMult * milestoneMult * tierMult;
-}
-
-export function getEggCost(
-  state: GameSaveState,
-  speciesId: BeeSpeciesId,
-): number {
-  const species = BEE_SPECIES[speciesId];
-  const rawSame = state.bees.filter((b) => b.speciesId === speciesId).length;
-  const samePenaltyCount =
-    speciesId === 'basic' ? Math.max(0, rawSame - 1) : rawSame;
-  const totalCount = state.bees.length;
-  const multiplier =
-    Math.pow(1.26, Math.max(0, totalCount - 1)) *
-    Math.pow(1.12, samePenaltyCount);
-  return Math.round(species.baseCost * multiplier);
-}
-
-export function getBeeLevelUpCost(bee: OwnedBee): number {
-  const species = BEE_SPECIES[bee.speciesId];
-  const tierFactor = Math.pow(1.4, Math.max(0, (bee.tier ?? 1) - 1));
-  return Math.round(
-    (species.baseCost * 0.45 + 20) * tierFactor * Math.pow(1.24, bee.level - 1),
-  );
-}
-
-export function getMergeableGroups(
-  bees: OwnedBee[],
-): Array<{ speciesId: BeeSpeciesId; tier: number; count: number }> {
-  const map = new Map<string, { speciesId: BeeSpeciesId; tier: number; count: number }>();
-  for (const b of bees) {
-    const tier = b.tier ?? 1;
-    const key = `${b.speciesId}:${tier}`;
-    const existing = map.get(key);
-    if (existing) {
-      existing.count += 1;
-    } else {
-      map.set(key, { speciesId: b.speciesId, tier, count: 1 });
-    }
+  if (state.honey < def.cost) {
+    return { ok: false, bought: false, state };
   }
-  return Array.from(map.values()).filter((g) => g.count >= 3);
-}
 
-export function mergeThreeBees(
-  state: GameSaveState,
-  speciesId: BeeSpeciesId,
-  tier: number,
-): { ok: boolean; state: GameSaveState; mergedBee?: OwnedBee } {
-  const matching = state.bees.filter(
-    (b) => b.speciesId === speciesId && (b.tier ?? 1) === tier,
-  );
-  if (matching.length < 3) {
-    return { ok: false, state };
-  }
-  const toConsume = new Set(matching.slice(0, 3).map((b) => b.uid));
-  const bestLevel = matching
-    .slice(0, 3)
-    .reduce((max, b) => Math.max(max, b.level), 1);
-
-  const mergedBee: OwnedBee = {
-    uid: `bee-m-${Date.now()}-${Math.floor(Math.random() * 9999)}`,
-    speciesId,
-    level: bestLevel,
-    tier: tier + 1,
-  };
-
-  const remaining = state.bees.filter((b) => !toConsume.has(b.uid));
   return {
     ok: true,
-    mergedBee,
+    bought: true,
     state: {
       ...state,
-      bees: [...remaining, mergedBee],
+      honey: state.honey - def.cost,
+      toolId,
+      unlockedTools: [...state.unlockedTools, toolId],
       stats: {
         ...state.stats,
-        mergesDone: state.stats.mergesDone + 1,
+        upgradesBought: state.stats.upgradesBought + 1,
       },
+    },
+  };
+}
+
+function normalizeAngleDiff(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.abs(d);
+}
+
+export function isPointInToolZone(
+  px: number,
+  py: number,
+  lookAngle: number,
+  tool: ToolDef,
+  fx: number,
+  fy: number,
+): boolean {
+  const dx = fx - px;
+  const dy = fy - py;
+  const distSq = dx * dx + dy * dy;
+  if (distSq > tool.range * tool.range) return false;
+
+  if (tool.shape === 'magnet_circle' || tool.arcDeg >= 360) {
+    return true;
+  }
+
+  if (distSq <= 24 * 24) return true;
+
+  const angleToFlower = Math.atan2(dy, dx);
+  const halfArcRad = ((tool.arcDeg * 0.5) * Math.PI) / 180;
+  return normalizeAngleDiff(angleToFlower, lookAngle) <= halfArcRad;
+}
+
+// ---- 14 BSS Fields & Bee Gates ----
+export function getField(fieldId: FieldId): FieldDef {
+  return FIELD_BY_ID[fieldId] ?? FIELDS[0];
+}
+
+export function getCurrentField(state: GameSaveState): FieldDef {
+  return getField(state.fieldId);
+}
+
+export function getFieldAt(wx: number, wy: number): FieldDef | null {
+  for (let i = 0; i < FIELDS.length; i++) {
+    const f = FIELDS[i];
+    if (
+      Math.abs(wx - f.cx) <= f.halfW &&
+      Math.abs(wy - f.cy) <= f.halfH
+    ) {
+      return f;
+    }
+  }
+  return null;
+}
+
+export function getNearestField(wx: number, wy: number): FieldDef {
+  let best = FIELDS[0];
+  let bestDistSq = Infinity;
+  for (let i = 0; i < FIELDS.length; i++) {
+    const f = FIELDS[i];
+    const dx = wx - f.cx;
+    const dy = wy - f.cy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestDistSq) {
+      bestDistSq = d2;
+      best = f;
+    }
+  }
+  return best;
+}
+
+export function isFieldGateOpen(state: GameSaveState, requiredBees: number): boolean {
+  return state.bees.length >= requiredBees;
+}
+
+export function isFieldUnlocked(state: GameSaveState, field: FieldDef): boolean {
+  return isFieldGateOpen(state, field.requiredBees);
+}
+
+export function getUnlockedFields(state: GameSaveState): FieldDef[] {
+  return FIELDS.filter((f) => isFieldGateOpen(state, f.requiredBees));
+}
+
+export function markAllUnlockedFieldsSeen(state: GameSaveState): GameSaveState {
+  const unlockedIds = getUnlockedFields(state).map((f) => f.id);
+  const missing = unlockedIds.filter((id) => !state.seenFields.includes(id));
+  if (missing.length === 0) return state;
+  return {
+    ...state,
+    seenFields: [...state.seenFields, ...missing],
+  };
+}
+
+export function discoverField(
+  state: GameSaveState,
+  fieldId: FieldId,
+): { state: GameSaveState; firstTime: boolean } {
+  const firstTime = !state.discoveredFields.includes(fieldId);
+  const alreadySeen = state.seenFields.includes(fieldId);
+  if (state.fieldId === fieldId && !firstTime && alreadySeen) {
+    return { state, firstTime: false };
+  }
+  return {
+    firstTime,
+    state: {
+      ...state,
+      fieldId,
+      discoveredFields: firstTime
+        ? [...state.discoveredFields, fieldId]
+        : state.discoveredFields,
+      seenFields: alreadySeen ? state.seenFields : [...state.seenFields, fieldId],
+    },
+  };
+}
+
+export function pickFlowerPollenColor(
+  field: FieldDef,
+  rng = Math.random(),
+): PollenColor {
+  const { white, blue, red } = field.colorWeights;
+  const total = white + blue + red;
+  if (total <= 0) return 'white';
+  const r = rng * total;
+  if (r < white) return 'white';
+  if (r < white + blue) return 'blue';
+  return 'red';
+}
+
+export function getGatherCoefficient(state: GameSaveState): number {
+  const tool = getCurrentTool(state);
+  const toolFactor = 1 + (tool.power - TOOLS[0].power) * 0.012;
+  const giftedUnique = new Set(
+    state.bees.filter((b) => b.gifted).map((b) => b.speciesId),
+  ).size;
+  const giftedBasicBonus = state.bees.some(
+    (b) => b.gifted && b.speciesId === 'basic',
+  )
+    ? 0.2
+    : 0;
+  const giftedSwarmBonus = 1 + giftedUnique * 0.04 + giftedBasicBonus;
+  return Math.round(BASE_GATHER_COEFF * toolFactor * giftedSwarmBonus * 100) / 100;
+}
+
+export function sampleFlowerSpecialType(
+  rng = Math.random(),
+  fieldGoldenMult = 1,
+): FlowerSpecialType {
+  const goldenChance = Math.min(0.14, 0.018 * fieldGoldenMult);
+  const buffChance = 0.032;
+  const richChance = 0.07;
+
+  if (rng < goldenChance) return 'golden';
+  if (rng < goldenChance + buffChance) return 'buff';
+  if (rng < goldenChance + buffChance + richChance) return 'rich';
+  return 'normal';
+}
+
+// ---- Swarm, Color Bonuses, Gifted, Eggs (RNG), Hive 5..50, Treats (1..25) ----
+export function getBeePowerMultiplier(bee: OwnedBee): number {
+  const clampedLevel = Math.max(1, Math.min(MAX_BEE_LEVEL, bee.level));
+  const lvlMult = 1 + (clampedLevel - 1) * 0.24;
+  const giftedMult = bee.gifted ? 1.5 : 1;
+  return lvlMult * giftedMult;
+}
+
+export function getBeeFlowerColorMultiplier(
+  beeColor: BeeColor,
+  flowerColor: PollenColor,
+): number {
+  if (beeColor === 'neutral') return 1.0;
+  return beeColor === flowerColor ? 1.5 : 1.0;
+}
+
+export function getHiveSlotCost(currentSlots: number): number {
+  if (currentSlots >= MAX_HIVE_SLOTS) return Infinity;
+  const bought = Math.max(0, currentSlots - INITIAL_HIVE_SLOTS);
+  return Math.round(140 * Math.pow(1.26, bought));
+}
+
+export function buyHiveSlot(
+  state: GameSaveState,
+): { ok: boolean; state: GameSaveState } {
+  if (state.hiveSlots >= MAX_HIVE_SLOTS) {
+    return { ok: false, state };
+  }
+  const cost = getHiveSlotCost(state.hiveSlots);
+  if (state.honey < cost) {
+    return { ok: false, state };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      honey: state.honey - cost,
+      hiveSlots: state.hiveSlots + 1,
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
+export function getEggPrice(state: GameSaveState, eggId: EggId): number {
+  const egg = EGG_BY_ID[eggId] ?? EGGS[0];
+  const extraBees = Math.max(0, state.bees.length - 1);
+  return Math.round(egg.baseCost * Math.pow(egg.costScale, extraBees));
+}
+
+export function rollRarityFromEgg(
+  eggId: EggId,
+  rng = Math.random(),
+): RarityTier {
+  const egg = EGG_BY_ID[eggId] ?? EGGS[0];
+  const w = egg.rarityWeights;
+  const tiers: RarityTier[] = ['common', 'rare', 'epic', 'legendary', 'mythic'];
+  const total = tiers.reduce((sum, t) => sum + w[t], 0);
+  if (total <= 0) return 'common';
+  let cursor = rng * total;
+  for (const t of tiers) {
+    cursor -= w[t];
+    if (cursor <= 0 && w[t] > 0) return t;
+  }
+  for (let i = tiers.length - 1; i >= 0; i--) {
+    if (w[tiers[i]] > 0) return tiers[i];
+  }
+  return 'common';
+}
+
+export function rollBeeFromEgg(
+  eggId: EggId,
+  rngRarity = Math.random(),
+  rngSpecies = Math.random(),
+  rngGifted = Math.random(),
+): { species: BeeSpecies; gifted: boolean } {
+  const egg = EGG_BY_ID[eggId] ?? EGGS[0];
+  const rarity = rollRarityFromEgg(eggId, rngRarity);
+  const pool = BEE_SPECIES_LIST.filter((s) => s.rarity === rarity);
+  const chosenPool = pool.length > 0 ? pool : BEE_SPECIES_LIST;
+  const idx = Math.min(
+    chosenPool.length - 1,
+    Math.floor(Math.max(0, Math.min(0.999999, rngSpecies)) * chosenPool.length),
+  );
+  const species = chosenPool[idx];
+  const gifted = rngGifted < egg.giftedChance;
+  return { species, gifted };
+}
+
+export function buyAndHatchEgg(
+  state: GameSaveState,
+  eggId: EggId,
+  replaceUid?: string,
+  rngRarity = Math.random(),
+  rngSpecies = Math.random(),
+  rngGifted = Math.random(),
+): {
+  ok: boolean;
+  reason?: 'no_honey' | 'hive_full';
+  state: GameSaveState;
+  hatchResult?: EggHatchResult;
+} {
+  const cost = getEggPrice(state, eggId);
+  if (state.honey < cost) {
+    return { ok: false, reason: 'no_honey', state };
+  }
+  if (!replaceUid && state.bees.length >= state.hiveSlots) {
+    return { ok: false, reason: 'hive_full', state };
+  }
+
+  const rolled = rollBeeFromEgg(eggId, rngRarity, rngSpecies, rngGifted);
+  const newBee: OwnedBee = {
+    uid: `bee-${Date.now()}-${state.bees.length + 1}-${rolled.species.id}-${Math.floor(rngSpecies * 1000)}`,
+    speciesId: rolled.species.id,
+    level: 1,
+    xp: 0,
+    ...(rolled.gifted ? { gifted: true } : {}),
+  };
+
+  let nextBees: OwnedBee[];
+  if (replaceUid && state.bees.some((b) => b.uid === replaceUid)) {
+    nextBees = state.bees.map((b) => (b.uid === replaceUid ? newBee : b));
+  } else {
+    nextBees = [...state.bees, newBee];
+  }
+
+  return {
+    ok: true,
+    hatchResult: {
+      eggId,
+      bee: newBee,
+      species: rolled.species,
+      ...(replaceUid ? { replacedUid: replaceUid } : {}),
+    },
+    state: {
+      ...state,
+      honey: state.honey - cost,
+      bees: nextBees,
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+        eggsHatched: (state.stats.eggsHatched ?? 0) + 1,
+      },
+    },
+  };
+}
+
+export function getBeeXpForNextLevel(level: number): number {
+  if (level >= MAX_BEE_LEVEL) return Infinity;
+  return Math.round(20 * Math.pow(1.36, Math.max(0, level - 1)));
+}
+
+export function getTreatsNeededForNextLevel(bee: OwnedBee): number {
+  if (bee.level >= MAX_BEE_LEVEL) return 0;
+  const needXp = getBeeXpForNextLevel(bee.level);
+  const remXp = Math.max(0, needXp - (bee.xp ?? 0));
+  return Math.max(1, Math.ceil(remXp / TREAT_XP_VALUE));
+}
+
+export function buyTreatsPack(
+  state: GameSaveState,
+  amount: number,
+  cost = amount * TREAT_COST_HONEY,
+): { ok: boolean; state: GameSaveState } {
+  if (amount <= 0 || state.honey < cost) {
+    return { ok: false, state };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      honey: state.honey - cost,
+      treats: state.treats + amount,
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
+export function buyStarTreat(
+  state: GameSaveState,
+): { ok: boolean; state: GameSaveState } {
+  if (state.honey < STAR_TREAT_COST_HONEY) {
+    return { ok: false, state };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      honey: state.honey - STAR_TREAT_COST_HONEY,
+      starTreats: (state.starTreats ?? 0) + 1,
+      stats: {
+        ...state.stats,
+        upgradesBought: state.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
+export function feedBeeTreats(
+  state: GameSaveState,
+  beeUid: string,
+  requestedTreats: number,
+): { ok: boolean; treatsUsed: number; levelsGained: number; state: GameSaveState } {
+  const target = state.bees.find((b) => b.uid === beeUid);
+  if (!target || target.level >= MAX_BEE_LEVEL || state.treats <= 0 || requestedTreats <= 0) {
+    return { ok: false, treatsUsed: 0, levelsGained: 0, state };
+  }
+
+  const maxSpend = Math.min(state.treats, Math.floor(requestedTreats));
+  let curLevel = target.level;
+  let curXp = target.xp ?? 0;
+  let spent = 0;
+
+  while (spent < maxSpend && curLevel < MAX_BEE_LEVEL) {
+    spent += 1;
+    curXp += TREAT_XP_VALUE;
+    while (curLevel < MAX_BEE_LEVEL) {
+      const req = getBeeXpForNextLevel(curLevel);
+      if (curXp >= req) {
+        curXp -= req;
+        curLevel += 1;
+      } else {
+        break;
+      }
+    }
+    if (curLevel >= MAX_BEE_LEVEL) {
+      curXp = 0;
+      break;
+    }
+  }
+
+  if (spent <= 0) {
+    return { ok: false, treatsUsed: 0, levelsGained: 0, state };
+  }
+
+  return {
+    ok: true,
+    treatsUsed: spent,
+    levelsGained: curLevel - target.level,
+    state: {
+      ...state,
+      treats: state.treats - spent,
+      bees: state.bees.map((b) =>
+        b.uid === beeUid ? { ...b, level: curLevel, xp: curXp } : b,
+      ),
+      stats: {
+        ...state.stats,
+        treatsFed: (state.stats.treatsFed ?? 0) + spent,
+      },
+    },
+  };
+}
+
+export function giveBeeStarTreat(
+  state: GameSaveState,
+  beeUid: string,
+): { ok: boolean; state: GameSaveState } {
+  if ((state.starTreats ?? 0) <= 0) return { ok: false, state };
+  const target = state.bees.find((b) => b.uid === beeUid);
+  if (!target || target.gifted) return { ok: false, state };
+  return {
+    ok: true,
+    state: {
+      ...state,
+      starTreats: state.starTreats - 1,
+      bees: state.bees.map((b) =>
+        b.uid === beeUid ? { ...b, gifted: true } : b,
+      ),
     },
   };
 }
@@ -517,40 +800,129 @@ export function getActiveSynergies(bees: OwnedBee[]): SynergyDef[] {
   );
 }
 
+// ---- Pollen, Backpack Capacity, Color Stats & Hive Conversion ----
+export function getConvertRatePerSec(
+  state: GameSaveState,
+  buffs?: ActiveBuffs,
+  nowSec = 0,
+): number {
+  const totalLevels = state.bees.reduce((sum, b) => sum + b.level, 0);
+  const honeyBees = state.bees.filter((b) => b.speciesId === 'honey').length;
+  const giftedHoneyBonus = state.bees.some(
+    (b) => b.gifted && b.speciesId === 'honey',
+  )
+    ? 1.25
+    : 1.0;
+  const honeyMarkStacks = getActiveBuffStacks(buffs, 'honey_mark', nowSec);
+  const markRateMult = 1 + honeyMarkStacks * 0.35;
+  const base =
+    BASE_CONVERT_RATE + state.bees.length * 24 + totalLevels * 6 + honeyBees * 18;
+  return Math.round(base * markRateMult * giftedHoneyBonus);
+}
+
 export function getConversionMultiplier(
   state: GameSaveState,
   buffs?: ActiveBuffs,
   nowSec = 0,
 ): number {
-  const mods = getSkillModifiers(state);
-  const biome = getCurrentBiome(state);
   const activeSynergies = getActiveSynergies(state.bees);
   const goldenAlchemyBonus = activeSynergies.some((s) => s.id === 'golden_alchemy')
     ? 1.2
     : 1.0;
-  const honeyMarkActive = buffs ? buffs.honeyMarkUntil > nowSec : false;
-  const buffMult = honeyMarkActive ? 1.5 : 1.0;
-  return mods.alchemyMult * goldenAlchemyBonus * buffMult * biome.honeyMult;
+  const honeyMarkStacks = getActiveBuffStacks(buffs, 'honey_mark', nowSec);
+  const buffMult = 1 + honeyMarkStacks * 0.25;
+  return goldenAlchemyBonus * buffMult;
 }
 
 export function addPollen(
   state: GameSaveState,
   rawPollen: number,
-): { state: GameSaveState; added: number } {
-  const added = Math.max(0, rawPollen);
-  if (added <= 0) {
-    return { state, added: 0 };
+  color: PollenColor = 'white',
+): { state: GameSaveState; added: number; overflow: number; isFull: boolean } {
+  const capacity = getBackpackCapacity(state);
+  const cleanRaw = Math.max(0, rawPollen);
+  const spaceLeft = Math.max(0, capacity - state.pollen);
+  if (cleanRaw <= 0 || spaceLeft <= 0) {
+    return {
+      state,
+      added: 0,
+      overflow: cleanRaw,
+      isFull: state.pollen >= capacity,
+    };
   }
+  const added = Math.min(cleanRaw, spaceLeft);
+  const nextPollen = Math.min(capacity, state.pollen + added);
+  const overflow = Math.max(0, cleanRaw - added);
+  const prevColors = state.stats.pollenByColor ?? { white: 0, blue: 0, red: 0 };
   return {
     state: {
       ...state,
-      pollen: state.pollen + added,
+      pollen: nextPollen,
       stats: {
         ...state.stats,
         totalPollen: state.stats.totalPollen + added,
+        pollenByColor: {
+          ...prevColors,
+          [color]: prevColors[color] + added,
+        },
       },
     },
     added,
+    overflow,
+    isFull: nextPollen >= capacity - 0.01,
+  };
+}
+
+export function addColoredPollenBatch(
+  state: GameSaveState,
+  batch: Partial<PollenByColor>,
+): {
+  state: GameSaveState;
+  added: number;
+  addedByColor: PollenByColor;
+  isFull: boolean;
+} {
+  const w = Math.max(0, batch.white ?? 0);
+  const b = Math.max(0, batch.blue ?? 0);
+  const r = Math.max(0, batch.red ?? 0);
+  const rawTotal = w + b + r;
+  const capacity = getBackpackCapacity(state);
+  const spaceLeft = Math.max(0, capacity - state.pollen);
+
+  if (rawTotal <= 0 || spaceLeft <= 0) {
+    return {
+      state,
+      added: 0,
+      addedByColor: { white: 0, blue: 0, red: 0 },
+      isFull: state.pollen >= capacity,
+    };
+  }
+
+  const ratio = Math.min(1, spaceLeft / rawTotal);
+  const addW = w * ratio;
+  const addB = b * ratio;
+  const addR = r * ratio;
+  const added = addW + addB + addR;
+  const nextPollen = Math.min(capacity, state.pollen + added);
+  const prevColors = state.stats.pollenByColor ?? { white: 0, blue: 0, red: 0 };
+
+  return {
+    state: {
+      ...state,
+      pollen: nextPollen,
+      stats: {
+        ...state.stats,
+        totalPollen: state.stats.totalPollen + added,
+        pollenByColor: {
+          white: prevColors.white + addW,
+          blue: prevColors.blue + addB,
+          red: prevColors.red + addR,
+        },
+      },
+    },
+    added,
+    addedByColor: { white: addW, blue: addB, red: addR },
+    isFull: nextPollen >= capacity - 0.01,
   };
 }
 
@@ -560,7 +932,7 @@ export function addDirectHoney(
 ): GameSaveState {
   const gained = Math.max(0, Math.round(rawHoney));
   if (gained <= 0) return state;
-  const updated: GameSaveState = {
+  return {
     ...state,
     honey: state.honey + gained,
     stats: {
@@ -569,7 +941,6 @@ export function addDirectHoney(
       runHoney: (state.stats.runHoney ?? 0) + gained,
     },
   };
-  return syncUnlockedBiomes(updated).state;
 }
 
 export function convertPollenAmount(
@@ -585,101 +956,47 @@ export function convertPollenAmount(
   const mult = getConversionMultiplier(state, buffs, nowSec);
   const honeyGained = Math.max(1, Math.round(usable * mult));
   const remainingPollen = Math.max(0, state.pollen - usable);
-  const updated: GameSaveState = {
-    ...state,
-    pollen: remainingPollen < 0.05 ? 0 : remainingPollen,
-    honey: state.honey + honeyGained,
-    stats: {
-      ...state.stats,
-      totalHoney: state.stats.totalHoney + honeyGained,
-      runHoney: (state.stats.runHoney ?? 0) + honeyGained,
-    },
-  };
   return {
-    state: syncUnlockedBiomes(updated).state,
+    state: {
+      ...state,
+      pollen: remainingPollen < 0.05 ? 0 : remainingPollen,
+      honey: state.honey + honeyGained,
+      stats: {
+        ...state.stats,
+        totalHoney: state.stats.totalHoney + honeyGained,
+        runHoney: (state.stats.runHoney ?? 0) + honeyGained,
+      },
+    },
     honeyGained,
     pollenUsed: usable,
   };
 }
 
-export function buyBeeEgg(
-  state: GameSaveState,
-  speciesId: BeeSpeciesId,
-): { ok: boolean; state: GameSaveState; newBee?: OwnedBee } {
-  const cost = getEggCost(state, speciesId);
-  if (state.honey < cost) {
-    return { ok: false, state };
-  }
-  const newBee: OwnedBee = {
-    uid: `bee-${Date.now()}-${state.bees.length + 1}-${speciesId}`,
-    speciesId,
-    level: 1,
-    tier: 1,
-  };
-  return {
-    ok: true,
-    newBee,
-    state: {
-      ...state,
-      honey: state.honey - cost,
-      bees: [...state.bees, newBee],
-    },
-  };
-}
-
-export function upgradeIndividualBee(
-  state: GameSaveState,
-  beeUid: string,
-): { ok: boolean; hitMilestone: 10 | 25 | 50 | null; state: GameSaveState } {
-  const target = state.bees.find((b) => b.uid === beeUid);
-  if (!target) {
-    return { ok: false, hitMilestone: null, state };
-  }
-  const cost = getBeeLevelUpCost(target);
-  if (state.honey < cost) {
-    return { ok: false, hitMilestone: null, state };
-  }
-  const nextLvl = target.level + 1;
-  const hitMilestone =
-    nextLvl === 10 || nextLvl === 25 || nextLvl === 50 ? nextLvl : null;
-  return {
-    ok: true,
-    hitMilestone,
-    state: {
-      ...state,
-      honey: state.honey - cost,
-      bees: state.bees.map((b) =>
-        b.uid === beeUid ? { ...b, level: nextLvl } : b,
-      ),
-      stats: {
-        ...state.stats,
-        upgradesBought: state.stats.upgradesBought + 1,
-      },
-    },
-  };
-}
-
 export function getTabBadgeCounts(state: GameSaveState): TabBadgeCounts {
-  const eggAffordable = BEE_SPECIES_LIST.filter(
-    (sp) => state.honey >= getEggCost(state, sp.id),
+  const canBuySlot =
+    state.hiveSlots < MAX_HIVE_SLOTS && state.honey >= getHiveSlotCost(state.hiveSlots);
+  const canHatchInEmptySlot =
+    state.bees.length < state.hiveSlots &&
+    EGGS.some((e) => state.honey >= getEggPrice(state, e.id));
+  const canFeedBee =
+    state.treats > 0 && state.bees.some((b) => b.level < MAX_BEE_LEVEL);
+
+  const affordableTools = TOOLS.filter(
+    (t) => !state.unlockedTools.includes(t.id) && state.honey >= t.cost,
   ).length;
-  const mergeReady = getMergeableGroups(state.bees).length;
-  const beeLevelAffordable = state.bees.filter(
-    (b) => state.honey >= getBeeLevelUpCost(b),
+  const affordableBackpacks = BACKPACKS.filter(
+    (b) => !state.unlockedBackpacks.includes(b.id) && state.honey >= b.cost,
   ).length;
 
-  const skillAffordable = SKILL_TREE_NODES.filter(
-    (n) => isSkillUnlocked(state, n.id) && state.honey >= getSkillCost(state, n.id),
-  ).length;
-
-  const newLocations = state.unlockedBiomes.filter(
-    (id) => !state.seenBiomes.includes(id),
+  const newLocations = getUnlockedFields(state).filter(
+    (f) => !state.seenFields.includes(f.id),
   ).length;
 
   return {
-    swarm: eggAffordable + mergeReady + (beeLevelAffordable > 0 ? 1 : 0),
-    upgrades: skillAffordable,
-    world: newLocations,
+    swarm: (canHatchInEmptySlot ? 1 : 0) + (canBuySlot ? 1 : 0) + (canFeedBee ? 1 : 0),
+    shop: affordableTools + affordableBackpacks,
+    map: newLocations,
+    quests: 0,
     newLocations,
   };
 }
@@ -696,73 +1013,164 @@ export function formatNum(n: number): string {
 }
 
 export function serializeSaveState(state: GameSaveState): string {
-  return JSON.stringify(state);
+  return JSON.stringify({ ...state, saveVersion: 4 });
+}
+
+interface LegacySaveLike {
+  saveVersion?: number;
+  honey?: number;
+  pollen?: number;
+  backpackId?: string;
+  unlockedBackpacks?: string[];
+  toolId?: string;
+  unlockedTools?: string[];
+  hiveSlots?: number;
+  treats?: number;
+  starTreats?: number;
+  fieldId?: string;
+  discoveredFields?: string[];
+  seenFields?: string[];
+  biomeId?: string;
+  seenBiomes?: string[];
+  bees?: Array<{
+    uid?: string;
+    speciesId?: BeeSpeciesId;
+    level?: number;
+    xp?: number;
+    tier?: number;
+    gifted?: boolean;
+  }>;
+  stats?: Partial<GameSaveState['stats']> & {
+    netSwings?: number;
+    mergesDone?: number;
+  };
+  muted?: boolean;
 }
 
 export function deserializeSaveState(raw: string | null): GameSaveState {
   const base = createInitialSaveState();
   if (!raw) return base;
   try {
-    const parsed = JSON.parse(raw) as Partial<GameSaveState> & {
-      swarmUpgrades?: Partial<Record<string, number>>;
-      distanceRun?: number;
-    };
-    const migratedSkills = createEmptySkills();
-    if (parsed.swarmUpgrades) {
-      migratedSkills.wing_speed = parsed.swarmUpgrades.bee_speed ?? 0;
-      migratedSkills.hive_core = parsed.swarmUpgrades.bee_gather ?? 0;
-      migratedSkills.ability_resonance = parsed.swarmUpgrades.ability_power ?? 0;
-      migratedSkills.honey_alchemy = parsed.swarmUpgrades.honey_alchemy ?? 0;
-    }
-    if (parsed.skills) {
-      Object.assign(migratedSkills, parsed.skills);
-    }
+    const parsed = JSON.parse(raw) as LegacySaveLike;
 
-    const validBiome = BIOMES.some((b) => b.id === parsed.biomeId)
-      ? (parsed.biomeId as BiomeId)
-      : 'blue_field';
+    const unlockedBackpacks: BackpackId[] = Array.isArray(parsed.unlockedBackpacks)
+      ? parsed.unlockedBackpacks.filter((id): id is BackpackId => id in BACKPACK_BY_ID)
+      : ['pouch'];
+    if (!unlockedBackpacks.includes('pouch')) unlockedBackpacks.unshift('pouch');
+    const backpackId: BackpackId =
+      parsed.backpackId && parsed.backpackId in BACKPACK_BY_ID
+        ? (parsed.backpackId as BackpackId)
+        : 'pouch';
 
-    const unlockedBiomes =
-      Array.isArray(parsed.unlockedBiomes) && parsed.unlockedBiomes.length > 0
-        ? (parsed.unlockedBiomes.filter((id) =>
-            BIOMES.some((b) => b.id === id),
-          ) as BiomeId[])
-        : ['blue_field' as BiomeId];
-    if (!unlockedBiomes.includes('blue_field')) unlockedBiomes.unshift('blue_field');
+    const unlockedTools: ToolId[] = Array.isArray(parsed.unlockedTools)
+      ? parsed.unlockedTools.filter((id): id is ToolId => id in TOOL_BY_ID)
+      : ['scoop'];
+    if (!unlockedTools.includes('scoop')) unlockedTools.unshift('scoop');
+    const toolId: ToolId =
+      parsed.toolId && parsed.toolId in TOOL_BY_ID
+        ? (parsed.toolId as ToolId)
+        : 'scoop';
 
-    const seenBiomes =
-      Array.isArray(parsed.seenBiomes) && parsed.seenBiomes.length > 0
-        ? (parsed.seenBiomes.filter((id) =>
-            BIOMES.some((b) => b.id === id),
-          ) as BiomeId[])
-        : ['blue_field' as BiomeId];
+    const bees: OwnedBee[] =
+      Array.isArray(parsed.bees) && parsed.bees.length > 0
+        ? parsed.bees.slice(0, MAX_HIVE_SLOTS).map((b, idx) => {
+            const sp: BeeSpeciesId =
+              b.speciesId && b.speciesId in BEE_SPECIES ? b.speciesId : 'basic';
+            const legacyTier = typeof b.tier === 'number' && b.tier > 1 ? b.tier - 1 : 0;
+            const rawLevel = typeof b.level === 'number' && b.level >= 1 ? b.level : 1;
+            const clampedLvl = Math.min(MAX_BEE_LEVEL, rawLevel + legacyTier * 2);
+            return {
+              uid: b.uid || `bee-m-${idx}`,
+              speciesId: sp,
+              level: clampedLvl,
+              xp: typeof b.xp === 'number' && b.xp >= 0 ? b.xp : 0,
+              ...(b.gifted ? { gifted: true } : {}),
+            };
+          })
+        : base.bees;
 
-    const restored: GameSaveState = {
-      ...base,
-      ...parsed,
-      skills: migratedSkills,
+    const rawSlots =
+      typeof parsed.hiveSlots === 'number' && parsed.hiveSlots >= INITIAL_HIVE_SLOTS
+        ? parsed.hiveSlots
+        : INITIAL_HIVE_SLOTS;
+    const hiveSlots = Math.min(
+      MAX_HIVE_SLOTS,
+      Math.max(INITIAL_HIVE_SLOTS, bees.length, rawSlots),
+    );
+
+    const fieldId: FieldId =
+      parsed.fieldId && parsed.fieldId in FIELD_BY_ID
+        ? (parsed.fieldId as FieldId)
+        : 'dandelion';
+
+    const discoveredFields: FieldId[] =
+      Array.isArray(parsed.discoveredFields) && parsed.discoveredFields.length > 0
+        ? parsed.discoveredFields.filter((id): id is FieldId => id in FIELD_BY_ID)
+        : ['dandelion'];
+    if (!discoveredFields.includes('dandelion')) discoveredFields.unshift('dandelion');
+
+    const seenFields: FieldId[] =
+      Array.isArray(parsed.seenFields) && parsed.seenFields.length > 0
+        ? parsed.seenFields.filter((id): id is FieldId => id in FIELD_BY_ID)
+        : [...base.seenFields];
+
+    const capacity = getBackpack(backpackId).capacity;
+    const rawPollen =
+      typeof parsed.pollen === 'number' && parsed.pollen >= 0 ? parsed.pollen : 0;
+    const clampedPollen = Math.min(capacity, rawPollen);
+
+    const legacyTotalPollen = parsed.stats?.totalPollen ?? 0;
+    const rawByColor = parsed.stats?.pollenByColor;
+    const pollenByColor: PollenByColor =
+      rawByColor &&
+      typeof rawByColor.white === 'number' &&
+      typeof rawByColor.blue === 'number' &&
+      typeof rawByColor.red === 'number'
+        ? {
+            white: Math.max(0, rawByColor.white),
+            blue: Math.max(0, rawByColor.blue),
+            red: Math.max(0, rawByColor.red),
+          }
+        : {
+            white: legacyTotalPollen,
+            blue: 0,
+            red: 0,
+          };
+
+    return {
+      saveVersion: 4,
+      honey: typeof parsed.honey === 'number' && parsed.honey >= 0 ? parsed.honey : 0,
+      pollen: clampedPollen,
+      backpackId,
+      unlockedBackpacks,
+      toolId,
+      unlockedTools,
+      hiveSlots,
+      treats: typeof parsed.treats === 'number' && parsed.treats >= 0 ? parsed.treats : base.treats,
+      starTreats:
+        typeof parsed.starTreats === 'number' && parsed.starTreats >= 0
+          ? parsed.starTreats
+          : 0,
+      bees,
+      fieldId,
+      discoveredFields,
+      seenFields,
       stats: {
-        ...base.stats,
-        ...(parsed.stats ?? {}),
+        totalPollen: legacyTotalPollen,
+        pollenByColor,
+        totalHoney: parsed.stats?.totalHoney ?? 0,
         runHoney: parsed.stats?.runHoney ?? parsed.stats?.totalHoney ?? 0,
+        abilitiesTriggered: parsed.stats?.abilitiesTriggered ?? 0,
+        upgradesBought: parsed.stats?.upgradesBought ?? 0,
+        toolSwings: parsed.stats?.toolSwings ?? parsed.stats?.netSwings ?? 0,
+        synergiesTriggered: parsed.stats?.synergiesTriggered ?? 0,
+        distanceWalked: parsed.stats?.distanceWalked ?? 0,
         bearBossDefeats: parsed.stats?.bearBossDefeats ?? 0,
+        eggsHatched: parsed.stats?.eggsHatched ?? 0,
+        treatsFed: parsed.stats?.treatsFed ?? 0,
       },
-      bees:
-        Array.isArray(parsed.bees) && parsed.bees.length > 0
-          ? parsed.bees.map((b) => ({
-              ...b,
-              tier: typeof b.tier === 'number' && b.tier >= 1 ? b.tier : 1,
-            }))
-          : base.bees,
-      unlockedNets:
-        Array.isArray(parsed.unlockedNets) && parsed.unlockedNets.length > 0
-          ? parsed.unlockedNets
-          : base.unlockedNets,
-      biomeId: validBiome,
-      unlockedBiomes,
-      seenBiomes,
+      muted: Boolean(parsed.muted),
     };
-    return syncUnlockedBiomes(restored).state;
   } catch {
     return base;
   }
