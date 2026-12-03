@@ -363,6 +363,7 @@ export function createInitialSaveState(): GameSaveState {
       treatsFed: 0,
     },
     muted: false,
+    screenShake: true,
   };
 }
 
@@ -1843,6 +1844,7 @@ interface LegacySaveLike {
     mergesDone?: number;
   };
   muted?: boolean;
+  screenShake?: boolean;
 }
 
 export function deserializeSaveState(raw: string | null): GameSaveState {
@@ -2063,6 +2065,7 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
         treatsFed: parsed.stats?.treatsFed ?? 0,
       },
       muted: Boolean(parsed.muted),
+      screenShake: parsed.screenShake !== false,
     };
   } catch {
     return base;

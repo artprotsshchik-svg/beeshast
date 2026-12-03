@@ -135,12 +135,12 @@ export const BeeAvatarIcon: React.FC<{
   const sp = BEE_SPECIES[speciesId];
   return (
     <div
-      className={`relative rounded-xl overflow-hidden border-2 shadow-md flex items-center justify-center ${
+      className={`relative rounded-xl overflow-hidden border-[2.5px] shadow-sm flex items-center justify-center ${
         gifted
-          ? 'bg-gradient-to-br from-[#3B2A06] via-[#1C1109] to-[#3B2A06] ring-2 ring-yellow-300/60'
-          : 'bg-[#1C1109]'
+          ? 'bg-gradient-to-br from-[#FEF08A] via-[#FFFBEB] to-[#FDE047] ring-2 ring-amber-400'
+          : 'bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7]'
       } ${className}`}
-      style={{ borderColor: gifted ? '#FDE047' : sp.accentColor }}
+      style={{ borderColor: gifted ? '#CA8A04' : sp.accentColor }}
       title={gifted ? `Одарённая ${sp.name}` : sp.name}
     >
       <svg viewBox="0 0 40 40" className="w-[88%] h-[88%]" aria-hidden="true">
@@ -173,7 +173,7 @@ export const BeeAvatarIcon: React.FC<{
           height="19"
           rx="5"
           fill={sp.bodyColor}
-          stroke={gifted ? '#FEF08A' : OUTLINE}
+          stroke={gifted ? '#CA8A04' : OUTLINE}
           strokeWidth="2"
         />
         {/* Stripes */}
@@ -219,7 +219,7 @@ export const BeeAvatarIcon: React.FC<{
         )}
       </svg>
       {gifted && (
-        <span className="absolute top-0.5 right-0.5 text-[10px] leading-none font-extrabold text-yellow-300 drop-shadow">
+        <span className="absolute top-0.5 right-0.5 text-[10px] leading-none font-extrabold text-amber-600 drop-shadow">
           ★
         </span>
       )}
@@ -364,18 +364,18 @@ export const CircularBuffBadge: React.FC<{
 
   return (
     <div
-      className="flex items-center gap-2 bg-[#120A05]/95 bg-honeycomb border-2 rounded-2xl px-2.5 py-1.5 shadow-[0_8px_20px_rgba(0,0,0,0.65)] backdrop-blur-sm"
+      className="animate-buff-in flex items-center gap-1.5 bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] border-[2.5px] rounded-2xl px-2 py-1 shadow-[0_3px_0_rgba(45,27,14,0.28)]"
       style={{ borderColor: color }}
       title={`${label} ×${stacks}`}
     >
-      <div className="relative w-9 h-9 flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 38 38" className="w-9 h-9 -rotate-90" aria-hidden="true">
+      <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
+        <svg viewBox="0 0 38 38" className="w-8 h-8 -rotate-90" aria-hidden="true">
           <circle
             cx="19"
             cy="19"
             r={r}
-            fill="rgba(12, 7, 3, 0.92)"
-            stroke="rgba(255, 255, 255, 0.2)"
+            fill="#3B2313"
+            stroke="rgba(255, 255, 255, 0.25)"
             strokeWidth="3.5"
           />
           <circle
@@ -393,22 +393,12 @@ export const CircularBuffBadge: React.FC<{
         <div className="absolute inset-0 flex items-center justify-center">
           {icon}
         </div>
-        {stacks > 1 && (
-          <span className="absolute -top-1 -right-1 px-1 rounded-full bg-amber-300 text-[#120A05] border border-[#120A05] font-num font-extrabold text-[10px] leading-tight">
-            ×{stacks}
-          </span>
-        )}
+        <span className="absolute -top-1 -right-1 px-1 rounded-full bg-amber-300 text-[#2D1B0E] border-[1.5px] border-[#2D1B0E] font-num font-extrabold text-[10px] leading-tight shadow-xs">
+          ×{stacks}
+        </span>
       </div>
-      <div className="pr-0.5 leading-tight">
-        <div className="text-[11px] font-bold text-white whitespace-nowrap flex items-center gap-1">
-          <span>{label}</span>
-          {stacks === 1 && (
-            <span className="font-num text-[10px] text-amber-200">×1</span>
-          )}
-        </div>
-        <div className="text-xs font-extrabold font-num" style={{ color }}>
-          {sec.toFixed(1)}с
-        </div>
+      <div className="pr-1 font-num font-extrabold text-xs text-[#3B2313] leading-none">
+        {sec.toFixed(0)}с
       </div>
     </div>
   );
@@ -438,7 +428,7 @@ export const BearAvatarIcon: React.FC<{
   const bear = BEAR_BY_ID[bearId];
   return (
     <div
-      className={`rounded-2xl overflow-hidden border-2 bg-[#1C1109] flex items-center justify-center shrink-0 shadow ${className}`}
+      className={`rounded-2xl overflow-hidden border-[2.5px] bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] flex items-center justify-center shrink-0 shadow-sm ${className}`}
       style={{ borderColor: bear.accentColor }}
     >
       <svg viewBox="0 0 40 40" className="w-[90%] h-[90%]" aria-hidden="true">

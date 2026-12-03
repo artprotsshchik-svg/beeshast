@@ -539,6 +539,7 @@ export interface GameSaveState {
   fieldBoosterFieldId: FieldId | null;
   stats: GameStats;
   muted: boolean;
+  screenShake?: boolean;
 }
 
 export interface TabBadgeCounts {

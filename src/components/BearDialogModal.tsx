@@ -43,27 +43,24 @@ export const BearDialogModal: React.FC<BearDialogModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 pointer-events-auto"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-[#1E3A1E]/45 backdrop-blur-xs p-4 pointer-events-auto"
       role="dialog"
       aria-modal="true"
       aria-label={bear.name}
     >
       <div
-        className="w-full max-w-lg rounded-3xl bg-[#120A05] bg-honeycomb border-2 shadow-[0_24px_60px_rgba(0,0,0,0.85)] overflow-hidden"
+        className="w-full max-w-lg rounded-3xl bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] bg-honeycomb border-[3px] shadow-[0_8px_0_rgba(146,64,14,0.42),0_24px_55px_rgba(45,27,14,0.4)] overflow-hidden text-[#3B2313]"
         style={{ borderColor: bear.accentColor }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-5 py-4 bg-[#0D0703] border-b border-amber-400/25">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 bg-gradient-to-b from-[#FDE68A] to-[#FCD34D] border-b-[3px] border-[#D97706]">
           <div className="flex items-center gap-3.5 min-w-0">
             <BearAvatarIcon bearId={bearId} className="w-14 h-14" />
             <div className="min-w-0">
-              <div
-                className="text-xs font-extrabold uppercase tracking-wider"
-                style={{ color: bear.accentColor }}
-              >
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#92400E]">
                 {bear.role} · Выполнено: {view.completedCount}
               </div>
-              <h2 className="font-display font-bold text-xl text-white truncate">
+              <h2 className="font-display font-extrabold text-xl text-white text-stroke-dark truncate">
                 {bear.name}
               </h2>
             </div>
@@ -72,7 +69,7 @@ export const BearDialogModal: React.FC<BearDialogModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Закрыть диалог"
-            className="w-9 h-9 flex items-center justify-center rounded-xl text-amber-100 hover:bg-amber-400/20 cursor-pointer shrink-0"
+            className="w-10 h-10 flex items-center justify-center rounded-2xl bg-white border-2 border-[#92400E] text-[#3B2313] hover:bg-amber-50 cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -80,18 +77,18 @@ export const BearDialogModal: React.FC<BearDialogModalProps> = ({
 
         {/* Body */}
         <div className="p-5 space-y-4">
-          <div className="p-3.5 rounded-2xl bg-[#1E130B] border border-amber-400/35 text-sm text-amber-50 leading-relaxed">
+          <div className="p-4 rounded-2xl bg-white border-[2.5px] border-[#D97706] text-sm font-semibold text-[#3B2313] leading-relaxed shadow-2xs">
             «{dialogueText}»
           </div>
 
           {view.quest ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="font-display font-bold text-base text-white">
+                <div className="font-display font-extrabold text-base text-[#3B2313]">
                   Задание: {view.quest.title}
                 </div>
                 {view.isComplete && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-400 text-emerald-300 text-xs font-extrabold">
+                  <span className="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-emerald-500 text-white border-2 border-[#14532D] text-xs font-extrabold">
                     <Check className="w-3.5 h-3.5" />
                     Готово!
                   </span>
@@ -106,24 +103,24 @@ export const BearDialogModal: React.FC<BearDialogModalProps> = ({
                   return (
                     <div
                       key={obj.id}
-                      className={`p-3 rounded-2xl border ${
+                      className={`p-3 rounded-2xl border-2 ${
                         done
-                          ? 'bg-[#112419] border-emerald-400/60'
-                          : 'bg-[#191008] border-amber-400/30'
+                          ? 'bg-[#ECFDF5] border-emerald-500'
+                          : 'bg-white border-[#D97706]/70'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                        <span className={done ? 'font-bold text-emerald-200' : 'font-bold text-amber-100'}>
+                        <span className={done ? 'font-extrabold text-emerald-900' : 'font-extrabold text-[#3B2313]'}>
                           {obj.label}
                         </span>
-                        <span className="font-num font-extrabold text-white shrink-0">
+                        <span className="font-num font-extrabold text-[#92400E] shrink-0">
                           {formatNum(cur)} / {formatNum(obj.target)}
                         </span>
                       </div>
-                      <div className="w-full h-2 bg-[#0D0703] rounded-full overflow-hidden">
+                      <div className="w-full h-2.5 bg-[#E7DEC8] rounded-full overflow-hidden border border-[#92400E]/30">
                         <div
                           className={`h-full transition-[width] duration-150 ${
-                            done ? 'bg-emerald-400' : 'bg-amber-400'
+                            done ? 'bg-emerald-500' : 'bg-amber-500'
                           }`}
                           style={{ width: `${pct}%` }}
                         />
@@ -134,41 +131,41 @@ export const BearDialogModal: React.FC<BearDialogModalProps> = ({
               </div>
 
               {/* Rewards */}
-              <div className="p-3 rounded-2xl bg-[#160E07] border border-amber-400/25 space-y-1.5">
-                <div className="text-[11px] font-extrabold text-amber-300 uppercase tracking-wide flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Награда за выполнение</span>
+              <div className="p-3.5 rounded-2xl bg-white border-2 border-[#D97706] space-y-2">
+                <div className="text-xs font-display font-extrabold text-[#92400E] uppercase tracking-wide flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-amber-500" />
+                  <span>Награда</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5 text-xs font-bold font-num">
+                <div className="flex flex-wrap gap-1.5 text-xs font-extrabold font-num">
                   {view.quest.reward.honey ? (
-                    <span className="px-2.5 py-1 rounded-xl bg-amber-400/15 border border-amber-400/40 text-amber-200">
+                    <span className="px-2.5 py-1 rounded-xl bg-amber-100 border-2 border-amber-400 text-[#78350F]">
                       +{formatNum(view.quest.reward.honey)} мёда
                     </span>
                   ) : null}
                   {view.quest.reward.treats ? (
-                    <span className="px-2.5 py-1 rounded-xl bg-emerald-400/15 border border-emerald-400/40 text-emerald-200">
+                    <span className="px-2.5 py-1 rounded-xl bg-emerald-100 border-2 border-emerald-400 text-emerald-900">
                       +{view.quest.reward.treats} угощ.
                     </span>
                   ) : null}
                   {view.quest.reward.tickets ? (
-                    <span className="px-2.5 py-1 rounded-xl bg-yellow-400/15 border border-yellow-400/40 text-yellow-200">
-                      +{view.quest.reward.tickets} билетов
+                    <span className="px-2.5 py-1 rounded-xl bg-yellow-100 border-2 border-yellow-400 text-amber-900">
+                      +{view.quest.reward.tickets} 🎫
                     </span>
                   ) : null}
                   {view.quest.reward.eggId ? (
-                    <span className="px-2.5 py-1 rounded-xl bg-sky-400/15 border border-sky-400/50 text-sky-200">
+                    <span className="px-2.5 py-1 rounded-xl bg-sky-100 border-2 border-sky-400 text-sky-900">
                       🥚 {EGG_BY_ID[view.quest.reward.eggId].name}
                     </span>
                   ) : null}
                   {view.quest.reward.starTreats ? (
-                    <span className="px-2.5 py-1 rounded-xl bg-yellow-300/20 border border-yellow-300 text-yellow-200">
+                    <span className="px-2.5 py-1 rounded-xl bg-yellow-200 border-2 border-amber-500 text-amber-950">
                       ★ Звёздное угощение ×{view.quest.reward.starTreats}
                     </span>
                   ) : null}
                   {rewardItems.map((label) => (
                     <span
                       key={label}
-                      className="px-2.5 py-1 rounded-xl bg-rose-400/15 border border-rose-400/40 text-rose-200"
+                      className="px-2.5 py-1 rounded-xl bg-rose-100 border-2 border-rose-400 text-rose-900"
                     >
                       {label}
                     </span>
@@ -182,7 +179,7 @@ export const BearDialogModal: React.FC<BearDialogModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl bg-[#24160C] hover:bg-[#311E10] border border-amber-400/35 text-amber-100 text-xs font-display font-bold cursor-pointer"
+              className="px-4 py-2.5 rounded-2xl bg-white hover:bg-amber-50 border-2 border-[#92400E] text-[#3B2313] text-xs font-display font-extrabold cursor-pointer"
             >
               Закрыть
             </button>
@@ -190,9 +187,9 @@ export const BearDialogModal: React.FC<BearDialogModalProps> = ({
               <button
                 type="button"
                 onClick={() => onClaimQuest(bearId)}
-                className="px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-[#052E16] text-xs font-display font-extrabold cursor-pointer shadow-lg"
+                className="px-5 py-2.5 rounded-2xl bg-gradient-to-b from-[#4ADE80] to-[#16A34A] hover:brightness-105 text-white text-stroke-sm border-[3px] border-[#14532D] shadow-[0_3px_0_#166534] text-xs font-display font-extrabold cursor-pointer"
               >
-                Сдать квест и забрать награду!
+                Забрать награду!
               </button>
             )}
           </div>

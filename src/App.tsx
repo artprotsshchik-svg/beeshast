@@ -670,6 +670,15 @@ export default function App() {
             setPhase('title');
           }}
           onReset={handleResetProgress}
+          onToggleMute={() =>
+            updateSave((prev) => ({ ...prev, muted: !prev.muted }))
+          }
+          onToggleScreenShake={() =>
+            updateSave((prev) => ({
+              ...prev,
+              screenShake: prev.screenShake === false,
+            }))
+          }
         />
       )}
     </main>

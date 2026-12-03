@@ -36,7 +36,7 @@ class SoundEngine {
     const jitter = 0.92 + Math.random() * 0.16;
     osc.frequency.setValueAtTime(520 * pitchScale * jitter, now);
     osc.frequency.exponentialRampToValueAtTime(760 * pitchScale * jitter, now + 0.06);
-    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.setValueAtTime(0.04, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -51,14 +51,73 @@ class SoundEngine {
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(280, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.1);
-    gain.gain.setValueAtTime(0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.frequency.setValueAtTime(300, now);
+    osc.frequency.exponentialRampToValueAtTime(145, now + 0.095);
+    gain.gain.setValueAtTime(0.05, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.12);
+    osc.stop(now + 0.11);
+  }
+
+  public playTokenPickup() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [660, 988].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const t = now + i * 0.045;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.045, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.13);
+    });
+  }
+
+  public playSellHoney() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.05;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.05, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.24);
+    });
+  }
+
+  public playGateOpen() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const notes = [440, 554.37, 659.25, 880];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.065;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.055, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
   }
 
   public playAbility(kind: 'bomb' | 'bolt' | 'buff') {
@@ -81,7 +140,7 @@ class SoundEngine {
       if (kind === 'bomb') {
         osc.frequency.exponentialRampToValueAtTime(55, t + 0.22);
       }
-      gain.gain.setValueAtTime(kind === 'bomb' ? 0.075 : 0.055, t);
+      gain.gain.setValueAtTime(kind === 'bomb' ? 0.058 : 0.048, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -100,7 +159,7 @@ class SoundEngine {
     const base = 680 + Math.random() * 240;
     osc.frequency.setValueAtTime(base, now);
     osc.frequency.exponentialRampToValueAtTime(base * 1.25, now + 0.07);
-    gain.gain.setValueAtTime(0.04, now);
+    gain.gain.setValueAtTime(0.036, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -119,7 +178,7 @@ class SoundEngine {
       osc.type = 'triangle';
       const t = now + idx * 0.06;
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.06, t);
+      gain.gain.setValueAtTime(0.052, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -137,7 +196,7 @@ class SoundEngine {
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(190, now);
     osc.frequency.exponentialRampToValueAtTime(75, now + 0.08);
-    gain.gain.setValueAtTime(0.055, now);
+    gain.gain.setValueAtTime(0.048, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -154,7 +213,7 @@ class SoundEngine {
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(160, now);
     osc.frequency.exponentialRampToValueAtTime(65, now + 0.16);
-    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.setValueAtTime(0.058, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -172,7 +231,7 @@ class SoundEngine {
       osc.type = 'sine';
       const t = now + i * 0.04;
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.05, t);
+      gain.gain.setValueAtTime(0.045, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -192,7 +251,7 @@ class SoundEngine {
       osc.type = 'triangle';
       const t = now + idx * 0.055;
       osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.065, t);
+      gain.gain.setValueAtTime(0.055, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
       osc.connect(gain);
       gain.connect(ctx.destination);

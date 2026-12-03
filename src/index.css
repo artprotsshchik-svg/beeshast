@@ -15,8 +15,8 @@
     padding: 0;
     overflow: hidden;
     font-family: var(--font-body);
-    background-color: #162419;
-    color: #fffbeb;
+    background-color: #2c6e2f;
+    color: #3b2313;
     user-select: none;
     -webkit-font-smoothing: antialiased;
   }
@@ -31,15 +31,64 @@
 }
 
 .bg-honeycomb {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='49' viewBox='0 0 28 49'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%23f59e0b' fill-opacity='0.07'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.98-7.5V0h-2v6.35L0 12.69v2.3zm0 18.5L12.98 41v8h-2v-6.85L0 35.81v-2.3zM15 0v7.5L27.99 15H28v-2.31h-.01L17 6.35V0h-2zm0 49v-8l12.99-7.5H28v2.31h-.01L17 42.15V49h-2z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='49' viewBox='0 0 28 49'%3E%3Cg fill-rule='evenodd'%3E%3Cg fill='%23d97706' fill-opacity='0.09'%3E%3Cpath d='M13.99 9.25l13 7.5v15l-13 7.5L1 31.75v-15l12.99-7.5zM3 17.9v12.7l10.99 6.34 11-6.35V17.9l-11-6.34L3 17.9zM0 15l12.98-7.5V0h-2v6.35L0 12.69v2.3zm0 18.5L12.98 41v8h-2v-6.85L0 35.81v-2.3zM15 0v7.5L27.99 15H28v-2.31h-.01L17 6.35V0h-2zm0 49v-8l12.99-7.5H28v2.31h-.01L17 42.15V49h-2z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
 }
 
 .text-stroke-dark {
   paint-order: stroke fill;
-  -webkit-text-stroke: 3px rgba(36, 22, 10, 0.9);
+  -webkit-text-stroke: 4px #2d1b0e;
+  filter: drop-shadow(0 2px 0 rgba(45, 27, 14, 0.45));
 }
 
 .text-stroke-sm {
   paint-order: stroke fill;
-  -webkit-text-stroke: 2px rgba(36, 22, 10, 0.85);
+  -webkit-text-stroke: 2.5px #2d1b0e;
+}
+
+.rbx-panel {
+  background: linear-gradient(180deg, #fffdf6 0%, #fef3c7 100%);
+  border: 3px solid #92400e;
+  box-shadow:
+    0 5px 0 rgba(146, 64, 14, 0.35),
+    0 12px 28px rgba(45, 27, 14, 0.28);
+}
+
+.rbx-card {
+  background: linear-gradient(180deg, #ffffff 0%, #fffbeb 100%);
+  border: 2.5px solid #d97706;
+  box-shadow: 0 3px 0 rgba(180, 83, 9, 0.18);
+}
+
+@keyframes buff-enter {
+  0% {
+    opacity: 0;
+    transform: translateX(-16px) scale(0.84);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(2px) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.animate-buff-in {
+  animation: buff-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes banner-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-banner-pop {
+  animation: banner-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }

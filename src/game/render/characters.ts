@@ -1,0 +1,1084 @@
+import {
+  BEARS,
+  BEE_SPECIES,
+  BELT_BY_ID,
+  BOOTS_BY_ID,
+  BOSS_BY_ID,
+  HIVE_PLAZA,
+  MASK_BY_ID,
+  MAX_HIVE_SLOTS,
+  MOBS,
+} from '../catalog';
+import {
+  getActiveBuffStacks,
+  getBackpack,
+  getBackpackCapacity,
+  getBearQuestView,
+  getCurrentTool,
+} from '../logic';
+import { HIVE_ZONE_RADIUS, THEME } from '../theme';
+import type { ActiveBuffs, BearId, GameSaveState, PollenByColor, ToolDef } from '../types';
+import type { BeeActor, BossEntity, FlowerEntity, MobEntity } from './types';
+
+function drawEquippedToolSprite(
+  ctx: CanvasRenderingContext2D,
+  hx: number,
+  hy: number,
+  tool: ToolDef,
+  swingProg: number,
+) {
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(-0.48 + swingProg * 1.25);
+
+  // Smooth plastic handle (zero dark outline)
+  ctx.fillStyle = tool.handleColor;
+  ctx.beginPath();
+  ctx.roundRect(-2.2, -19, 4.4, 24, 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.beginPath();
+  ctx.roundRect(-1.4, -18, 1.5, 21, 1);
+  ctx.fill();
+
+  if (tool.id === 'scoop' || tool.id === 'super_scooper') {
+    const sz = tool.id === 'super_scooper' ? 10.5 : 7.5;
+    ctx.fillStyle = tool.color;
+    ctx.beginPath();
+    ctx.ellipse(0, -22, sz, sz * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(-sz * 0.22, -23.5, sz * 0.45, sz * 0.28, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tool.id === 'rake') {
+    ctx.fillStyle = tool.color;
+    ctx.beginPath();
+    ctx.roundRect(-11, -22, 22, 4.5, 2);
+    ctx.fill();
+    for (let t = -8.5; t <= 8.5; t += 4.25) {
+      ctx.beginPath();
+      ctx.roundRect(t - 1.2, -27.5, 2.4, 6, 1);
+      ctx.fill();
+    }
+  } else if (tool.id === 'clippers') {
+    ctx.fillStyle = tool.color;
+    ctx.beginPath();
+    ctx.moveTo(-2.5, -17);
+    ctx.lineTo(-8, -29);
+    ctx.lineTo(0, -24);
+    ctx.lineTo(8, -29);
+    ctx.lineTo(2.5, -17);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.beginPath();
+    ctx.arc(0, -21, 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tool.id === 'magnet') {
+    ctx.strokeStyle = tool.color;
+    ctx.lineWidth = 4.8;
+    ctx.lineCap = 'butt';
+    ctx.beginPath();
+    ctx.arc(0, -22, 7.5, Math.PI, 0);
+    ctx.stroke();
+    ctx.fillStyle = THEME.characters.magnetTips;
+    ctx.beginPath();
+    ctx.roundRect(-10, -22, 4.8, 5, 1.5);
+    ctx.roundRect(5.2, -22, 4.8, 5, 1.5);
+    ctx.fill();
+  } else if (tool.id === 'vacuum') {
+    ctx.fillStyle = tool.color;
+    ctx.beginPath();
+    ctx.roundRect(-5.5, -23, 11, 13, 3.5);
+    ctx.fill();
+    ctx.fillStyle = THEME.characters.vacuumNozzle;
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -23);
+    ctx.lineTo(-9, -32);
+    ctx.lineTo(9, -32);
+    ctx.lineTo(4.5, -23);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+export function drawPlayer(
+  ctx: CanvasRenderingContext2D,
+  save: GameSaveState,
+  buffs: ActiveBuffs,
+  playerX: number,
+  playerY: number,
+  playerFacing: 1 | -1,
+  isWalking: boolean,
+  walkSpeedRatio: number,
+  runCycle: number,
+  scaleX: number,
+  scaleY: number,
+  backpackPulse: number,
+  swingAnimTimer: number,
+  swingAnimDuration: number,
+  elapsedSec: number,
+  backpackPollenColors: PollenByColor,
+) {
+  const walkBob = isWalking
+    ? Math.abs(Math.sin(runCycle)) * -5 * walkSpeedRatio
+    : Math.sin(elapsedSec * 2.6) * -1.2;
+  const legSwing = isWalking ? Math.sin(runCycle) * 7.5 * walkSpeedRatio : 0;
+  const backpack = getBackpack(save.backpackId);
+  const tool = getCurrentTool(save);
+  const cap = getBackpackCapacity(save);
+  const fillRatio = Math.max(0, Math.min(1, save.pollen / Math.max(1, cap)));
+
+  const pollenMarkActive =
+    getActiveBuffStacks(buffs, 'pollen_mark', elapsedSec) > 0 ||
+    getActiveBuffStacks(buffs, 'inspire', elapsedSec) > 0;
+  const honeyMarkActive = getActiveBuffStacks(buffs, 'honey_mark', elapsedSec) > 0;
+
+  ctx.save();
+  ctx.translate(playerX, playerY);
+
+  // Soft ground shadow proportional to 1.5x Roblox hero scale
+  ctx.fillStyle = THEME.characters.playerShadow;
+  ctx.beginPath();
+  ctx.ellipse(0, 22, THEME.scales.playerShadowRx, THEME.scales.playerShadowRy, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (pollenMarkActive) {
+    ctx.strokeStyle = THEME.effects.pollenMarkAura;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 44, 24, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (honeyMarkActive) {
+    ctx.strokeStyle = THEME.effects.honeyMarkAura;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.ellipse(0, -20, 38, 42, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.translate(0, walkBob);
+  ctx.scale(playerFacing * THEME.scales.player * scaleX, THEME.scales.player * scaleY);
+
+  // Blocky Backpack with visible segmented White / Blue / Red pollen fill
+  const packScale = 1 + backpackPulse * 0.12;
+  ctx.save();
+  ctx.translate(-12, -13);
+  ctx.scale(packScale, packScale);
+  const packW =
+    backpack.id === 'pouch'
+      ? 12
+      : backpack.id === 'jar'
+        ? 14
+        : backpack.id === 'compressor'
+          ? 18
+          : 15;
+  const packH =
+    backpack.id === 'pouch'
+      ? 20
+      : backpack.id === 'mega_jug' || backpack.id === 'compressor'
+        ? 28
+        : 24;
+
+  ctx.fillStyle = backpack.color;
+  ctx.beginPath();
+  ctx.roundRect(
+    -packW * 0.5 - 1,
+    -packH * 0.5,
+    packW,
+    packH,
+    backpack.id === 'jar' ? 7 : 4.5,
+  );
+  ctx.fill();
+
+  // Top plastic rim on backpack
+  ctx.fillStyle = backpack.accentColor;
+  ctx.beginPath();
+  ctx.roundRect(-packW * 0.5, -packH * 0.5, packW - 2, 4, 2);
+  ctx.fill();
+
+  // Glass window showing colored pollen layers (white / blue / red)
+  const winX = -4;
+  const winY = -packH * 0.5 + 5;
+  const winW = 7;
+  const winH = packH - 9;
+  ctx.fillStyle = THEME.characters.backpackWindowBg;
+  ctx.beginPath();
+  ctx.roundRect(winX, winY, winW, winH, 2);
+  ctx.fill();
+
+  if (fillRatio > 0.01) {
+    const filledH = Math.max(2, winH * fillRatio);
+    const totalColor =
+      backpackPollenColors.white + backpackPollenColors.blue + backpackPollenColors.red;
+    if (totalColor > 0.01) {
+      const wFrac = backpackPollenColors.white / totalColor;
+      const bFrac = backpackPollenColors.blue / totalColor;
+      const rFrac = backpackPollenColors.red / totalColor;
+      let cursorY = winY + winH;
+      const segs: Array<{ frac: number; color: string }> = [
+        { frac: wFrac, color: '#FFFFFF' },
+        { frac: bFrac, color: '#38BDF8' },
+        { frac: rFrac, color: '#FB7185' },
+      ];
+      for (const seg of segs) {
+        const sh = filledH * seg.frac;
+        if (sh < 0.5) continue;
+        cursorY -= sh;
+        ctx.fillStyle = seg.color;
+        ctx.fillRect(winX + 0.5, cursorY, winW - 1, sh + 0.4);
+      }
+    } else {
+      ctx.fillStyle = '#FACC15';
+      ctx.fillRect(winX + 0.5, winY + winH - filledH, winW - 1, filledH);
+    }
+  }
+
+  // Gloss strip on backpack window
+  ctx.fillStyle = THEME.characters.backpackGloss;
+  ctx.fillRect(winX + 1, winY + 1, 2, winH - 2);
+  ctx.restore();
+
+  // Blocky Roblox Legs + Boots
+  const equippedBoots = save.bootsId ? BOOTS_BY_ID[save.bootsId] : null;
+  ctx.fillStyle = '#475569';
+  ctx.beginPath();
+  ctx.roundRect(-7.5, 4 - legSwing * 0.15, 6.2, 11.5 + legSwing * 0.3, 2.5);
+  ctx.roundRect(1.5, 4 + legSwing * 0.15, 6.2, 11.5 - legSwing * 0.3, 2.5);
+  ctx.fill();
+
+  if (equippedBoots) {
+    ctx.fillStyle = equippedBoots.color;
+    ctx.beginPath();
+    ctx.roundRect(-8 - legSwing * 0.45, 11.5, 7.5, 5.5, 2.2);
+    ctx.roundRect(1 + legSwing * 0.45, 11.5, 7.5, 5.5, 2.2);
+    ctx.fill();
+    ctx.fillStyle = equippedBoots.accentColor;
+    ctx.fillRect(-7 - legSwing * 0.45, 11.8, 5.5, 1.8);
+    ctx.fillRect(2 + legSwing * 0.45, 11.8, 5.5, 1.8);
+  } else {
+    ctx.fillStyle = '#78350F';
+    ctx.beginPath();
+    ctx.roundRect(-8 - legSwing * 0.45, 12, 7.2, 5, 2);
+    ctx.roundRect(1 + legSwing * 0.45, 12, 7.2, 5, 2);
+    ctx.fill();
+  }
+
+  // Back arm (subtle depth)
+  ctx.fillStyle = THEME.characters.playerTunicShade;
+  ctx.beginPath();
+  ctx.roundRect(-12, -17 - legSwing * 0.25, 5.5, 13, 2.5);
+  ctx.fill();
+
+  // Blocky Roblox Torso
+  ctx.fillStyle = THEME.characters.playerTunic;
+  ctx.beginPath();
+  ctx.roundRect(-10, -21, 20, 26, 5);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.beginPath();
+  ctx.roundRect(-8.5, -19.5, 17, 6, 3);
+  ctx.fill();
+
+  // Belt & Suspenders
+  const equippedBelt = save.beltId ? BELT_BY_ID[save.beltId] : null;
+  ctx.fillStyle = equippedBelt ? equippedBelt.color : THEME.characters.playerDefaultBelt;
+  ctx.beginPath();
+  ctx.roundRect(-10, -3.5, 20, 5, 2);
+  ctx.fill();
+  ctx.fillRect(-2.2, -20.5, 4.4, 17);
+  if (equippedBelt) {
+    ctx.fillStyle = equippedBelt.accentColor;
+    ctx.beginPath();
+    ctx.roundRect(-3.8, -4, 7.6, 6, 2);
+    ctx.fill();
+  }
+
+  // Blocky Roblox Head (smooth rounded square)
+  ctx.fillStyle = THEME.characters.playerSkinShade;
+  ctx.beginPath();
+  ctx.roundRect(-7.5, -38, 18.5, 17.5, 5.5);
+  ctx.fill();
+
+  ctx.fillStyle = THEME.characters.playerSkin;
+  ctx.beginPath();
+  ctx.roundRect(-7.5, -39, 18, 16.5, 5.5);
+  ctx.fill();
+
+  // Mask or Beekeeper Cap
+  const equippedMask = save.maskId ? MASK_BY_ID[save.maskId] : null;
+  if (equippedMask) {
+    ctx.fillStyle = equippedMask.color;
+    ctx.beginPath();
+    ctx.roundRect(-7, -39.5, 18, 15, 5.5);
+    ctx.fill();
+    ctx.fillStyle = equippedMask.accentColor;
+    ctx.beginPath();
+    ctx.roundRect(1, -34.5, 9, 4.8, 2.2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(2.5, -40.5, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = THEME.characters.playerHatBrim;
+    ctx.beginPath();
+    ctx.roundRect(-11, -39.5, 25, 4.5, 2.2);
+    ctx.fill();
+    ctx.fillStyle = THEME.characters.playerHat;
+    ctx.beginPath();
+    ctx.roundRect(-7, -45.5, 17, 7, 3.5);
+    ctx.fill();
+
+    ctx.fillStyle = THEME.characters.playerEye;
+    ctx.beginPath();
+    ctx.arc(6.5, -30.5, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Front Arm + Equipped Tool
+  const swingProg =
+    swingAnimTimer > 0
+      ? Math.sin((1 - swingAnimTimer / Math.max(0.05, swingAnimDuration)) * Math.PI)
+      : 0;
+  const armSwing = swingProg * 11 + (isWalking ? Math.sin(runCycle) * 4.5 : 0);
+  const handX = 12 + armSwing * 0.45;
+  const handY = -4 - swingProg * 5.5;
+
+  ctx.strokeStyle = THEME.characters.playerTunicShade;
+  ctx.lineWidth = 5.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(8, -14);
+  ctx.lineTo(handX, handY);
+  ctx.stroke();
+
+  drawEquippedToolSprite(ctx, handX, handY, tool, swingProg);
+
+  ctx.fillStyle = THEME.characters.playerSkin;
+  ctx.beginPath();
+  ctx.arc(handX, handY, 3.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+export function drawBee(
+  ctx: CanvasRenderingContext2D,
+  bee: BeeActor,
+  activeFlowerByKey: Map<string, FlowerEntity>,
+  elapsedSec: number,
+) {
+  const species = BEE_SPECIES[bee.speciesId];
+  const isRoyal = bee.speciesId === 'royal';
+  const isMythic = species.rarity === 'mythic';
+  const baseScale =
+    isRoyal || isMythic
+      ? THEME.scales.beeRoyalOrMythic
+      : bee.speciesId === 'bomber'
+        ? THEME.scales.beeBomber
+        : THEME.scales.beeBase;
+  const scale = baseScale * (bee.gifted ? THEME.scales.beeGiftedMult : 1.0);
+  const alt = bee.altitude;
+
+  // Altitude-dependent ground shadow
+  const shadowScale = Math.max(0.45, 1 - alt / 76);
+  ctx.fillStyle = THEME.characters.shadow;
+  ctx.beginPath();
+  ctx.ellipse(
+    bee.x,
+    bee.y + 11,
+    11.5 * shadowScale * scale,
+    4.6 * shadowScale * scale,
+    0,
+    0,
+    Math.PI * 2,
+  );
+  ctx.fill();
+
+  // Gifted golden shimmer aura
+  if (bee.gifted) {
+    const pulse = (16.5 + Math.sin(elapsedSec * 5 + bee.wingPhase * 0.1) * 2.5) * (scale / 1.15);
+    ctx.strokeStyle = THEME.characters.beeGiftedAuraStroke;
+    ctx.fillStyle = THEME.characters.beeGiftedAuraFill;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(bee.x, bee.y - alt, pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  if (isRoyal) {
+    ctx.strokeStyle = THEME.characters.beeRoyalAura;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(bee.x, bee.y, 145, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Harvesting beam
+  if (bee.state === 'harvesting' && bee.targetFlowerKey !== null) {
+    const target = activeFlowerByKey.get(bee.targetFlowerKey);
+    if (target) {
+      ctx.strokeStyle = species.accentColor;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(bee.x, bee.y - alt + 4);
+      ctx.lineTo(target.x, target.y - 6);
+      ctx.stroke();
+    }
+  }
+
+  const facing = bee.vx >= -5 ? 1 : -1;
+  const flap = Math.sin(bee.wingPhase) * 3.8;
+
+  ctx.save();
+  ctx.translate(bee.x, bee.y - alt);
+  ctx.scale(facing * scale, scale);
+
+  // Smooth plastic wings (no dark outline)
+  ctx.fillStyle = species.wingTint;
+  ctx.beginPath();
+  ctx.ellipse(-4, -9.5 + flap * 0.45, 7.2, 4.4, -0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(-4.5, -10.5 + flap * 0.45, 4.5, 2.2, -0.28, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Color-coded blocky plastic body
+  ctx.fillStyle = species.bodyColor;
+  ctx.beginPath();
+  ctx.roundRect(-12, -8.5, 24, 17, 6);
+  ctx.fill();
+
+  // Top plastic gloss highlight
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.beginPath();
+  ctx.roundRect(-10, -7.5, 20, 5, 3);
+  ctx.fill();
+
+  // Gifted subtle border rim
+  if (bee.gifted) {
+    ctx.strokeStyle = THEME.world.hiveGiftedBorder;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-12, -8.5, 24, 17, 6);
+    ctx.stroke();
+  }
+
+  // Stripes
+  ctx.fillStyle = species.stripeColor;
+  ctx.fillRect(-8.5, -7.5, 4.2, 15);
+  ctx.fillRect(-2, -7.5, 4.2, 15);
+
+  // Subtle color dot badge on tail so red/blue/white/neutral read cleanly
+  const colorBadge =
+    species.color === 'red'
+      ? '#FB7185'
+      : species.color === 'blue'
+        ? '#38BDF8'
+        : species.color === 'white'
+          ? '#FFFFFF'
+          : '#FACC15';
+  ctx.fillStyle = colorBadge;
+  ctx.beginPath();
+  ctx.arc(-10.5, 0, 2.3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Face & Eyes
+  if (bee.speciesId === 'cool') {
+    ctx.fillStyle = THEME.characters.beeCoolSunglasses;
+    ctx.beginPath();
+    ctx.roundRect(3.5, -4.8, 8.2, 4.2, 1.5);
+    ctx.fill();
+    ctx.fillStyle = THEME.characters.beeCoolLens;
+    ctx.fillRect(4.6, -3.9, 2.4, 1.8);
+    ctx.fillRect(8.4, -3.9, 2.4, 1.8);
+  } else {
+    ctx.fillStyle =
+      bee.speciesId === 'spicy' ? THEME.characters.beeSpicyEyes : THEME.characters.playerEye;
+    ctx.beginPath();
+    ctx.arc(6.8, -2.2, 2.1, 0, Math.PI * 2);
+    ctx.arc(10.2, -2.2, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Distinctive accessories for special / rare / mythic bees
+  if (bee.speciesId === 'bomber' || bee.speciesId === 'rascal') {
+    ctx.fillStyle =
+      bee.speciesId === 'rascal'
+        ? THEME.characters.beeRascalHelmet
+        : THEME.characters.beeBomberHelmet;
+    ctx.beginPath();
+    ctx.roundRect(4, -7.5, 7.5, 5.5, 2.2);
+    ctx.fill();
+  } else if (bee.speciesId === 'shocked') {
+    ctx.fillStyle = THEME.characters.beeShockedHorn;
+    ctx.beginPath();
+    ctx.moveTo(1, -8);
+    ctx.lineTo(5.5, -17);
+    ctx.lineTo(8.5, -8);
+    ctx.closePath();
+    ctx.fill();
+  } else if (bee.speciesId === 'bubble' || bee.speciesId === 'tadpole') {
+    ctx.fillStyle = THEME.characters.beeBubbleTint;
+    ctx.beginPath();
+    ctx.arc(4, -13, 3.4, 0, Math.PI * 2);
+    ctx.arc(-7, -12, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (isRoyal || isMythic) {
+    ctx.fillStyle = isMythic
+      ? THEME.characters.beeMythicCrown
+      : THEME.characters.beeRoyalCrown;
+    ctx.beginPath();
+    ctx.moveTo(-1, -8);
+    ctx.lineTo(1.5, -16);
+    ctx.lineTo(4.5, -11);
+    ctx.lineTo(7.5, -16.5);
+    ctx.lineTo(10.5, -8);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+export function drawBssHive(
+  ctx: CanvasRenderingContext2D,
+  save: GameSaveState,
+  inZone: boolean,
+  converting: boolean,
+  elapsedSec: number,
+) {
+  ctx.save();
+
+  // Convert pad on plaza floor
+  const padPulse = 1 + Math.sin(elapsedSec * 3.5) * 0.04;
+  ctx.fillStyle = inZone ? THEME.world.hivePadActiveFill : THEME.world.hivePadIdleFill;
+  ctx.strokeStyle = inZone ? THEME.world.hivePadActiveStroke : THEME.world.hivePadIdleStroke;
+  ctx.lineWidth = inZone ? 4 : 3;
+  ctx.beginPath();
+  ctx.ellipse(
+    HIVE_PLAZA.padX,
+    HIVE_PLAZA.padY,
+    HIVE_ZONE_RADIUS * padPulse,
+    HIVE_ZONE_RADIUS * 0.52 * padPulse,
+    0,
+    0,
+    Math.PI * 2,
+  );
+  ctx.fill();
+  ctx.stroke();
+
+  const padText = converting
+    ? 'ПЕРЕРАБОТКА В МЁД...'
+    : inZone
+      ? 'УЛЕЙ · СДЕЛАТЬ МЁД [E]'
+      : 'УЛЕЙ · ПОДОЙДИТЕ СЮДА';
+  ctx.font = '800 11.5px "Rubik", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = THEME.world.hivePadTextStroke;
+  ctx.lineWidth = 3.5;
+  ctx.strokeText(padText, HIVE_PLAZA.padX, HIVE_PLAZA.padY + 4);
+  ctx.fillStyle = inZone ? THEME.world.hivePadActiveText : THEME.world.hivePadIdleText;
+  ctx.fillText(padText, HIVE_PLAZA.padX, HIVE_PLAZA.padY + 4);
+
+  // Full 5x10 Honeycomb Hive Wall sized so the entire wall fits cleanly in frame at zoom=1.15
+  const hx = HIVE_PLAZA.hiveX;
+  const hyBase = HIVE_PLAZA.hiveY + 56; // -120 so top sits around -296 (inside camera viewport)
+  const cols = 5;
+  const rows = 10;
+  const cellX = 33;
+  const cellY = 15.2;
+  const hexR = 7.9;
+  const panelW = cols * cellX + 34;
+  const panelH = rows * cellY + 26;
+
+  ctx.fillStyle = THEME.world.hiveShadow;
+  ctx.beginPath();
+  ctx.ellipse(hx, hyBase + 8, panelW * 0.54, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer plastic honey-amber frame (no dark stroke)
+  ctx.fillStyle = THEME.world.hiveFrameOuter;
+  ctx.beginPath();
+  ctx.roundRect(hx - panelW * 0.5, hyBase - panelH, panelW, panelH, 14);
+  ctx.fill();
+
+  ctx.fillStyle = THEME.world.hiveFrameBevel;
+  ctx.beginPath();
+  ctx.roundRect(hx - panelW * 0.5 + 3, hyBase - panelH + 3, panelW - 6, panelH - 10, 12);
+  ctx.fill();
+
+  // Hive roof cap
+  ctx.fillStyle = THEME.world.hiveRoof;
+  ctx.beginPath();
+  ctx.roundRect(hx - panelW * 0.5 - 8, hyBase - panelH - 8, panelW + 16, 15, 7);
+  ctx.fill();
+
+  // Warm honeycomb interior backplate
+  ctx.fillStyle = THEME.world.hiveBackplate;
+  ctx.beginPath();
+  ctx.roundRect(hx - panelW * 0.5 + 9, hyBase - panelH + 11, panelW - 18, panelH - 18, 9);
+  ctx.fill();
+
+  const unlockedSlots = Math.max(5, Math.min(MAX_HIVE_SLOTS, save.hiveSlots));
+  for (let idx = 0; idx < MAX_HIVE_SLOTS; idx++) {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const cx = hx - (cols - 1) * (cellX * 0.5) + col * cellX;
+    const cy = hyBase - 12 - row * cellY;
+    const isUnlocked = idx < unlockedSlots;
+    const owned = isUnlocked ? save.bees[idx] : undefined;
+    const sp = owned ? BEE_SPECIES[owned.speciesId] : null;
+
+    if (owned && owned.gifted) {
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.34)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, hexR + 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = sp
+      ? sp.bodyColor
+      : isUnlocked
+        ? THEME.world.hiveEmptyCell
+        : 'rgba(120, 53, 15, 0.55)';
+    ctx.strokeStyle = owned?.gifted
+      ? THEME.world.hiveGiftedBorder
+      : sp
+        ? THEME.world.hiveFilledBorder
+        : isUnlocked
+          ? THEME.world.hiveEmptyHighlight
+          : 'rgba(202, 138, 4, 0.35)';
+    ctx.lineWidth = owned?.gifted ? 2.1 : 1.3;
+    ctx.beginPath();
+    for (let a = 0; a < 6; a++) {
+      const ang = (a / 6) * Math.PI * 2 + Math.PI / 6;
+      const px = cx + Math.cos(ang) * hexR;
+      const py = cy + Math.sin(ang) * hexR;
+      if (a === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (owned && sp) {
+      // Mini bee color stripe accent + level number
+      ctx.fillStyle = sp.color === 'white' ? THEME.characters.playerEye : '#FFFFFF';
+      ctx.font = '900 8.5px "Rubik", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${owned.level}`, cx, cy + 0.5);
+
+      if (owned.gifted) {
+        ctx.fillStyle = THEME.world.hiveGiftedBorder;
+        ctx.beginPath();
+        ctx.arc(cx + hexR * 0.56, cy - hexR * 0.52, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (!isUnlocked) {
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.28)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+export function drawNpcBears(
+  ctx: CanvasRenderingContext2D,
+  save: GameSaveState,
+  nearBearId: BearId | null,
+  elapsedSec: number,
+) {
+  ctx.save();
+  for (const bear of BEARS) {
+    const view = getBearQuestView(save, bear.id);
+    const near = nearBearId === bear.id;
+    const bob = Math.sin(elapsedSec * 2.4 + bear.x) * 2.2;
+
+    ctx.save();
+    ctx.translate(bear.x, bear.y);
+
+    // Soft shadow + smooth plastic pedestal
+    ctx.fillStyle = THEME.characters.shadow;
+    ctx.beginPath();
+    ctx.ellipse(0, 26, 36, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (near) {
+      ctx.fillStyle = THEME.characters.bearPedestalNearGlow;
+      ctx.beginPath();
+      ctx.ellipse(0, 22, 39, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = near ? THEME.characters.bearPedestalNear : THEME.characters.bearPedestalIdle;
+    ctx.beginPath();
+    ctx.ellipse(0, 22, 34, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, bob);
+
+    // Unified blocky/plastic Bear silhouette (no dark outline)
+    ctx.fillStyle = bear.furColor;
+    ctx.beginPath();
+    ctx.arc(-14, -34, 8, 0, Math.PI * 2);
+    ctx.arc(14, -34, 8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rounded plastic torso
+    ctx.fillStyle = bear.furColor;
+    ctx.beginPath();
+    ctx.roundRect(-20, -18, 40, 42, 16);
+    ctx.fill();
+
+    // Belly
+    ctx.fillStyle = bear.snoutColor;
+    ctx.beginPath();
+    ctx.ellipse(0, 5, 11.5, 13.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Head
+    ctx.fillStyle = bear.furColor;
+    ctx.beginPath();
+    ctx.roundRect(-16.5, -36, 33, 30, 14);
+    ctx.fill();
+
+    // Snout
+    ctx.fillStyle = bear.snoutColor;
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 9, 6.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (bear.id === 'panda_bear') {
+      ctx.fillStyle = THEME.characters.bearPandaPatch;
+      ctx.beginPath();
+      ctx.ellipse(-6, -22, 4.8, 3.6, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(6, -22, 4.8, 3.6, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle =
+      bear.id === 'panda_bear' ? THEME.characters.bearPandaEye : THEME.characters.playerEye;
+    ctx.beginPath();
+    ctx.arc(-6, -22, 2.2, 0, Math.PI * 2);
+    ctx.arc(6, -22, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = THEME.characters.playerEye;
+    ctx.beginPath();
+    ctx.ellipse(0, -16, 3.4, 2.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hat/Accessory band
+    ctx.fillStyle = bear.accentColor;
+    ctx.beginPath();
+    ctx.roundRect(-13, -38, 26, 6.5, 3.2);
+    ctx.fill();
+
+    // Quest badge (! / ?)
+    if (view.quest) {
+      const badgeColor = view.isComplete
+        ? THEME.characters.bearBadgeComplete
+        : THEME.characters.bearBadgeActive;
+      const badgeChar = view.isComplete ? '!' : '?';
+      const qBob = Math.sin(elapsedSec * 5) * 3.5;
+
+      ctx.fillStyle = THEME.characters.shadow;
+      ctx.beginPath();
+      ctx.arc(0, -54 + qBob, 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = badgeColor;
+      ctx.beginPath();
+      ctx.arc(0, -56 + qBob, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = THEME.characters.bearBadgeText;
+      ctx.font = '900 14px "Rubik", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeChar, 0, -55.5 + qBob);
+    }
+
+    ctx.font = '800 10.5px "Rubik", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.strokeStyle = THEME.characters.bearNameStroke;
+    ctx.lineWidth = 3.2;
+    ctx.strokeText(bear.name, 0, 44);
+    ctx.fillStyle = near ? THEME.characters.bearNameNear : THEME.characters.bearNameIdle;
+    ctx.fillText(bear.name, 0, 44);
+
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function drawMobs(
+  ctx: CanvasRenderingContext2D,
+  mobs: MobEntity[],
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+) {
+  ctx.save();
+  for (const mob of mobs) {
+    if (mob.hp <= 0) continue;
+    if (
+      mob.x < viewMinX - 50 ||
+      mob.x > viewMaxX + 50 ||
+      mob.y < viewMinY - 50 ||
+      mob.y > viewMaxY + 50
+    ) {
+      continue;
+    }
+    const def = MOBS[mob.kind];
+    const bob = Math.sin(mob.bobPhase) * 2.2;
+
+    ctx.save();
+    ctx.translate(mob.x, mob.y);
+
+    // Compact mob size hierarchy (smaller than hero)
+    ctx.fillStyle = THEME.characters.shadow;
+    ctx.beginPath();
+    ctx.ellipse(0, 13, 15.5, 6.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, bob);
+    const fillBody = mob.hitFlash > 0 ? THEME.characters.mobHitFlash : def.bodyColor;
+
+    if (mob.kind === 'spider') {
+      ctx.strokeStyle = fillBody;
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      for (let leg = -1; leg <= 1; leg++) {
+        ctx.beginPath();
+        ctx.moveTo(-7, leg * 5);
+        ctx.lineTo(-21, leg * 9 - 2);
+        ctx.moveTo(7, leg * 5);
+        ctx.lineTo(21, leg * 9 - 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = fillBody;
+      ctx.beginPath();
+      ctx.arc(0, 0, 14.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = fillBody;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 15.5, 12.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.beginPath();
+      ctx.ellipse(0, -4, 10, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (mob.kind === 'ladybug') {
+      ctx.fillStyle = THEME.characters.mobLadybugSpot;
+      ctx.beginPath();
+      ctx.arc(-5, -3, 2.5, 0, Math.PI * 2);
+      ctx.arc(5, -3, 2.5, 0, Math.PI * 2);
+      ctx.arc(0, 4, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mob.kind === 'rhino_beetle') {
+      ctx.fillStyle = THEME.characters.mobRhinoHorn;
+      ctx.beginPath();
+      ctx.moveTo(-3, -10);
+      ctx.lineTo(0, -21);
+      ctx.lineTo(3, -10);
+      ctx.closePath();
+      ctx.fill();
+    } else if (mob.kind === 'scorpion') {
+      ctx.fillStyle = THEME.characters.mobScorpionStinger;
+      ctx.beginPath();
+      ctx.arc(0, -16, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mob.kind === 'werewolf') {
+      ctx.fillStyle = fillBody;
+      ctx.beginPath();
+      ctx.moveTo(-12, -8);
+      ctx.lineTo(-15, -21);
+      ctx.lineTo(-5, -12);
+      ctx.moveTo(12, -8);
+      ctx.lineTo(15, -21);
+      ctx.lineTo(5, -12);
+      ctx.fill();
+    }
+
+    ctx.fillStyle =
+      mob.kind === 'spider' || mob.kind === 'werewolf'
+        ? THEME.characters.mobEyeDark
+        : THEME.characters.mobEyeLight;
+    ctx.beginPath();
+    ctx.arc(-5, -3, 2.2, 0, Math.PI * 2);
+    ctx.arc(5, -3, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (mob.hp < mob.maxHp) {
+      const bw = 36;
+      const pct = Math.max(0, mob.hp / mob.maxHp);
+      ctx.fillStyle = THEME.characters.mobHpBg;
+      ctx.beginPath();
+      ctx.roundRect(-bw * 0.5, -26, bw, 6, 3);
+      ctx.fill();
+      ctx.fillStyle = THEME.characters.mobHpFill;
+      ctx.beginPath();
+      ctx.roundRect(-bw * 0.5, -26, bw * pct, 6, 3);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function drawBosses(
+  ctx: CanvasRenderingContext2D,
+  bosses: BossEntity[],
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+) {
+  ctx.save();
+  for (const boss of bosses) {
+    if (boss.hp <= 0) continue;
+    if (
+      boss.x < viewMinX - 90 ||
+      boss.x > viewMaxX + 90 ||
+      boss.y < viewMinY - 90 ||
+      boss.y > viewMaxY + 90
+    ) {
+      continue;
+    }
+    const def = BOSS_BY_ID[boss.kind];
+    const bob = Math.sin(boss.bobPhase) * 3.5;
+
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+
+    // Imposing Boss lair ring
+    ctx.fillStyle = THEME.characters.bossLairBg;
+    ctx.strokeStyle = def.accentColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 34, 52, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (boss.kind === 'tunnel_bear') {
+      ctx.fillStyle = THEME.characters.tunnelArch;
+      ctx.beginPath();
+      ctx.arc(0, -10, 58, Math.PI, 0);
+      ctx.lineTo(58, 30);
+      ctx.lineTo(-58, 30);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = THEME.characters.tunnelArchInner;
+      ctx.beginPath();
+      ctx.arc(0, -8, 48, Math.PI, 0);
+      ctx.lineTo(48, 30);
+      ctx.lineTo(-48, 30);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.translate(0, bob);
+    const bodyFill = boss.hitFlash > 0 ? THEME.characters.bossHitFlash : def.bodyColor;
+
+    if (boss.kind === 'king_beetle') {
+      ctx.fillStyle = THEME.characters.kingBeetleGold;
+      ctx.beginPath();
+      ctx.moveTo(-14, -22);
+      ctx.lineTo(-22, -46);
+      ctx.lineTo(-6, -28);
+      ctx.moveTo(14, -22);
+      ctx.lineTo(22, -46);
+      ctx.lineTo(6, -28);
+      ctx.fill();
+
+      ctx.fillStyle = bodyFill;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 35, 31, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(-6, -10, 18, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = THEME.characters.kingBeetleStripe;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -26);
+      ctx.lineTo(0, 28);
+      ctx.stroke();
+
+      ctx.fillStyle = THEME.characters.kingBeetleGold;
+      ctx.beginPath();
+      ctx.moveTo(-13, -27);
+      ctx.lineTo(-15, -42);
+      ctx.lineTo(-4, -32);
+      ctx.lineTo(0, -45);
+      ctx.lineTo(4, -32);
+      ctx.lineTo(15, -42);
+      ctx.lineTo(13, -27);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillStyle = bodyFill;
+      ctx.beginPath();
+      ctx.arc(-22, -40, 11, 0, Math.PI * 2);
+      ctx.arc(22, -40, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.roundRect(-31, -24, 62, 58, 24);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.roundRect(-24, -44, 48, 42, 19);
+      ctx.fill();
+
+      ctx.fillStyle = THEME.characters.tunnelBearSnout;
+      ctx.beginPath();
+      ctx.ellipse(0, -16, 12, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = THEME.characters.tunnelBearEyes;
+      ctx.beginPath();
+      ctx.arc(-8.5, -27, 3.5, 0, Math.PI * 2);
+      ctx.arc(8.5, -27, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.font = '900 11.5px "Rubik", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = THEME.characters.bearNameStroke;
+    ctx.lineWidth = 3.4;
+    ctx.strokeText(`${def.name} (Ур. ${boss.level})`, 0, -58);
+    ctx.fillStyle = def.accentColor;
+    ctx.fillText(`${def.name} (Ур. ${boss.level})`, 0, -58);
+
+    ctx.restore();
+  }
+  ctx.restore();
+}
