@@ -4,26 +4,80 @@ import {
   FIELD_BY_ID,
   FIELD_MOB_SPAWNS,
   MOBS,
+  UNIFIED_ITEM_DEFS,
+  WORLD_HALF_SIZE,
 } from '../catalog';
 import {
   addDirectHoney,
   addInventoryItem,
-  getEquipmentBonuses,
+  applyBossDefeatRewards,
+  computeBossStrikeDamage,
+  getBossPhase,
+  getGiftedBonuses,
+  getScaledBossMaxHp,
+  getTotalDefenseAndHpBonuses,
   isFieldGateOpen,
+  pickRogueField,
   recordQuestProgress,
 } from '../logic';
 import { soundEngine } from '../audio';
-import type { BossEntity, MobEntity } from '../render/types';
-import type { GameSaveState } from '../types';
+import type {
+  BossEntity,
+  FieldStingerEntity,
+  MobEntity,
+  TelegraphStrike,
+} from '../render/types';
+import type { FieldId, GameSaveState } from '../types';
 import type { EngineRuntimeContext } from './EngineContext';
+
+const TELEGRAPH_POOL_SIZE = 12;
+
+export interface RogueHintSnapshot {
+  kind: 'stinger' | 'vicious_bee' | 'windy_bee';
+  fieldId: FieldId;
+  label: string;
+}
 
 export class MobBossController {
   public mobs: MobEntity[] = [];
   public bosses: BossEntity[] = [];
+  public stingers: FieldStingerEntity[] = [];
+  public telegraphs: TelegraphStrike[] = [];
   public playerHp = 100;
   public playerInvuln = 0;
 
+  private telegraphCursor = 0;
+  private nextStingerTimer = 14;
+  private nextWindyTimer = 42;
+  private stingerIdSeq = 1;
+
   public init(save: GameSaveState) {
+    if (this.telegraphs.length === 0) {
+      for (let i = 0; i < TELEGRAPH_POOL_SIZE; i++) {
+        this.telegraphs.push({
+          active: false,
+          x: 0,
+          y: 0,
+          radius: 70,
+          progress: 0,
+          duration: 1.0,
+          damage: 20,
+          color: '#F43F5E',
+          isWind: false,
+          knockback: 0,
+          sourceName: '',
+        });
+      }
+    } else {
+      for (const t of this.telegraphs) {
+        t.active = false;
+      }
+    }
+
+    this.stingers = [];
+    this.nextStingerTimer = 14;
+    this.nextWindyTimer = 42;
+
     this.mobs = FIELD_MOB_SPAWNS.map((sp) => {
       const f = FIELD_BY_ID[sp.fieldId];
       const def = MOBS[sp.kind];
@@ -48,18 +102,24 @@ export class MobBossController {
 
     this.bosses = BOSSES.map((b) => {
       const level = 1 + (save.stats.bossesByKind?.[b.kind] ?? 0);
-      const maxHp = Math.round(b.baseHp * Math.pow(1.45, level - 1));
+      const maxHp = getScaledBossMaxHp(b.baseHp, level);
+      const isFixed = (b.spawnMode ?? 'fixed') === 'fixed';
       return {
         kind: b.kind,
+        active: isFixed,
+        fieldId: b.fieldId,
         homeX: b.x,
         homeY: b.y,
         x: b.x,
         y: b.y,
-        hp: maxHp,
+        hp: isFixed ? maxHp : 0,
         maxHp,
         level,
+        phase: 1,
         attackTimer: 0,
+        specialTimer: 2.2,
         respawnTimer: 0,
+        despawnTimer: 0,
         hitFlash: 0,
         bobPhase: Math.random() * Math.PI * 2,
       };
@@ -71,11 +131,20 @@ export class MobBossController {
     this.playerInvuln = 0;
   }
 
-  public getNearestAliveBoss(px: number, py: number, maxDist = 660): BossEntity | null {
+  public getNearestAliveBoss(
+    px: number,
+    py: number,
+    save: GameSaveState,
+    maxDist = 660,
+  ): BossEntity | null {
     let nearestAliveBoss: BossEntity | null = null;
     let nearestBossDist = maxDist;
     for (const b of this.bosses) {
-      if (b.hp <= 0) continue;
+      if (!b.active || b.hp <= 0) continue;
+      const def = BOSS_BY_ID[b.kind];
+      if ((def.spawnMode ?? 'fixed') === 'fixed' && !isFieldGateOpen(save, def.requiredBees ?? 0)) {
+        continue;
+      }
       const d = Math.hypot(px - b.x, py - b.y);
       if (d < nearestBossDist) {
         nearestBossDist = d;
@@ -83,6 +152,247 @@ export class MobBossController {
       }
     }
     return nearestAliveBoss;
+  }
+
+  public getRogueHint(): RogueHintSnapshot | null {
+    const vicious = this.bosses.find((b) => b.kind === 'vicious_bee');
+    if (vicious && vicious.active && vicious.hp > 0 && vicious.fieldId) {
+      return {
+        kind: 'vicious_bee',
+        fieldId: vicious.fieldId,
+        label: `Злая пчела: ${FIELD_BY_ID[vicious.fieldId].shortName}`,
+      };
+    }
+    const windy = this.bosses.find((b) => b.kind === 'windy_bee');
+    if (windy && windy.active && windy.hp > 0 && windy.fieldId) {
+      return {
+        kind: 'windy_bee',
+        fieldId: windy.fieldId,
+        label: `Ветреная пчела: ${FIELD_BY_ID[windy.fieldId].shortName}`,
+      };
+    }
+    if (this.stingers.length > 0) {
+      const st = this.stingers[0];
+      return {
+        kind: 'stinger',
+        fieldId: st.fieldId,
+        label: `Шип на поле: ${FIELD_BY_ID[st.fieldId].shortName}`,
+      };
+    }
+    return null;
+  }
+
+  public checkStingerInteract(
+    x: number,
+    y: number,
+    range: number,
+    save: GameSaveState,
+    ctx: EngineRuntimeContext,
+  ): boolean {
+    for (let i = 0; i < this.stingers.length; i++) {
+      const st = this.stingers[i];
+      if (Math.hypot(st.x - x, st.y - y) <= range + 16) {
+        this.stingers.splice(i, 1);
+        this.awakenViciousBee(st, save, ctx);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private awakenViciousBee(
+    st: FieldStingerEntity,
+    save: GameSaveState,
+    ctx: EngineRuntimeContext,
+  ) {
+    const boss = this.bosses.find((b) => b.kind === 'vicious_bee');
+    if (!boss) return;
+    const def = BOSS_BY_ID.vicious_bee;
+    const lvl = 1 + (save.stats.bossesByKind?.vicious_bee ?? 0);
+    const maxHp = getScaledBossMaxHp(def.baseHp, lvl);
+    boss.active = true;
+    boss.fieldId = st.fieldId;
+    boss.homeX = st.x;
+    boss.homeY = st.y;
+    boss.x = st.x;
+    boss.y = st.y;
+    boss.level = lvl;
+    boss.maxHp = maxHp;
+    boss.hp = maxHp;
+    boss.phase = 1;
+    boss.attackTimer = 0.6;
+    boss.specialTimer = 1.6;
+    boss.respawnTimer = 0;
+    boss.despawnTimer = 90;
+    boss.hitFlash = 0;
+
+    soundEngine.playGateOpen();
+    ctx.spawnShockwave(st.x, st.y, 145, def.accentColor);
+    ctx.spawnParticles(st.x, st.y - 10, def.accentColor, 10, 175);
+    ctx.showBanner(
+      `${def.name} (Ур. ${lvl})!`,
+      `Пробудилась на поле: ${FIELD_BY_ID[st.fieldId].name}`,
+      def.accentColor,
+      3.0,
+    );
+  }
+
+  private spawnTelegraph(
+    x: number,
+    y: number,
+    radius: number,
+    duration: number,
+    damage: number,
+    color: string,
+    isWind: boolean,
+    knockback: number,
+    sourceName: string,
+  ) {
+    let slot = this.telegraphs.find((t) => !t.active);
+    if (!slot) {
+      slot = this.telegraphs[this.telegraphCursor];
+      this.telegraphCursor = (this.telegraphCursor + 1) % TELEGRAPH_POOL_SIZE;
+    }
+    slot.active = true;
+    slot.x = x;
+    slot.y = y;
+    slot.radius = radius;
+    slot.progress = 0;
+    slot.duration = duration;
+    slot.damage = damage;
+    slot.color = color;
+    slot.isWind = isWind;
+    slot.knockback = knockback;
+    slot.sourceName = sourceName;
+  }
+
+  private triggerBossSpecial(
+    boss: BossEntity,
+    playerX: number,
+    playerY: number,
+  ) {
+    const def = BOSS_BY_ID[boss.kind];
+    const phase = boss.phase;
+    const strikeDmg = computeBossStrikeDamage(def.damage, phase, def.phase2Mult ?? 1.3);
+    const durBase = phase === 2 ? 0.95 : 1.15;
+
+    switch (boss.kind) {
+      case 'windy_bee': {
+        this.spawnTelegraph(
+          playerX,
+          playerY,
+          104,
+          durBase,
+          strikeDmg,
+          def.accentColor,
+          true,
+          185,
+          def.name,
+        );
+        if (phase === 2) {
+          const ang = Math.random() * Math.PI * 2;
+          this.spawnTelegraph(
+            playerX + Math.cos(ang) * 95,
+            playerY + Math.sin(ang) * 95,
+            88,
+            durBase + 0.15,
+            Math.round(strikeDmg * 0.85),
+            def.accentColor,
+            true,
+            165,
+            def.name,
+          );
+        }
+        break;
+      }
+      case 'vicious_bee': {
+        const count = phase === 2 ? 3 : 2;
+        for (let i = 0; i < count; i++) {
+          const offsetAngle = (i / count) * Math.PI * 2 + boss.bobPhase * 0.3;
+          const dist = i === 0 ? 18 : 74;
+          this.spawnTelegraph(
+            playerX + Math.cos(offsetAngle) * dist,
+            playerY + Math.sin(offsetAngle) * dist,
+            66,
+            durBase + i * 0.12,
+            strikeDmg,
+            def.accentColor,
+            false,
+            0,
+            def.name,
+          );
+        }
+        break;
+      }
+      case 'coconut_crab': {
+        const drops = phase === 2 ? 3 : 2;
+        for (let i = 0; i < drops; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const r = i === 0 ? 14 : 65 + Math.random() * 50;
+          this.spawnTelegraph(
+            playerX + Math.cos(ang) * r,
+            playerY + Math.sin(ang) * r,
+            82,
+            1.1 + i * 0.15,
+            strikeDmg,
+            def.accentColor,
+            false,
+            90,
+            def.name,
+          );
+        }
+        break;
+      }
+      case 'stump_snail': {
+        this.spawnTelegraph(
+          boss.x,
+          boss.y,
+          phase === 2 ? 145 : 118,
+          1.2,
+          strikeDmg,
+          def.accentColor,
+          false,
+          0,
+          def.name,
+        );
+        break;
+      }
+      case 'commando_chick':
+      case 'mondo_chick': {
+        const bombs = phase === 2 ? 2 : 1;
+        for (let i = 0; i < bombs; i++) {
+          const spread = i === 0 ? 0 : 84;
+          const ang = Math.random() * Math.PI * 2;
+          this.spawnTelegraph(
+            playerX + Math.cos(ang) * spread,
+            playerY + Math.sin(ang) * spread,
+            86,
+            durBase + i * 0.2,
+            strikeDmg,
+            def.accentColor,
+            false,
+            110,
+            def.name,
+          );
+        }
+        break;
+      }
+      default: {
+        // king_beetle / tunnel_bear stomp ring
+        this.spawnTelegraph(
+          playerX,
+          playerY,
+          phase === 2 ? 102 : 84,
+          durBase,
+          strikeDmg,
+          def.accentColor,
+          false,
+          80,
+          def.name,
+        );
+        break;
+      }
+    }
   }
 
   public update(dt: number, save: GameSaveState, ctx: EngineRuntimeContext) {
@@ -95,6 +405,116 @@ export class MobBossController {
     const pos = ctx.getPlayerPos();
     const elapsedSec = ctx.getElapsedSec();
 
+    // Update field stingers & check touch-to-awaken
+    for (let i = this.stingers.length - 1; i >= 0; i--) {
+      const st = this.stingers[i];
+      st.life -= dt;
+      if (st.life <= 0) {
+        this.stingers.splice(i, 1);
+        continue;
+      }
+      if (Math.hypot(pos.x - st.x, pos.y - st.y) <= 32) {
+        this.stingers.splice(i, 1);
+        this.awakenViciousBee(st, save, ctx);
+      }
+    }
+
+    // Spawn rogue stinger for Vicious Bee
+    const viciousBoss = this.bosses.find((b) => b.kind === 'vicious_bee');
+    if (viciousBoss && !viciousBoss.active && this.stingers.length === 0) {
+      this.nextStingerTimer -= dt;
+      if (this.nextStingerTimer <= 0) {
+        this.nextStingerTimer = 38;
+        const targetField = pickRogueField(
+          save,
+          ['spider', 'clover', 'cactus', 'rose', 'pumpkin', 'pine_tree', 'mountain_top'],
+          Math.random(),
+        );
+        const sx = targetField.cx + (Math.random() - 0.5) * targetField.halfW * 1.1;
+        const sy = targetField.cy + (Math.random() - 0.5) * targetField.halfH * 1.1;
+        this.stingers.push({
+          id: this.stingerIdSeq++,
+          fieldId: targetField.id,
+          x: sx,
+          y: sy,
+          life: 75,
+          maxLife: 75,
+          pulse: Math.random() * Math.PI * 2,
+        });
+        ctx.showBanner(
+          'Замечен острый шип!',
+          `Поле: ${targetField.name} — найдите шип`,
+          '#F43F5E',
+          2.6,
+        );
+      }
+    }
+
+    // Periodic rogue Windy Bee spawn
+    const windyBoss = this.bosses.find((b) => b.kind === 'windy_bee');
+    if (windyBoss && !windyBoss.active) {
+      this.nextWindyTimer -= dt;
+      if (this.nextWindyTimer <= 0) {
+        this.nextWindyTimer = 65;
+        const def = BOSS_BY_ID.windy_bee;
+        const targetField = pickRogueField(
+          save,
+          ['dandelion', 'clover', 'pineapple', 'pumpkin', 'cactus', 'coconut'],
+          Math.random(),
+        );
+        const lvl = 1 + (save.stats.bossesByKind?.windy_bee ?? 0);
+        const maxBossHp = getScaledBossMaxHp(def.baseHp, lvl);
+        windyBoss.active = true;
+        windyBoss.fieldId = targetField.id;
+        windyBoss.homeX = targetField.cx;
+        windyBoss.homeY = targetField.cy;
+        windyBoss.x = targetField.cx;
+        windyBoss.y = targetField.cy;
+        windyBoss.level = lvl;
+        windyBoss.maxHp = maxBossHp;
+        windyBoss.hp = maxBossHp;
+        windyBoss.phase = 1;
+        windyBoss.attackTimer = 0.8;
+        windyBoss.specialTimer = 2.0;
+        windyBoss.despawnTimer = 85;
+        windyBoss.hitFlash = 0;
+
+        ctx.showBanner(
+          `${def.name} (Ур. ${lvl})!`,
+          `Кружит над полем: ${targetField.name}`,
+          def.accentColor,
+          3.0,
+        );
+      }
+    }
+
+    // Update telegraphed area strikes
+    for (const t of this.telegraphs) {
+      if (!t.active) continue;
+      t.progress += dt;
+      if (t.progress >= t.duration) {
+        t.active = false;
+        ctx.spawnShockwave(t.x, t.y, t.radius, t.color);
+        ctx.spawnParticles(t.x, t.y, t.color, 6, 150);
+        const curPos = ctx.getPlayerPos();
+        const dist = Math.hypot(curPos.x - t.x, curPos.y - t.y);
+        if (dist <= t.radius + 14) {
+          this.damagePlayer(t.damage, t.sourceName, ctx);
+          if (t.knockback > 0) {
+            const ang = dist > 1 ? Math.atan2(curPos.y - t.y, curPos.x - t.x) : Math.random() * Math.PI * 2;
+            const limit = WORLD_HALF_SIZE - 56;
+            const nx = Math.max(-limit, Math.min(limit, curPos.x + Math.cos(ang) * t.knockback));
+            const ny = Math.max(-limit, Math.min(limit, curPos.y + Math.sin(ang) * t.knockback));
+            ctx.setPlayerPos(nx, ny);
+          }
+        }
+      }
+    }
+
+    const gifted = getGiftedBonuses(save.bees);
+    const respawnSpeed = 1 / Math.max(0.5, 1 - gifted.mobRespawnBonus);
+
+    // Update mobs
     for (const mob of this.mobs) {
       mob.bobPhase += dt * 4.5;
       mob.hitFlash = Math.max(0, mob.hitFlash - dt);
@@ -102,7 +522,7 @@ export class MobBossController {
 
       const def = MOBS[mob.kind];
       if (mob.hp <= 0) {
-        mob.respawnTimer -= dt;
+        mob.respawnTimer -= dt * respawnSpeed;
         if (mob.respawnTimer <= 0) {
           mob.hp = def.maxHp;
           mob.maxHp = def.maxHp;
@@ -154,39 +574,70 @@ export class MobBossController {
       }
     }
 
+    // Update bosses
     for (const boss of this.bosses) {
       boss.bobPhase += dt * 2.6;
       boss.hitFlash = Math.max(0, boss.hitFlash - dt);
       boss.attackTimer = Math.max(0, boss.attackTimer - dt);
 
       const def = BOSS_BY_ID[boss.kind];
-      if (boss.hp <= 0) {
-        boss.respawnTimer -= dt;
-        if (boss.respawnTimer <= 0) {
-          const lvl = 1 + (save.stats.bossesByKind?.[boss.kind] ?? 0);
-          boss.level = lvl;
-          boss.maxHp = Math.round(def.baseHp * Math.pow(1.45, lvl - 1));
-          boss.hp = boss.maxHp;
-          boss.x = boss.homeX;
-          boss.y = boss.homeY;
+      const spawnMode = def.spawnMode ?? 'fixed';
+
+      if (!boss.active || boss.hp <= 0) {
+        if (spawnMode === 'fixed') {
+          boss.respawnTimer -= dt * respawnSpeed;
+          if (boss.respawnTimer <= 0) {
+            const lvl = 1 + (save.stats.bossesByKind?.[boss.kind] ?? 0);
+            boss.level = lvl;
+            boss.maxHp = getScaledBossMaxHp(def.baseHp, lvl);
+            boss.hp = boss.maxHp;
+            boss.phase = 1;
+            boss.specialTimer = 2.2;
+            boss.active = true;
+            boss.x = boss.homeX;
+            boss.y = boss.homeY;
+          }
         }
         continue;
       }
 
-      const dx = pos.x - boss.x;
-      const dy = pos.y - boss.y;
-      const dist = Math.hypot(dx, dy);
-      const fromHome = Math.hypot(pos.x - boss.homeX, pos.y - boss.homeY);
+      if (spawnMode === 'fixed' && !isFieldGateOpen(save, def.requiredBees ?? 0)) {
+        continue;
+      }
 
-      if (dist <= def.aggroRadius && fromHome <= 440) {
+      if (spawnMode !== 'fixed') {
+        boss.despawnTimer -= dt;
+        if (boss.despawnTimer <= 0) {
+          boss.active = false;
+          boss.hp = 0;
+          continue;
+        }
+      }
+
+      boss.phase = getBossPhase(boss.hp, boss.maxHp);
+      boss.specialTimer -= dt * (boss.phase === 2 ? 1.4 : 1.0);
+
+      const curPos = ctx.getPlayerPos();
+      const dx = curPos.x - boss.x;
+      const dy = curPos.y - boss.y;
+      const dist = Math.hypot(dx, dy);
+      const fromHome = Math.hypot(curPos.x - boss.homeX, curPos.y - boss.homeY);
+
+      if (dist <= def.aggroRadius && fromHome <= 480) {
         if (dist > 34) {
-          const step = Math.min(dist, def.speed * dt);
+          const speedBoost = boss.phase === 2 ? 1.15 : 1.0;
+          const step = Math.min(dist, def.speed * speedBoost * dt);
           boss.x += (dx / dist) * step;
           boss.y += (dy / dist) * step;
         }
-        if (dist <= 44 && boss.attackTimer <= 0) {
-          boss.attackTimer = def.attackCooldown;
-          this.damagePlayer(def.damage, def.name, ctx);
+        if (dist <= 46 && boss.attackTimer <= 0) {
+          boss.attackTimer = def.attackCooldown / (boss.phase === 2 ? 1.25 : 1.0);
+          const dmg = computeBossStrikeDamage(def.damage, boss.phase, def.phase2Mult ?? 1.3);
+          this.damagePlayer(dmg, def.name, ctx);
+        }
+        if (boss.specialTimer <= 0) {
+          boss.specialTimer = boss.phase === 2 ? 2.6 : 3.8;
+          this.triggerBossSpecial(boss, curPos.x, curPos.y);
         }
       } else {
         const hdx = boss.homeX - boss.x;
@@ -205,7 +656,7 @@ export class MobBossController {
     if (this.playerInvuln > 0 || ctx.getPhase() !== 'playing') return;
     const save = ctx.getSaveState();
     const pos = ctx.getPlayerPos();
-    const bonuses = getEquipmentBonuses(save);
+    const bonuses = getTotalDefenseAndHpBonuses(save);
     const mitigated = Math.max(1, Math.round(dmg * (1 - bonuses.defenseBonus)));
     this.playerHp = Math.max(0, this.playerHp - mitigated);
     this.playerInvuln = 0.75;
@@ -236,8 +687,9 @@ export class MobBossController {
 
     if (mob.hp <= 0) {
       mob.respawnTimer = def.respawnSec;
-      const gotTicket = Math.random() < def.ticketChance ? 1 : 0;
-      const gotBerry = def.berryDrop && Math.random() < 0.45 ? def.berryDrop : null;
+      const luck = 1 + getGiftedBonuses(ctx.getSaveState().bees).lootLuckBonus;
+      const gotTicket = Math.random() < def.ticketChance * luck ? 1 : 0;
+      const gotBerry = def.berryDrop && Math.random() < 0.45 * luck ? def.berryDrop : null;
       ctx.spawnShockwave(mob.x, mob.y, 70, def.bodyColor);
       ctx.spawnParticles(mob.x, mob.y - 10, '#FBBF24', 8, 150);
       ctx.spawnHoneyOrbToCounter(mob.x, mob.y - 12);
@@ -277,19 +729,29 @@ export class MobBossController {
   }
 
   public damageBoss(boss: BossEntity, dmg: number, ctx: EngineRuntimeContext) {
-    if (boss.hp <= 0) return;
+    if (!boss.active || boss.hp <= 0) return;
     const def = BOSS_BY_ID[boss.kind];
+    const prevPhase = boss.phase;
     boss.hp = Math.max(0, boss.hp - dmg);
     boss.hitFlash = 0.18;
-    if (boss.hp > 0) soundEngine.playHit();
+
+    const newPhase = getBossPhase(boss.hp, boss.maxHp);
+    if (boss.hp > 0) {
+      soundEngine.playHit();
+      if (newPhase === 2 && prevPhase === 1) {
+        boss.phase = 2;
+        ctx.spawnShockwave(boss.x, boss.y - 12, 160, '#F43F5E');
+        ctx.spawnCritText(boss.x, boss.y - 46, 'ФАЗА 2!', '#F43F5E');
+        soundEngine.playGateOpen();
+      }
+    }
     ctx.spawnParticles(boss.x, boss.y - 18, def.accentColor, 4, 130);
 
     if (boss.hp <= 0) {
+      boss.active = false;
       boss.respawnTimer = def.respawnSec;
-      const scale = Math.pow(1.35, boss.level - 1);
-      const rewardHoney = Math.round(def.rewardHoney * scale);
-      const rewardTreats = Math.round(def.rewardTreats * scale);
-      const rewardTickets = def.rewardTickets + Math.floor((boss.level - 1) * 1.5);
+      boss.despawnTimer = 0;
+
       ctx.addTrauma(0.32);
       ctx.spawnShockwave(boss.x, boss.y - 16, 210, def.accentColor);
       ctx.spawnParticles(boss.x, boss.y - 20, '#FBBF24', 14, 210);
@@ -300,29 +762,22 @@ export class MobBossController {
         );
       }
 
+      let rewardSummary = '';
       ctx.setSaveState((prev) => {
-        let next = addDirectHoney(prev, rewardHoney);
-        next = addInventoryItem(next, 'treat', rewardTreats);
-        next = {
-          ...next,
-          tickets: next.tickets + rewardTickets,
-          stats: {
-            ...next.stats,
-            bearBossDefeats: (next.stats.bearBossDefeats ?? 0) + 1,
-            bossesDefeated: (next.stats.bossesDefeated ?? 0) + 1,
-            bossesByKind: {
-              ...(next.stats.bossesByKind ?? {}),
-              [boss.kind]: ((next.stats.bossesByKind ?? {})[boss.kind] ?? 0) + 1,
-            },
-          },
-        };
-        return recordQuestProgress(next, { bossKind: boss.kind });
+        const res = applyBossDefeatRewards(prev, def, boss.level, Date.now());
+        const r = res.rewards;
+        const dropPart =
+          r.itemId && r.itemCount > 0
+            ? ` · +${r.itemCount} ${UNIFIED_ITEM_DEFS[r.itemId].shortName}`
+            : '';
+        rewardSummary = `+${r.honey} мёда · +${r.treats} угощ. · +${r.tickets} билетов${dropPart}`;
+        return res.state;
       });
 
       soundEngine.playQuestComplete();
       ctx.showBanner(
         `${def.name} (Ур. ${boss.level}) побеждён!`,
-        `+${rewardHoney} мёда · +${rewardTreats} угощ. · +${rewardTickets} билетов`,
+        rewardSummary,
         def.accentColor,
         3.2,
       );

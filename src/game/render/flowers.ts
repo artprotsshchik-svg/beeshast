@@ -217,6 +217,86 @@ function drawBlossomShape(
     return;
   }
 
+  if (style === 'cactus') {
+    sctx.fillStyle = pal.shade;
+    sctx.beginPath();
+    for (let p = 0; p < 10; p++) {
+      const ang = (p / 10) * Math.PI * 2 - Math.PI / 2;
+      const r = p % 2 === 0 ? radius * 0.96 : radius * 0.52;
+      const px = cx + Math.cos(ang) * r;
+      const py = cy + 1.5 + Math.sin(ang) * r * 0.82;
+      if (p === 0) sctx.moveTo(px, py);
+      else sctx.lineTo(px, py);
+    }
+    sctx.closePath();
+    sctx.fill();
+
+    sctx.fillStyle = pal.petal;
+    sctx.beginPath();
+    for (let p = 0; p < 10; p++) {
+      const ang = (p / 10) * Math.PI * 2 - Math.PI / 2;
+      const r = p % 2 === 0 ? radius * 0.94 : radius * 0.52;
+      const px = cx + Math.cos(ang) * r;
+      const py = cy + Math.sin(ang) * r * 0.82;
+      if (p === 0) sctx.moveTo(px, py);
+      else sctx.lineTo(px, py);
+    }
+    sctx.closePath();
+    sctx.fill();
+
+    sctx.fillStyle = isWilted ? pal.core : THEME.flowers.specialCores.cactus;
+    sctx.beginPath();
+    sctx.arc(cx, cy, radius * 0.3, 0, Math.PI * 2);
+    sctx.fill();
+    return;
+  }
+
+  if (style === 'coconut') {
+    for (let p = 0; p < 5; p++) {
+      const ang = (p / 5) * Math.PI * 2 - Math.PI / 2;
+      const px = cx + Math.cos(ang) * radius * 0.52;
+      const py = cy + Math.sin(ang) * radius * 0.42;
+      sctx.fillStyle = pal.shade;
+      sctx.beginPath();
+      sctx.ellipse(px, py + 1.4, radius * 0.48, radius * 0.24, ang, 0, Math.PI * 2);
+      sctx.fill();
+
+      sctx.fillStyle = pal.petal;
+      sctx.beginPath();
+      sctx.ellipse(px, py, radius * 0.48, radius * 0.24, ang, 0, Math.PI * 2);
+      sctx.fill();
+    }
+    sctx.fillStyle = isWilted ? pal.core : THEME.flowers.specialCores.coconut;
+    sctx.beginPath();
+    sctx.arc(cx, cy, radius * 0.3, 0, Math.PI * 2);
+    sctx.fill();
+    return;
+  }
+
+  if (style === 'pepper') {
+    for (const [dx, dy] of [
+      [-radius * 0.42, 0.8],
+      [radius * 0.42, 0.8],
+      [0, -radius * 0.42],
+      [0, radius * 0.42],
+    ] as const) {
+      sctx.fillStyle = pal.shade;
+      sctx.beginPath();
+      sctx.ellipse(cx + dx, cy + dy + 1.4, radius * 0.4, radius * 0.3, 0, 0, Math.PI * 2);
+      sctx.fill();
+
+      sctx.fillStyle = pal.petal;
+      sctx.beginPath();
+      sctx.ellipse(cx + dx, cy + dy, radius * 0.4, radius * 0.3, 0, 0, Math.PI * 2);
+      sctx.fill();
+    }
+    sctx.fillStyle = isWilted ? pal.core : THEME.flowers.specialCores.pepper;
+    sctx.beginPath();
+    sctx.ellipse(cx, cy, radius * 0.32, radius * 0.28, 0, 0, Math.PI * 2);
+    sctx.fill();
+    return;
+  }
+
   // Smooth rounded plastic petals (dandelion, blue_flower, stump)
   const petals = style === 'dandelion' ? 7 : 5;
   const pDist = radius * 0.52;

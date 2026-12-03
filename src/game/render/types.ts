@@ -1,11 +1,13 @@
 import type {
   AbilityKind,
+  BeeMutationKind,
   BeeSpeciesId,
   BossKind,
   FieldId,
   FlowerSpecialType,
   MobKind,
   PollenColor,
+  SproutTierId,
   ToolZoneShape,
 } from '../types';
 
@@ -69,6 +71,9 @@ export interface BeeActor {
   speciesId: BeeSpeciesId;
   level: number;
   gifted?: boolean;
+  mutationKind?: BeeMutationKind;
+  radioactive?: boolean;
+  beequipColor?: string;
   x: number;
   y: number;
   vx: number;
@@ -203,6 +208,8 @@ export interface MobEntity {
 
 export interface BossEntity {
   kind: BossKind;
+  active: boolean;
+  fieldId?: FieldId;
   homeX: number;
   homeY: number;
   x: number;
@@ -210,8 +217,87 @@ export interface BossEntity {
   hp: number;
   maxHp: number;
   level: number;
+  phase: 1 | 2;
   attackTimer: number;
+  specialTimer: number;
   respawnTimer: number;
+  despawnTimer: number;
   hitFlash: number;
   bobPhase: number;
+}
+
+export interface FieldStingerEntity {
+  id: number;
+  fieldId: FieldId;
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  pulse: number;
+}
+
+export interface TelegraphStrike {
+  active: boolean;
+  x: number;
+  y: number;
+  radius: number;
+  progress: number;
+  duration: number;
+  damage: number;
+  color: string;
+  isWind: boolean;
+  knockback: number;
+  sourceName: string;
+}
+
+export interface ActiveSproutEntity {
+  id: number;
+  tierId: SproutTierId;
+  fieldId: FieldId;
+  x: number;
+  y: number;
+  pollenRemaining: number;
+  pollenMax: number;
+  remainingSec: number;
+  pulse: number;
+  popHit: number;
+}
+
+export interface HoneyDropEntity {
+  id: number;
+  x: number;
+  y: number;
+  fallProgress: number;
+  life: number;
+  maxLife: number;
+  pulse: number;
+}
+
+export interface StickTotemEntity {
+  id: number;
+  fieldId: FieldId;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  hitFlash: number;
+  pulse: number;
+}
+
+export interface StickBugEntity {
+  active: boolean;
+  fieldId: FieldId;
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  hp: number;
+  maxHp: number;
+  totalDamage: number;
+  remainingSec: number;
+  relocateTimer: number;
+  moveTimer: number;
+  attackTimer: number;
+  hitFlash: number;
+  wave: number;
 }

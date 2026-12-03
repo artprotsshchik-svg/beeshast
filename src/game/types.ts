@@ -18,11 +18,20 @@ export type BeeSpeciesId =
   | 'royal'
   | 'fuzzy'
   | 'spicy'
-  | 'tadpole';
+  | 'tadpole'
+  | 'tabby'
+  | 'photon'
+  | 'vicious'
+  | 'gummy'
+  | 'crimson'
+  | 'cobalt'
+  | 'windy'
+  | 'festive';
 
 export type BeeColor = 'white' | 'blue' | 'red' | 'neutral';
 
-export type RarityTier = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
+export type EggRarityTier = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
+export type RarityTier = EggRarityTier | 'event';
 
 export type AbilityKind =
   | 'haste'
@@ -34,7 +43,15 @@ export type AbilityKind =
   | 'inspire'
   | 'blue_boost'
   | 'red_boost'
-  | 'white_boost';
+  | 'white_boost'
+  | 'tabby_love'
+  | 'beamstorm'
+  | 'impale'
+  | 'gumdrop_barrage'
+  | 'red_pulse'
+  | 'blue_pulse'
+  | 'tornado'
+  | 'festive_gift';
 
 export interface BeeSpecies {
   id: BeeSpeciesId;
@@ -58,12 +75,26 @@ export interface BeeSpecies {
   accentColor: string;
 }
 
+export type BeeMutationKind =
+  | 'gather'
+  | 'convert'
+  | 'attack'
+  | 'energy'
+  | 'ability';
+
+export interface BeeMutation {
+  kind: BeeMutationKind;
+  valuePct: number;
+}
+
 export interface OwnedBee {
   uid: string;
   speciesId: BeeSpeciesId;
   level: number;
   xp?: number;
   gifted?: boolean;
+  mutation?: BeeMutation;
+  radioactive?: boolean;
 }
 
 export type EggId =
@@ -80,10 +111,17 @@ export interface EggDef {
   baseCost: number;
   costScale: number;
   giftedChance: number;
-  rarityWeights: Record<RarityTier, number>;
+  rarityWeights: Record<EggRarityTier, number>;
   shellColor: string;
   spotColor: string;
   accentColor: string;
+}
+
+export interface EventBeeOfferDef {
+  speciesId: BeeSpeciesId;
+  ticketCost: number;
+  altItemCost?: { itemId: ItemId; count: number };
+  recommendedFieldHint: string;
 }
 
 export interface EggHatchResult {
@@ -163,8 +201,11 @@ export type FieldId =
   | 'stump'
   | 'pumpkin'
   | 'pine_tree'
+  | 'cactus'
   | 'rose'
-  | 'mountain_top';
+  | 'coconut'
+  | 'mountain_top'
+  | 'pepper';
 
 export type FlowerStyle =
   | 'dandelion'
@@ -179,8 +220,11 @@ export type FlowerStyle =
   | 'stump'
   | 'pumpkin'
   | 'pine_tree'
+  | 'cactus'
   | 'rose'
-  | 'mountain_top';
+  | 'coconut'
+  | 'mountain_top'
+  | 'pepper';
 
 export type FlowerSpecialType = 'normal' | 'rich' | 'buff' | 'golden';
 
@@ -208,10 +252,14 @@ export interface FieldDef {
   pathColor: string;
   accentColor: string;
   flowerStyle: FlowerStyle;
-  landmark?: 'stump' | 'pine' | 'mountain' | 'webs';
+  landmark?: 'stump' | 'pine' | 'mountain' | 'webs' | 'cactus' | 'coconut' | 'pepper';
 }
 
-export type SynergyId = 'chain_explosion' | 'golden_alchemy' | 'storm_haste';
+export type SynergyId =
+  | 'chain_explosion'
+  | 'golden_alchemy'
+  | 'storm_haste'
+  | 'crimson_cobalt';
 
 export interface SynergyDef {
   id: SynergyId;
@@ -236,7 +284,16 @@ export type BuffId =
   | 'berry_white'
   | 'seed_boost'
   | 'stinger_attack'
-  | 'field_boost';
+  | 'field_boost'
+  | 'oil_boost'
+  | 'enzymes_boost'
+  | 'red_extract_boost'
+  | 'blue_extract_boost'
+  | 'glue_boost'
+  | 'tropical_boost'
+  | 'gumdrops_boost'
+  | 'cloud_boost'
+  | 'festive_blessing';
 
 export interface BuffStackState {
   stacks: number;
@@ -265,9 +322,20 @@ export type MobKind =
   | 'spider'
   | 'scorpion'
   | 'werewolf'
-  | 'mantis';
+  | 'mantis'
+  | 'ant'
+  | 'cave_monster'
+  | 'mini_crab';
 
-export type BossKind = 'king_beetle' | 'tunnel_bear';
+export type BossKind =
+  | 'king_beetle'
+  | 'tunnel_bear'
+  | 'stump_snail'
+  | 'commando_chick'
+  | 'coconut_crab'
+  | 'mondo_chick'
+  | 'vicious_bee'
+  | 'windy_bee';
 
 export type SprinklerId =
   | 'basic_sprinkler'
@@ -367,6 +435,13 @@ export interface BossDef {
   rewardHoney: number;
   rewardTreats: number;
   rewardTickets: number;
+  fieldId?: FieldId;
+  requiredBees?: number;
+  spawnMode?: 'fixed' | 'stinger' | 'periodic';
+  rewardItem?: ItemId;
+  rewardItemCount?: number;
+  rewardTicketScale?: number;
+  phase2Mult?: number;
 }
 
 export type QuestObjectiveType =
@@ -534,13 +609,19 @@ export type ItemId =
   | 'hard_wax'
   | 'swirled_wax'
   | 'caustic_wax'
-  | 'turpentine';
+  | 'turpentine'
+  | 'planter_paper'
+  | 'planter_ticket'
+  | 'planter_plastic'
+  | 'planter_candy'
+  | 'planter_blue_clay'
+  | 'planter_red_clay';
 
 export interface ItemDef {
   id: ItemId;
   name: string;
   shortName: string;
-  category: 'consumable' | 'treat' | 'egg' | 'material' | 'boost';
+  category: 'consumable' | 'treat' | 'egg' | 'material' | 'boost' | 'planter';
   color: string;
   description: string;
 }
@@ -565,7 +646,39 @@ export interface GiftedBonuses {
   blueAbilityPollenBonus: number;
   markPowerBonus: number;
   shockedChainBonus: number;
+  instantConvertBonus: number;
+  whiteInstantConvertBonus: number;
+  blueInstantConvertBonus: number;
+  redInstantConvertBonus: number;
+  honeyPerPollenBonus: number;
+  mobRespawnBonus: number;
+  lootLuckBonus: number;
   unlockedSpecies: BeeSpeciesId[];
+}
+
+export type PlanterId =
+  | 'paper'
+  | 'ticket'
+  | 'plastic'
+  | 'candy'
+  | 'blue_clay'
+  | 'red_clay';
+
+export interface PlanterDef {
+  id: PlanterId;
+  itemId: ItemId;
+  name: string;
+  description: string;
+  consumable: boolean;
+  costHoney: number;
+  costTickets?: number;
+  ingredients?: Partial<Record<ItemId, number>>;
+  durationSec: number;
+  nectarMult: number;
+  lootMult: number;
+  bonusColor?: PollenColor;
+  color: string;
+  accentColor: string;
 }
 
 export interface PlanterSaveEntry {
@@ -575,6 +688,8 @@ export interface PlanterSaveEntry {
   plantedAtMs: number;
   durationSec: number;
   progressSec: number;
+  x?: number;
+  y?: number;
 }
 
 export type NectarKind =
@@ -584,13 +699,174 @@ export type NectarKind =
   | 'motivating'
   | 'invigorating';
 
+export interface NectarDef {
+  id: NectarKind;
+  name: string;
+  shortName: string;
+  description: string;
+  color: string;
+  accentColor: string;
+}
+
+export interface NectarHudEntry {
+  id: NectarKind;
+  name: string;
+  shortName: string;
+  seconds: number;
+  ratio: number;
+  color: string;
+}
+
+export type BlenderRecipeId =
+  | 'craft_oil'
+  | 'craft_enzymes'
+  | 'craft_red_extract'
+  | 'craft_blue_extract'
+  | 'craft_glue'
+  | 'craft_glitter'
+  | 'craft_tropical_drink'
+  | 'craft_soft_wax'
+  | 'craft_hard_wax'
+  | 'craft_micro_converter'
+  | 'craft_moon_charm';
+
+export interface BlenderRecipeDef {
+  id: BlenderRecipeId;
+  outputItemId: ItemId;
+  outputCount: number;
+  honeyCost: number;
+  ingredients: Partial<Record<ItemId, number>>;
+  description: string;
+}
+
 export type NectarLevelsSave = Partial<Record<NectarKind, number>>;
+
+export type SproutTierId =
+  | 'normal'
+  | 'rare'
+  | 'epic'
+  | 'legendary'
+  | 'supreme'
+  | 'gummy'
+  | 'moon';
+
+export interface SproutTierDef {
+  id: SproutTierId;
+  name: string;
+  weight: number;
+  pollenMult: number;
+  rewardMult: number;
+  color: string;
+  glowColor: string;
+}
+
+export interface SpecialShopItemDef {
+  id: ItemId;
+  name: string;
+  description: string;
+  honeyCost?: number;
+  ticketCost?: number;
+  color: string;
+}
 
 export interface WorldEventsSaveState {
   lastSproutAtMs?: number;
+  lastHoneystormAtMs?: number;
   lastStickBugAtMs?: number;
   lastViciousAtMs?: number;
   lastWindyAtMs?: number;
+  bestStickBugDamage?: number;
+}
+
+export type BeequipId =
+  | 'thimble'
+  | 'sweatband'
+  | 'paper_angel'
+  | 'toy_drum'
+  | 'smiley_sticker'
+  | 'rose_headband'
+  | 'bubble_light'
+  | 'icicle';
+
+export type WaxItemId =
+  | 'soft_wax'
+  | 'hard_wax'
+  | 'swirled_wax'
+  | 'caustic_wax'
+  | 'turpentine';
+
+export interface BeequipDef {
+  id: BeequipId;
+  name: string;
+  description: string;
+  costHoney: number;
+  minBeeLevel: number;
+  requiredColor?: BeeColor;
+  color: string;
+  accentColor: string;
+  beeGatherBonus?: number;
+  beeConvertBonus?: number;
+  beeAttackBonus?: number;
+  beeSpeedBonus?: number;
+  beeAbilityBonus?: number;
+  capacityBonus?: number;
+  pollenBonus?: number;
+  whitePollenBonus?: number;
+  bluePollenBonus?: number;
+  redPollenBonus?: number;
+  convertBonus?: number;
+  speedBonus?: number;
+  attackBonus?: number;
+  defenseBonus?: number;
+  critChanceBonus?: number;
+  critPowerBonus?: number;
+}
+
+export interface WaxShopOfferDef {
+  itemId: WaxItemId;
+  honeyCost?: number;
+  ticketCost?: number;
+  successChanceLabel: string;
+  effectLabel: string;
+}
+
+export type BadgeId =
+  | 'pollen'
+  | 'white'
+  | 'blue'
+  | 'red'
+  | 'honey'
+  | 'quests'
+  | 'battle'
+  | 'hive';
+
+export interface BadgeTierDef {
+  tier: 1 | 2 | 3 | 4 | 5;
+  rankName: string;
+  target: number;
+  rewardTickets: number;
+  rewardItem?: { itemId: ItemId; count: number };
+  bonusLabel: string;
+  bonus: Partial<{
+    pollenBonus: number;
+    whitePollenBonus: number;
+    bluePollenBonus: number;
+    redPollenBonus: number;
+    convertBonus: number;
+    capacityBonus: number;
+    attackBonus: number;
+    speedBonus: number;
+    critChanceBonus: number;
+  }>;
+}
+
+export interface BadgeDef {
+  id: BadgeId;
+  name: string;
+  metricLabel: string;
+  description: string;
+  color: string;
+  tiers: [BadgeTierDef, BadgeTierDef, BadgeTierDef, BadgeTierDef, BadgeTierDef];
 }
 
 export interface BeequipSaveEntry {
@@ -598,6 +874,60 @@ export interface BeequipSaveEntry {
   beequipId: string;
   equippedBeeUid: string | null;
   level: number;
+}
+
+export type AmuletKind = 'star' | 'moon' | 'king_beetle' | 'stick_bug';
+
+export interface AmuletBonuses {
+  capacityBonus: number;
+  pollenBonus: number;
+  whitePollenBonus: number;
+  bluePollenBonus: number;
+  redPollenBonus: number;
+  convertBonus: number;
+  speedBonus: number;
+  attackBonus: number;
+  defenseBonus: number;
+  critChanceBonus: number;
+  critPowerBonus: number;
+  instantConvertRatio: number;
+}
+
+export interface EquippedAmuletEntry {
+  kind: AmuletKind;
+  tier: number;
+  tierName: string;
+  rolls: number;
+  bonuses: Partial<AmuletBonuses>;
+}
+
+export type AmuletSaveState = Partial<Record<AmuletKind, EquippedAmuletEntry>>;
+
+export interface StarAmuletTierDef {
+  tier: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  requiredGiftedSpecies: number;
+  honeyCost: number;
+  color: string;
+  baseBonuses: Partial<AmuletBonuses>;
+}
+
+export interface StickBugAmuletTierDef {
+  tier: 1 | 2 | 3 | 4;
+  name: string;
+  requiredBestDamage: number;
+  honeyCost: number;
+  color: string;
+  baseBonuses: Partial<AmuletBonuses>;
+}
+
+export interface KingBeetleAmuletTierDef {
+  tier: 1 | 2 | 3 | 4;
+  name: string;
+  requiredKills: number;
+  honeyCost: number;
+  color: string;
+  baseBonuses: Partial<AmuletBonuses>;
 }
 
 export interface AchievementSaveState {
@@ -630,6 +960,9 @@ export interface GameSaveState {
   items: Record<ConsumableItemId, number>;
   inventory: Record<string, number>;
   bees: OwnedBee[];
+  purchasedEventBees?: BeeSpeciesId[];
+  tabbyLoveStacks?: number;
+  amulets?: AmuletSaveState;
   fieldId: FieldId;
   discoveredFields: FieldId[];
   seenFields: FieldId[];
@@ -723,5 +1056,39 @@ export interface HudSnapshot {
     maxHp: number;
     level: number;
     color: string;
+    phase: 1 | 2;
+    isRogue?: boolean;
   } | null;
+  rogueHint?: {
+    kind: 'stinger' | 'vicious_bee' | 'windy_bee';
+    fieldId: FieldId;
+    label: string;
+  } | null;
+  nectars?: NectarHudEntry[];
+  activePlantersCount?: number;
+  readyPlantersCount?: number;
+  activeSprout?: {
+    tierId: SproutTierId;
+    tierName: string;
+    fieldId: FieldId;
+    fieldName: string;
+    pollenRemaining: number;
+    pollenMax: number;
+    remainingSec: number;
+    color: string;
+  } | null;
+  honeystormRemainingSec?: number;
+  honeystormCooldownSec?: number;
+  stickBugChallenge?: {
+    active: boolean;
+    fieldId: FieldId;
+    fieldName: string;
+    hp: number;
+    maxHp: number;
+    totalDamage: number;
+    remainingSec: number;
+    totemsAlive: number;
+  } | null;
+  stickBugCooldownSec?: number;
+  magicBeanCount?: number;
 }

@@ -1,16 +1,23 @@
-import { getCurrentTool, isBackpackFull } from '../logic';
+import { SPROUT_TIER_BY_ID } from '../catalog';
+import { formatNum, getCurrentTool, isBackpackFull } from '../logic';
 import { THEME } from '../theme';
 import type { GameSaveState } from '../types';
 import type {
   AbilityTokenEntity,
+  ActiveSproutEntity,
   Butterfly,
+  FieldStingerEntity,
   FloatingText,
   FlyingOrb,
   HiveFlowOrb,
+  HoneyDropEntity,
   LightningArc,
   Particle,
   Shockwave,
+  StickBugEntity,
+  StickTotemEntity,
   SwingArc,
+  TelegraphStrike,
 } from './types';
 
 export function drawToolZoneIndicator(
@@ -425,4 +432,426 @@ export function drawElectricFlash(
   if (electricFlash <= 0.02) return;
   ctx.fillStyle = `rgba(${THEME.effects.electricFlashRgb}, ${electricFlash * 0.28})`;
   ctx.fillRect(0, 0, w, h);
+}
+
+export function drawBossTelegraphs(
+  ctx: CanvasRenderingContext2D,
+  strikes: TelegraphStrike[],
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+) {
+  for (const s of strikes) {
+    if (!s.active) continue;
+    if (
+      s.x + s.radius < viewMinX ||
+      s.x - s.radius > viewMaxX ||
+      s.y + s.radius < viewMinY ||
+      s.y - s.radius > viewMaxY
+    ) {
+      continue;
+    }
+    const p = Math.max(0, Math.min(1, s.progress / Math.max(0.05, s.duration)));
+    ctx.save();
+    ctx.translate(s.x, s.y);
+
+    ctx.fillStyle = s.isWind ? THEME.effects.telegraphWindFill : THEME.effects.telegraphFill;
+    ctx.beginPath();
+    ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = s.color;
+    ctx.globalAlpha = 0.26;
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(4, s.radius * p), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = s.isWind ? THEME.effects.telegraphWindRing : THEME.effects.telegraphRing;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+  }
+}
+
+export function drawFieldStingers(
+  ctx: CanvasRenderingContext2D,
+  stingers: FieldStingerEntity[],
+  elapsedSec: number,
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+) {
+  for (const st of stingers) {
+    if (
+      st.x < viewMinX - 40 ||
+      st.x > viewMaxX + 40 ||
+      st.y < viewMinY - 40 ||
+      st.y > viewMaxY + 40
+    ) {
+      continue;
+    }
+    const bob = Math.sin(elapsedSec * 4 + st.pulse) * 3.5;
+    const pulseR = 26 + Math.sin(elapsedSec * 5 + st.pulse) * 4;
+    ctx.save();
+    ctx.translate(st.x, st.y);
+
+    ctx.fillStyle = THEME.effects.stingerGlow;
+    ctx.beginPath();
+    ctx.ellipse(0, 12, pulseR, pulseR * 0.48, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, bob);
+    ctx.fillStyle = THEME.effects.stingerCore;
+    ctx.beginPath();
+    ctx.moveTo(-10, 10);
+    ctx.lineTo(0, -28);
+    ctx.lineTo(10, 10);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = THEME.effects.stingerTip;
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -2);
+    ctx.lineTo(0, -26);
+    ctx.lineTo(4.5, -2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.font = '800 10.5px "Rubik", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = THEME.effects.tokenLabelStroke;
+    ctx.lineWidth = 3.2;
+    ctx.strokeText('Шип! (коснись)', 0, -34);
+    ctx.fillStyle = '#FECDD3';
+    ctx.fillText('Шип! (коснись)', 0, -34);
+
+    ctx.restore();
+  }
+}
+
+export function drawActiveSprout(
+  ctx: CanvasRenderingContext2D,
+  sprout: ActiveSproutEntity | null,
+  elapsedSec: number,
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+) {
+  if (!sprout) return;
+  if (
+    sprout.x < viewMinX - 80 ||
+    sprout.x > viewMaxX + 80 ||
+    sprout.y < viewMinY - 80 ||
+    sprout.y > viewMaxY + 80
+  ) {
+    return;
+  }
+
+  const tier = SPROUT_TIER_BY_ID[sprout.tierId];
+  const progress = Math.max(
+    0,
+    Math.min(1, 1 - sprout.pollenRemaining / Math.max(1, sprout.pollenMax)),
+  );
+  const pulse = 1 + Math.sin(elapsedSec * 4.5 + sprout.pulse) * 0.06 + sprout.popHit * 0.28;
+
+  ctx.save();
+  ctx.translate(sprout.x, sprout.y);
+
+  // Glowing field aura ring
+  ctx.fillStyle = tier.glowColor;
+  ctx.beginPath();
+  ctx.ellipse(0, 8, 36 * pulse, 18 * pulse, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.scale(pulse, pulse);
+
+  // Soft base shadow
+  ctx.fillStyle = THEME.characters.shadow;
+  ctx.beginPath();
+  ctx.ellipse(0, 10, 22, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Sprout stem & curved leaves (flat Roblox-plastic)
+  ctx.fillStyle = '#16A34A';
+  ctx.beginPath();
+  ctx.roundRect(-4, -22, 8, 30, 4);
+  ctx.fill();
+
+  ctx.fillStyle = '#22C55E';
+  ctx.beginPath();
+  ctx.ellipse(-15, -14, 13, 6.5, -0.45, 0, Math.PI * 2);
+  ctx.ellipse(15, -14, 13, 6.5, 0.45, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Glowing sprout bulb
+  ctx.fillStyle = tier.color;
+  ctx.beginPath();
+  ctx.arc(0, -28, 13 + progress * 4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.beginPath();
+  ctx.arc(-4, -32, 4.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+
+  // Floating bar & label above sprout (unscaled)
+  ctx.save();
+  ctx.translate(sprout.x, sprout.y - 54);
+  const barW = 92;
+  ctx.fillStyle = THEME.world.planterBarBg;
+  ctx.beginPath();
+  ctx.roundRect(-barW * 0.5, -6, barW, 10, 5);
+  ctx.fill();
+
+  ctx.fillStyle = tier.color;
+  ctx.beginPath();
+  ctx.roundRect(-barW * 0.5 + 1.5, -4.5, Math.max(6, (barW - 3) * progress), 7, 3.5);
+  ctx.fill();
+
+  ctx.font = '800 10.5px "Rubik", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = THEME.effects.tokenLabelStroke;
+  ctx.lineWidth = 3.2;
+  const label = `${tier.name}: ${formatNum(Math.ceil(sprout.pollenRemaining))}`;
+  ctx.strokeText(label, 0, -12);
+  ctx.fillStyle = tier.color;
+  ctx.fillText(label, 0, -12);
+  ctx.restore();
+}
+
+export function drawHoneystormSkyAndDrops(
+  ctx: CanvasRenderingContext2D,
+  drops: HoneyDropEntity[],
+  honeystormActive: boolean,
+  elapsedSec: number,
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+) {
+  for (const drop of drops) {
+    if (
+      drop.x < viewMinX - 40 ||
+      drop.x > viewMaxX + 40 ||
+      drop.y < viewMinY - 120 ||
+      drop.y > viewMaxY + 40
+    ) {
+      continue;
+    }
+
+    const yOffset = (1 - drop.fallProgress) * -130;
+    const hover = drop.fallProgress >= 1 ? Math.sin(drop.pulse) * 3 : 0;
+
+    ctx.save();
+    ctx.translate(drop.x, drop.y);
+
+    ctx.fillStyle = THEME.effects.tokenShadow;
+    ctx.beginPath();
+    ctx.ellipse(0, 10, 10 * drop.fallProgress + 4, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(0, yOffset + hover);
+    ctx.fillStyle = THEME.effects.honeyDropCore;
+    ctx.beginPath();
+    ctx.moveTo(0, -14);
+    ctx.quadraticCurveTo(12, 2, 0, 12);
+    ctx.quadraticCurveTo(-12, 2, 0, -14);
+    ctx.fill();
+
+    ctx.fillStyle = THEME.effects.honeyDropShine;
+    ctx.beginPath();
+    ctx.ellipse(-3, 0, 2.6, 4.5, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  if (honeystormActive) {
+    ctx.save();
+    ctx.strokeStyle = THEME.effects.honeystormStreak;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    const w = viewMaxX - viewMinX;
+    const h = viewMaxY - viewMinY;
+    for (let i = 0; i < 22; i++) {
+      const rx = viewMinX + (((i * 197 + elapsedSec * 120) % w) + w) % w;
+      const ry = viewMinY + (((i * 251 + elapsedSec * 460) % h) + h) % h;
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 5, ry + 18);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+export function drawStickBugAndTotems(
+  ctx: CanvasRenderingContext2D,
+  stickBug: StickBugEntity | null,
+  totems: StickTotemEntity[],
+  elapsedSec: number,
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+) {
+  for (const t of totems) {
+    if (
+      t.hp <= 0 ||
+      t.x < viewMinX - 50 ||
+      t.x > viewMaxX + 50 ||
+      t.y < viewMinY - 50 ||
+      t.y > viewMaxY + 50
+    ) {
+      continue;
+    }
+    const pulse = 1 + Math.sin(t.pulse) * 0.05;
+    ctx.save();
+    ctx.translate(t.x, t.y);
+
+    ctx.fillStyle = 'rgba(132, 204, 22, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 24 * pulse, 11 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = t.hitFlash > 0 ? THEME.characters.mobHitFlash : THEME.effects.stickTotemWood;
+    ctx.beginPath();
+    ctx.roundRect(-10, -28, 20, 38, 6);
+    ctx.fill();
+
+    ctx.fillStyle = THEME.effects.stickTotemGlow;
+    ctx.beginPath();
+    ctx.arc(0, -14, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // HP bar
+    const hpRatio = Math.max(0, Math.min(1, t.hp / Math.max(1, t.maxHp)));
+    ctx.fillStyle = THEME.characters.mobHpBg;
+    ctx.beginPath();
+    ctx.roundRect(-20, -40, 40, 6, 3);
+    ctx.fill();
+    ctx.fillStyle = THEME.effects.stickTotemGlow;
+    ctx.beginPath();
+    ctx.roundRect(-19, -39, 38 * hpRatio, 4, 2);
+    ctx.fill();
+
+    ctx.font = '800 9.5px "Rubik", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = THEME.effects.tokenLabelStroke;
+    ctx.lineWidth = 3;
+    ctx.strokeText('Тотем защиты', 0, -46);
+    ctx.fillStyle = '#BEF264';
+    ctx.fillText('Тотем защиты', 0, -46);
+
+    ctx.restore();
+  }
+
+  if (!stickBug || !stickBug.active) return;
+  if (
+    stickBug.x < viewMinX - 80 ||
+    stickBug.x > viewMaxX + 80 ||
+    stickBug.y < viewMinY - 80 ||
+    stickBug.y > viewMaxY + 80
+  ) {
+    return;
+  }
+
+  const sway = Math.sin(elapsedSec * 5) * 4;
+  const hasShield = totems.some((t) => t.hp > 0);
+  ctx.save();
+  ctx.translate(stickBug.x, stickBug.y);
+
+  ctx.fillStyle = THEME.characters.shadow;
+  ctx.beginPath();
+  ctx.ellipse(0, 18, 30, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (hasShield) {
+    ctx.strokeStyle = 'rgba(132, 204, 22, 0.78)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.arc(0, -12, 38, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  const bodyColor =
+    stickBug.hitFlash > 0 ? THEME.characters.mobHitFlash : THEME.effects.stickBugBody;
+  const hiColor =
+    stickBug.hitFlash > 0 ? THEME.characters.mobHitFlash : THEME.effects.stickBugHighlight;
+
+  // Slender Stick Bug legs
+  ctx.strokeStyle = bodyColor;
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side * 6, -4);
+    ctx.lineTo(side * 22, 12 + sway * 0.4 * side);
+    ctx.moveTo(side * 6, -18);
+    ctx.lineTo(side * 24, -4 - sway * 0.4 * side);
+    ctx.stroke();
+  }
+
+  // Segmented tall torso & head
+  ctx.fillStyle = bodyColor;
+  ctx.beginPath();
+  ctx.roundRect(-8, -32, 16, 42, 8);
+  ctx.fill();
+
+  ctx.fillStyle = hiColor;
+  ctx.beginPath();
+  ctx.roundRect(-5, -42, 10, 16, 5);
+  ctx.fill();
+
+  // Antennae
+  ctx.strokeStyle = hiColor;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-3, -41);
+  ctx.lineTo(-10, -54 + sway * 0.3);
+  ctx.moveTo(3, -41);
+  ctx.lineTo(10, -54 - sway * 0.3);
+  ctx.stroke();
+
+  // Eyes
+  ctx.fillStyle = THEME.effects.stickBugEye;
+  ctx.beginPath();
+  ctx.arc(-3.2, -35, 2.2, 0, Math.PI * 2);
+  ctx.arc(3.2, -35, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // HP bar
+  const ratio = Math.max(0, Math.min(1, stickBug.hp / Math.max(1, stickBug.maxHp)));
+  ctx.fillStyle = THEME.characters.mobHpBg;
+  ctx.beginPath();
+  ctx.roundRect(-34, -64, 68, 8, 4);
+  ctx.fill();
+  ctx.fillStyle = hasShield ? '#A3E635' : '#84CC16';
+  ctx.beginPath();
+  ctx.roundRect(-32.5, -62.5, 65 * ratio, 5, 2.5);
+  ctx.fill();
+
+  ctx.font = '800 11px "Rubik", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = THEME.effects.tokenLabelStroke;
+  ctx.lineWidth = 3.2;
+  const tag = hasShield ? 'Палочник (Щит тотемов!)' : `Жук-палочник · В${stickBug.wave}`;
+  ctx.strokeText(tag, 0, -71);
+  ctx.fillStyle = '#BEF264';
+  ctx.fillText(tag, 0, -71);
+
+  ctx.restore();
 }

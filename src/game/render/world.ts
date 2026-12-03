@@ -1,14 +1,26 @@
 import {
   DISPENSERS,
+  FIELD_BY_ID,
+  FIELD_NECTAR_MAP,
   FIELDS,
   HIVE_PLAZA,
+  NECTAR_BY_ID,
+  PLANTER_BY_ID,
   POLLEN_COLOR_META,
   SPRINKLER_BY_ID,
   WORLD_HALF_SIZE,
 } from '../catalog';
 import { getDispenserStatus, getNearestField, isFieldGateOpen } from '../logic';
 import { CHUNK_SIZE, THEME, TILE_GRID } from '../theme';
-import type { DispenserId, FieldDef, FieldId, GameSaveState, PlacedSprinkler } from '../types';
+import type {
+  DispenserId,
+  FieldDef,
+  FieldId,
+  GameSaveState,
+  PlacedSprinkler,
+  PlanterId,
+  PlanterSaveEntry,
+} from '../types';
 import type { RoadRect } from './types';
 
 export const ROAD_SEGMENTS: RoadRect[] = [
@@ -32,6 +44,14 @@ export const ROAD_SEGMENTS: RoadRect[] = [
   { x1: 1236, y1: 340, x2: 1324, y2: 910 },
   // South Bear Clearing Spur (Dandelion <-> Clover <-> Bear Pedestal <-> Stump)
   { x1: -480, y1: 980, x2: 1320, y2: 1064 },
+  // Commando Chick lair spur west of Spider Field (-1180, -672)
+  { x1: -1240, y1: -712, x2: -1056, y2: -632 },
+  // Cactus Field (-832, -1472) south gate down to NW spur
+  { x1: -876, y1: -1248, x2: -788, y2: -896 },
+  // Coconut Field (-1408, 1536) north gate up to Pineapple Field
+  { x1: -1452, y1: 896, x2: -1364, y2: 1280 },
+  // Pepper Field (832, -1728) south gate down to East Corridor
+  { x1: 788, y1: -1472, x2: 876, y2: -1088 },
 ];
 
 // Vivid, clean Roblox-plastic lawn palettes per field (replacing muddy/dark soil beds)
@@ -48,8 +68,11 @@ const FIELD_LAWN_THEME: Record<FieldId, { a: string; b: string }> = {
   stump: { a: '#4FAD77', b: '#5BB983' },
   pumpkin: { a: '#B59B49', b: '#C2A854' },
   pine_tree: { a: '#3FA17B', b: '#4BAE87' },
+  cactus: { a: '#85B34A', b: '#94C257' },
   rose: { a: '#8F6A58', b: '#9D7765' },
+  coconut: { a: '#84BD52', b: '#92CA5F' },
   mountain_top: { a: '#7F9BB3', b: '#8CA7BE' },
+  pepper: { a: '#865A41', b: '#97674C' },
 };
 
 function getSurroundingLawnTile(field: FieldDef, stripe: boolean): string {
@@ -464,6 +487,105 @@ export function drawFieldGatesSignsAndLandmarks(
         ctx.closePath();
         ctx.fill();
       }
+    } else if (field.landmark === 'cactus') {
+      for (const [cxPos, cyPos] of [
+        [fLeft - 34, fTop - 16],
+        [fRight + 34, fTop - 16],
+        [fLeft - 34, fBot + 16],
+        [fRight + 34, fBot + 16],
+      ] as const) {
+        ctx.fillStyle = THEME.world.pineShadow;
+        ctx.beginPath();
+        ctx.ellipse(cxPos, cyPos + 12, 20, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = THEME.world.cactusBody;
+        ctx.beginPath();
+        ctx.roundRect(cxPos - 7, cyPos - 34, 14, 46, 7);
+        ctx.roundRect(cxPos - 18, cyPos - 22, 12, 8, 4);
+        ctx.roundRect(cxPos - 18, cyPos - 30, 8, 14, 4);
+        ctx.roundRect(cxPos + 6, cyPos - 18, 12, 8, 4);
+        ctx.roundRect(cxPos + 10, cyPos - 28, 8, 16, 4);
+        ctx.fill();
+
+        ctx.fillStyle = THEME.world.cactusHighlight;
+        ctx.beginPath();
+        ctx.roundRect(cxPos - 3, cyPos - 31, 4, 38, 2);
+        ctx.fill();
+
+        ctx.fillStyle = THEME.world.cactusBloom;
+        ctx.beginPath();
+        ctx.arc(cxPos, cyPos - 36, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (field.landmark === 'coconut') {
+      for (const [px, py] of [
+        [fLeft - 36, fTop - 16],
+        [fRight + 36, fTop - 16],
+        [fLeft - 36, fBot + 20],
+        [fRight + 36, fBot + 20],
+      ] as const) {
+        ctx.fillStyle = THEME.world.pineShadow;
+        ctx.beginPath();
+        ctx.ellipse(px, py + 14, 24, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = THEME.world.coconutTrunk;
+        ctx.beginPath();
+        ctx.roundRect(px - 5, py - 24, 10, 38, 5);
+        ctx.fill();
+
+        ctx.fillStyle = THEME.world.coconutFrond;
+        for (let f = 0; f < 5; f++) {
+          const ang = (f / 5) * Math.PI * 2 - 0.3;
+          ctx.beginPath();
+          ctx.ellipse(
+            px + Math.cos(ang) * 16,
+            py - 26 + Math.sin(ang) * 9,
+            18,
+            6.5,
+            ang,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+        }
+        ctx.fillStyle = THEME.world.coconutFruit;
+        ctx.beginPath();
+        ctx.arc(px - 5, py - 20, 4.2, 0, Math.PI * 2);
+        ctx.arc(px + 5, py - 19, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (field.landmark === 'pepper') {
+      for (const [px, py] of [
+        [fLeft - 34, fTop - 18],
+        [fRight + 34, fTop - 18],
+        [fLeft - 34, fBot + 18],
+        [fRight + 34, fBot + 18],
+      ] as const) {
+        ctx.fillStyle = THEME.world.pineShadow;
+        ctx.beginPath();
+        ctx.ellipse(px, py + 11, 22, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = THEME.world.pepperBush;
+        ctx.beginPath();
+        ctx.arc(px - 7, py - 2, 11, 0, Math.PI * 2);
+        ctx.arc(px + 7, py - 2, 11, 0, Math.PI * 2);
+        ctx.arc(px, py - 10, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = THEME.world.pepperPod;
+        ctx.beginPath();
+        ctx.ellipse(px - 6, py - 4, 4, 7.5, 0.25, 0, Math.PI * 2);
+        ctx.ellipse(px + 5, py - 6, 4, 7.5, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = THEME.world.pepperPodHot;
+        ctx.beginPath();
+        ctx.ellipse(px, py - 12, 3.5, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Compute gate center based on gateSide
@@ -711,6 +833,129 @@ export function drawSprinklers(
     ctx.beginPath();
     ctx.roundRect(-14, -3.5, 28, 7, 3.5);
     ctx.fill();
+
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function drawPlanters(
+  ctx: CanvasRenderingContext2D,
+  planters: PlanterSaveEntry[],
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+  elapsedSec: number,
+) {
+  if (planters.length === 0) return;
+  ctx.save();
+  for (const entry of planters) {
+    const def = PLANTER_BY_ID[entry.planterId as PlanterId];
+    const field = FIELD_BY_ID[entry.fieldId];
+    if (!def || !field) continue;
+
+    const px = entry.x ?? field.cx;
+    const py = entry.y ?? field.cy;
+    if (
+      px < viewMinX - 80 ||
+      px > viewMaxX + 80 ||
+      py < viewMinY - 80 ||
+      py > viewMaxY + 80
+    ) {
+      continue;
+    }
+
+    const dur = Math.max(1, entry.durationSec);
+    const ratio = Math.max(0, Math.min(1, entry.progressSec / dur));
+    const ready = ratio >= 1;
+    const nectar = NECTAR_BY_ID[FIELD_NECTAR_MAP[entry.fieldId]];
+
+    ctx.save();
+    ctx.translate(px, py);
+
+    if (ready) {
+      const pulse = 26 + Math.sin(elapsedSec * 5) * 4;
+      ctx.fillStyle = THEME.world.planterReadyGlow;
+      ctx.beginPath();
+      ctx.arc(0, -6, pulse, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Soft ground shadow
+    ctx.fillStyle = THEME.world.fieldShadow;
+    ctx.beginPath();
+    ctx.ellipse(0, 14, 21, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rounded plastic pot body
+    ctx.fillStyle = def.color;
+    ctx.beginPath();
+    ctx.roundRect(-15, -4, 30, 18, 6);
+    ctx.fill();
+
+    // Pot rim
+    ctx.fillStyle = def.accentColor;
+    ctx.beginPath();
+    ctx.roundRect(-18, -9, 36, 8, 4);
+    ctx.fill();
+
+    // Soil oval
+    ctx.fillStyle = THEME.world.planterSoil;
+    ctx.beginPath();
+    ctx.ellipse(0, -7, 13, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sprout & blossom scaled by growth ratio
+    const stemH = 10 + ratio * 18;
+    ctx.strokeStyle = THEME.world.planterSprout;
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(0, -8 - stemH);
+    ctx.stroke();
+
+    const leafScale = 0.55 + ratio * 0.55;
+    ctx.fillStyle = THEME.world.planterSproutLeaf;
+    ctx.beginPath();
+    ctx.ellipse(-7 * leafScale, -12 - stemH * 0.45, 7 * leafScale, 3.8 * leafScale, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(7 * leafScale, -12 - stemH * 0.45, 7 * leafScale, 3.8 * leafScale, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (ratio >= 0.5) {
+      const bloomR = 4.5 + ratio * 4;
+      const sway = ready ? Math.sin(elapsedSec * 4.5) * 1.5 : 0;
+      ctx.fillStyle = nectar?.color ?? def.accentColor;
+      ctx.beginPath();
+      ctx.arc(sway, -10 - stemH, bloomR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(sway - 1.5, -11.5 - stemH, bloomR * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Progress bar + label
+    ctx.fillStyle = THEME.world.planterBarBg;
+    ctx.beginPath();
+    ctx.roundRect(-22, 18, 44, 6.5, 3);
+    ctx.fill();
+
+    ctx.fillStyle = ready ? THEME.world.planterBarReady : THEME.world.planterBarFill;
+    const barW = Math.max(4, Math.round(40 * ratio));
+    ctx.beginPath();
+    ctx.roundRect(-20, 19.5, barW, 3.5, 2);
+    ctx.fill();
+
+    ctx.font = '800 9.5px "Rubik", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = THEME.world.hivePadTextStroke;
+    ctx.lineWidth = 3;
+    const label = ready ? 'ГОТОВО!' : `${Math.floor(ratio * 100)}%`;
+    ctx.strokeText(label, 0, -18 - stemH);
+    ctx.fillStyle = ready ? '#FEF08A' : '#FFFFFF';
+    ctx.fillText(label, 0, -18 - stemH);
 
     ctx.restore();
   }

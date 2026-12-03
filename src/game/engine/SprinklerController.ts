@@ -168,6 +168,7 @@ export class SprinklerController {
         });
         if (added > 0) {
           ctx.addBackpackColors(addedByColor);
+          ctx.onFieldPollenGathered(field.id, added);
           ctx.spawnParticles(sp.x, sp.y - 6, def.accentColor, 2, 70);
           ctx.emitColoredPollenNumbers(addedByColor, sp.x, sp.y - 26);
         }

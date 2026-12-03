@@ -1,15 +1,25 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from './game/audio';
 import {
+  BADGE_BY_ID,
   BEAR_BY_ID,
+  BEE_MUTATION_META,
+  BEEQUIP_BY_ID,
   BELT_BY_ID,
+  BLENDER_RECIPE_BY_ID,
   BOOTS_BY_ID,
   HOTBAR_ITEMS,
   MASK_BY_ID,
+  PLANTER_BY_ID,
+  SPECIAL_SHOP_BY_ID,
+  UNIFIED_ITEM_DEFS,
 } from './game/catalog';
 import { SwarmCanvasEngine } from './game/engine';
 import {
+  applyOfflineProgress,
+  applyWaxToBeequip,
   buyAndHatchEgg,
+  buyBeequip,
   buyConsumableWithTickets,
   buyHiveSlot,
   buyOrEquipBackpack,
@@ -18,12 +28,20 @@ import {
   buyOrEquipMask,
   buyOrEquipSprinkler,
   buyOrEquipTool,
+  buyPlanter,
+  buySpecialShopItem,
   buyStarTreat,
   buyTreatsPack,
+  buyWaxItem,
+  claimBadgeReward,
   claimBearQuest,
+  craftBlenderRecipe,
   createInitialSaveState,
   deserializeSaveState,
+  equipBeequip,
   feedBeeTreats,
+  feedBitterberryToBee,
+  feedNeonberryToBee,
   getActiveQuestTrackers,
   getBackpackCapacity,
   getConvertRatePerSec,
@@ -31,22 +49,32 @@ import {
   getCurrentField,
   getCurrentSprinkler,
   getCurrentTool,
-  getEquipmentBonuses,
   getGatherCoefficient,
+  getHoneystormCooldownRemainingSec,
+  getItemCount,
+  getNectarHudEntries,
+  getStickBugCooldownRemainingSec,
   getTabBadgeCounts,
+  getTotalDefenseAndHpBonuses,
   giveBeeStarTreat,
   hatchInventoryEgg,
   isBackpackFull,
+  isPlanterReady,
   LEGACY_SAVE_STORAGE_KEY_V3,
   LEGACY_SAVE_STORAGE_KEY_V4,
   markAllUnlockedFieldsSeen,
   SAVE_STORAGE_KEY,
   serializeSaveState,
+  transformBeeWithJelly,
+  unequipBeequip,
 } from './game/logic';
 import type {
   BackpackId,
+  BadgeId,
   BearId,
+  BeequipId,
   BeltId,
+  BlenderRecipeId,
   BootsId,
   ConsumableItemId,
   EggHatchResult,
@@ -54,9 +82,12 @@ import type {
   GamePhase,
   GameSaveState,
   HudSnapshot,
+  ItemId,
   MaskId,
+  PlanterId,
   SprinklerId,
   ToolId,
+  WaxItemId,
 } from './game/types';
 import { BearDialogModal } from './components/BearDialogModal';
 import { EggHatchModal } from './components/EggHatchModal';
@@ -73,10 +104,11 @@ function loadInitialState(): { save: GameSaveState; hasSaved: boolean } {
   const rawV4 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V4);
   const raw = rawV5 ?? rawV4 ?? window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V3);
   const parsed = deserializeSaveState(raw);
+  const save = raw ? applyOfflineProgress(parsed, Date.now()) : parsed;
   const hasSaved = Boolean(
-    raw && (parsed.stats.totalPollen > 0 || parsed.honey > 0),
+    raw && (save.stats.totalPollen > 0 || save.honey > 0),
   );
-  return { save: parsed, hasSaved };
+  return { save, hasSaved };
 }
 
 export default function App() {
@@ -118,8 +150,8 @@ export default function App() {
       beeCount: s.bees.length,
       hiveSlots: s.hiveSlots,
       treats: s.treats,
-      playerHp: 100 + getEquipmentBonuses(s).maxHpBonus,
-      playerMaxHp: 100 + getEquipmentBonuses(s).maxHpBonus,
+      playerHp: 100 + getTotalDefenseAndHpBonuses(s).maxHpBonus,
+      playerMaxHp: 100 + getTotalDefenseAndHpBonuses(s).maxHpBonus,
       fieldId: null,
       locationName: 'Улей (база)',
       fieldColorLabel: field.colorLabel,
@@ -144,6 +176,16 @@ export default function App() {
       converting: false,
       banner: null,
       bossBar: null,
+      rogueHint: null,
+      nectars: getNectarHudEntries(s),
+      activePlantersCount: (s.planters ?? []).length,
+      readyPlantersCount: (s.planters ?? []).filter((p) => isPlanterReady(p)).length,
+      activeSprout: null,
+      honeystormRemainingSec: 0,
+      honeystormCooldownSec: getHoneystormCooldownRemainingSec(s),
+      stickBugChallenge: null,
+      stickBugCooldownSec: getStickBugCooldownRemainingSec(s),
+      magicBeanCount: getItemCount(s, 'magic_bean'),
     };
   });
 
@@ -425,6 +467,55 @@ export default function App() {
     setTimeout(() => engineRef.current?.syncBees(res.state), 0);
   };
 
+  const handleTransformBeeWithJelly = (
+    beeUid: string,
+    jellyId: 'royal_jelly' | 'star_jelly',
+  ) => {
+    const res = transformBeeWithJelly(saveRef.current, beeUid, jellyId);
+    if (!res.ok || !res.newSpecies) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    engineRef.current?.announceBanner(
+      res.becameGifted
+        ? `★ Одарённая ${res.newSpecies.name}!`
+        : `Новая пчела: ${res.newSpecies.name}!`,
+      res.newSpecies.accentColor,
+    );
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
+  const handleFeedNeonberry = (beeUid: string) => {
+    const res = feedNeonberryToBee(saveRef.current, beeUid);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    engineRef.current?.announceBanner(
+      '☢ Пчела заряжена Неоновой ягодой!',
+      '#22D3EE',
+    );
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
+  const handleFeedBitterberry = (beeUid: string) => {
+    const res = feedBitterberryToBee(saveRef.current, beeUid);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    if (res.mutated && res.mutation) {
+      const meta = BEE_MUTATION_META[res.mutation.kind];
+      engineRef.current?.announceBanner(
+        `Мутация: ${meta.label} +${res.mutation.valuePct}%!`,
+        meta.color,
+      );
+    } else {
+      engineRef.current?.announceBanner('Горькая ягода: +10 XP', '#A855F7');
+    }
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
   const handleBuyOrEquipTool = (toolId: ToolId) => {
     updateSave((prev) => {
       const res = buyOrEquipTool(prev, toolId);
@@ -535,6 +626,78 @@ export default function App() {
     });
   };
 
+  const handleBuyPlanter = (planterId: PlanterId) => {
+    updateSave((prev) => {
+      const res = buyPlanter(prev, planterId);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        const def = PLANTER_BY_ID[planterId];
+        engineRef.current?.announceBanner(res.message, def.accentColor);
+      }
+      return res.state;
+    });
+  };
+
+  const handlePlantPlanter = (planterId: PlanterId) => {
+    engineRef.current?.plantPlanterOnCurrentField(planterId);
+  };
+
+  const handleHarvestPlanter = (slot: number) => {
+    engineRef.current?.harvestPlanterAtSlot(slot);
+  };
+
+  const handleCraftRecipe = (recipeId: BlenderRecipeId, count = 1) => {
+    updateSave((prev) => {
+      const res = craftBlenderRecipe(prev, recipeId, count);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        const recipe = BLENDER_RECIPE_BY_ID[recipeId];
+        const outDef = recipe ? UNIFIED_ITEM_DEFS[recipe.outputItemId] : null;
+        engineRef.current?.announceBanner(res.message, outDef?.color ?? '#FDE047');
+      }
+      return res.state;
+    });
+  };
+
+  const handleUseBoostItem = (itemId: ItemId) => {
+    engineRef.current?.useInventoryBoost(itemId);
+  };
+
+  const handleBuySpecialItem = (itemId: ItemId) => {
+    updateSave((prev) => {
+      const res = buySpecialShopItem(prev, itemId, 1);
+      if (res.ok) {
+        soundEngine.playSuccess();
+        const def = SPECIAL_SHOP_BY_ID[itemId];
+        if (def) {
+          engineRef.current?.announceBanner(`Куплено: ${def.name}`, def.color);
+        }
+      }
+      return res.state;
+    });
+  };
+
+  const handlePlantMagicBean = () => {
+    const ok = engineRef.current?.plantMagicBeanOnCurrentField() ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+  };
+
+  const handleStartHoneystorm = () => {
+    const ok = engineRef.current?.startHoneystormEvent() ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+  };
+
+  const handleStartStickBug = () => {
+    const ok = engineRef.current?.startStickBugChallenge() ?? false;
+    if (ok) {
+      setActiveTab(null);
+    }
+  };
+
   const handleClaimBearQuest = (bearId: BearId) => {
     const res = claimBearQuest(saveRef.current, bearId);
     if (!res.ok) return;
@@ -545,6 +708,70 @@ export default function App() {
     engineRef.current?.announceBanner(
       `${bear.name}: «${res.questTitle}» сдан!`,
       bear.accentColor,
+    );
+  };
+
+  const handleBuyBeequip = (beequipId: BeequipId) => {
+    const res = buyBeequip(saveRef.current, beequipId, Date.now());
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    const def = BEEQUIP_BY_ID[beequipId];
+    engineRef.current?.announceBanner(`Куплен биквип: ${def.name}!`, def.color);
+  };
+
+  const handleBuyWax = (waxId: WaxItemId) => {
+    const res = buyWaxItem(saveRef.current, waxId, 1);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    const def = UNIFIED_ITEM_DEFS[waxId];
+    engineRef.current?.announceBanner(`Куплено: ${def.name}`, def.color);
+  };
+
+  const handleEquipBeequip = (beequipUid: string, beeUid: string) => {
+    const res = equipBeequip(saveRef.current, beequipUid, beeUid);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
+  const handleUnequipBeequip = (beequipUid: string) => {
+    const res = unequipBeequip(saveRef.current, beequipUid);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
+  const handleApplyWax = (beequipUid: string, waxId: WaxItemId) => {
+    const res = applyWaxToBeequip(saveRef.current, beequipUid, waxId);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    engineRef.current?.announceBanner(
+      res.message,
+      res.reset ? '#FB7185' : '#FDE047',
+    );
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
+  const handleClaimBadge = (badgeId: BadgeId) => {
+    const res = claimBadgeReward(saveRef.current, badgeId);
+    if (!res.ok || !res.claimedTier) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playQuestComplete();
+    const badge = BADGE_BY_ID[badgeId];
+    engineRef.current?.announceBanner(
+      `${badge.name}: ${res.claimedTier.rankName} (+${res.claimedTier.rewardTickets}🎫)!`,
+      badge.color,
     );
   };
 
@@ -622,6 +849,8 @@ export default function App() {
           tabBadges={tabBadges}
           currentFieldId={hud.fieldId}
           playerWorldPos={hud.playerWorldPos}
+          rogueHint={hud.rogueHint}
+          hud={hud}
           onClose={() => setActiveTab(null)}
           onSwitchTab={handleSwitchTab}
           onBuyAndHatchEgg={handleBuyAndHatchEgg}
@@ -631,6 +860,9 @@ export default function App() {
           onBuyStarTreat={handleBuyStarTreat}
           onFeedBee={handleFeedBee}
           onGiveStarTreat={handleGiveStarTreat}
+          onTransformBeeWithJelly={handleTransformBeeWithJelly}
+          onFeedNeonberry={handleFeedNeonberry}
+          onFeedBitterberry={handleFeedBitterberry}
           onBuyOrEquipTool={handleBuyOrEquipTool}
           onBuyOrEquipBackpack={handleBuyOrEquipBackpack}
           onBuyOrEquipSprinkler={handleBuyOrEquipSprinkler}
@@ -638,11 +870,26 @@ export default function App() {
           onBuyOrEquipBoots={handleBuyOrEquipBoots}
           onBuyOrEquipBelt={handleBuyOrEquipBelt}
           onBuyConsumable={handleBuyConsumable}
+          onBuySpecialItem={handleBuySpecialItem}
+          onBuyPlanter={handleBuyPlanter}
+          onPlantPlanter={handlePlantPlanter}
+          onHarvestPlanter={handleHarvestPlanter}
+          onCraftRecipe={handleCraftRecipe}
+          onUseBoostItem={handleUseBoostItem}
+          onPlantMagicBean={handlePlantMagicBean}
+          onStartHoneystorm={handleStartHoneystorm}
+          onStartStickBug={handleStartStickBug}
           onOpenBearDialog={(bearId) => {
             engineRef.current?.clearInputs();
             setDialogBearId(bearId);
           }}
           onClaimBearQuest={handleClaimBearQuest}
+          onBuyBeequip={handleBuyBeequip}
+          onBuyWax={handleBuyWax}
+          onEquipBeequip={handleEquipBeequip}
+          onUnequipBeequip={handleUnequipBeequip}
+          onApplyWax={handleApplyWax}
+          onClaimBadge={handleClaimBadge}
         />
       )}
 

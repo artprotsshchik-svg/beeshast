@@ -22,8 +22,13 @@ import {
   Gift,
   ChevronDown,
   ChevronUp,
+  Cloud,
+  CloudRain,
+  Sprout,
+  Bug,
+  FlaskConical,
 } from 'lucide-react';
-import { HOTBAR_ITEMS } from '../game/catalog';
+import { HOTBAR_ITEMS, NECTAR_BY_ID } from '../game/catalog';
 import { formatNum } from '../game/logic';
 import type { BearId, BuffId, HudSnapshot, TabBadgeCounts } from '../game/types';
 import {
@@ -95,6 +100,22 @@ function getBuffIcon(id: BuffId): React.ReactNode {
       return <Swords className="w-4 h-4 text-rose-400" />;
     case 'field_boost':
       return <Zap className="w-4 h-4 text-emerald-300" />;
+    case 'oil_boost':
+      return <Zap className="w-4 h-4 text-yellow-300" />;
+    case 'enzymes_boost':
+      return <FlaskConical className="w-4 h-4 text-amber-300" />;
+    case 'red_extract_boost':
+      return <Flame className="w-4 h-4 text-rose-400" />;
+    case 'blue_extract_boost':
+      return <Droplets className="w-4 h-4 text-sky-400" />;
+    case 'glue_boost':
+      return <Sparkles className="w-4 h-4 text-pink-300" />;
+    case 'tropical_boost':
+      return <Crosshair className="w-4 h-4 text-orange-300" />;
+    case 'gumdrops_boost':
+      return <Flower2 className="w-4 h-4 text-pink-400" />;
+    case 'cloud_boost':
+      return <Cloud className="w-4 h-4 text-sky-200" />;
   }
 }
 
@@ -319,11 +340,23 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             className="bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] border-[3px] rounded-2xl px-4 py-2 shadow-[0_5px_0_rgba(45,27,14,0.35)] w-72"
             style={{ borderColor: hud.bossBar.color }}
           >
-            <div className="flex items-center justify-between text-xs font-extrabold text-[#3B2313] mb-1">
-              <span>
-                {hud.bossBar.name} (Ур. {hud.bossBar.level})
+            <div className="flex items-center justify-between gap-1.5 text-xs font-extrabold text-[#3B2313] mb-1">
+              <span className="truncate flex items-center gap-1">
+                <span>
+                  {hud.bossBar.name} (Ур. {hud.bossBar.level})
+                </span>
+                {hud.bossBar.isRogue && (
+                  <span className="px-1.5 py-0.5 rounded bg-sky-500 text-white text-[9px] leading-none uppercase">
+                    Дикий
+                  </span>
+                )}
+                {hud.bossBar.phase === 2 && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500 text-white text-[9px] leading-none uppercase">
+                    Фаза 2
+                  </span>
+                )}
               </span>
-              <span className="font-num text-[#92400E]">
+              <span className="font-num text-[#92400E] shrink-0">
                 {Math.round(hud.bossBar.hp)} / {hud.bossBar.maxHp}
               </span>
             </div>
@@ -336,6 +369,114 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 }}
               />
             </div>
+          </div>
+        )}
+
+        {hud.rogueHint && (
+          <div
+            className="flex items-center gap-1.5 bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] border-[2.5px] rounded-full px-3 py-1 shadow-[0_3px_0_rgba(45,27,14,0.28)] text-[11px] font-display font-extrabold text-[#3B2313]"
+            style={{
+              borderColor:
+                hud.rogueHint.kind === 'windy_bee' ? '#0284C7' : '#E11D48',
+            }}
+          >
+            <Swords
+              className={`w-3.5 h-3.5 shrink-0 ${
+                hud.rogueHint.kind === 'windy_bee' ? 'text-sky-600' : 'text-rose-600'
+              }`}
+            />
+            <span>{hud.rogueHint.label}</span>
+          </div>
+        )}
+
+        {(hud.activeSprout ||
+          (hud.honeystormRemainingSec ?? 0) > 0 ||
+          hud.stickBugChallenge?.active) && (
+          <div className="flex flex-wrap items-center justify-center gap-2 max-w-2xl">
+            {hud.activeSprout && (
+              <div
+                data-testid="hud-sprout"
+                className="flex items-center gap-2 bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] border-[2.5px] rounded-2xl px-3 py-1 shadow-[0_3px_0_rgba(45,27,14,0.28)]"
+                style={{ borderColor: hud.activeSprout.color }}
+              >
+                <Sprout
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: hud.activeSprout.color }}
+                />
+                <div className="min-w-[130px] max-w-[180px]">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-display font-extrabold text-[#3B2313] leading-tight">
+                    <span className="truncate">
+                      {hud.activeSprout.tierName} · {hud.activeSprout.fieldName}
+                    </span>
+                    <span className="font-num text-[#92400E] shrink-0">
+                      {formatCooldownShort(hud.activeSprout.remainingSec)}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-[#E7DEC8] rounded-full overflow-hidden mt-0.5 border border-[#92400E]/25">
+                    <div
+                      className="h-full transition-[width] duration-150"
+                      style={{
+                        backgroundColor: hud.activeSprout.color,
+                        width: `${Math.max(
+                          4,
+                          Math.min(
+                            100,
+                            Math.round(
+                              (hud.activeSprout.pollenRemaining /
+                                Math.max(1, hud.activeSprout.pollenMax)) *
+                                100,
+                            ),
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                <span className="text-[10px] font-num font-extrabold text-[#047857] shrink-0">
+                  {formatNum(hud.activeSprout.pollenRemaining)}
+                </span>
+              </div>
+            )}
+
+            {(hud.honeystormRemainingSec ?? 0) > 0 && (
+              <div
+                data-testid="hud-honeystorm"
+                className="flex items-center gap-1.5 bg-gradient-to-b from-[#FEF08A] to-[#F59E0B] border-[2.5px] border-[#92400E] rounded-full px-3 py-1 shadow-[0_3px_0_rgba(146,64,14,0.35)] text-[11px] font-display font-extrabold text-[#3B2313]"
+              >
+                <CloudRain className="w-3.5 h-3.5 text-[#92400E] shrink-0" />
+                <span>Медовый шторм:</span>
+                <span className="font-num">{hud.honeystormRemainingSec}с</span>
+              </div>
+            )}
+
+            {hud.stickBugChallenge?.active && (
+              <div
+                data-testid="hud-stickbug"
+                className="flex items-center gap-2 bg-gradient-to-b from-[#ECFDF5] to-[#D1FAE5] border-[2.5px] border-[#15803D] rounded-2xl px-3 py-1 shadow-[0_3px_0_rgba(21,128,61,0.35)]"
+              >
+                <Bug className="w-4 h-4 text-[#15803D] shrink-0" />
+                <div className="min-w-[140px]">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-display font-extrabold text-[#14532D] leading-tight">
+                    <span>
+                      Палочник · {hud.stickBugChallenge.fieldName}
+                    </span>
+                    <span className="font-num shrink-0">
+                      {hud.stickBugChallenge.remainingSec}с
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-num font-bold text-[#166534]">
+                    <span>
+                      HP {formatNum(hud.stickBugChallenge.hp)}/
+                      {formatNum(hud.stickBugChallenge.maxHp)}
+                      {hud.stickBugChallenge.totemsAlive > 0
+                        ? ` · Щит (${hud.stickBugChallenge.totemsAlive} тот.)`
+                        : ''}
+                    </span>
+                    <span>Урон: {formatNum(hud.stickBugChallenge.totalDamage)}</span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -357,6 +498,43 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   icon={getBuffIcon(buff.id)}
                 />
               ))}
+            </div>
+          )}
+
+          {(hud.nectars?.length ?? 0) > 0 && (
+            <div
+              data-testid="hud-nectars"
+              className="flex flex-wrap items-center gap-1 pointer-events-auto"
+            >
+              {hud.nectars!.map((n) => {
+                const def = NECTAR_BY_ID[n.id];
+                const mins = Math.max(1, Math.ceil(n.seconds / 60));
+                const pct = Math.max(4, Math.min(100, Math.round(n.ratio * 100)));
+                return (
+                  <div
+                    key={n.id}
+                    title={`${def?.name ?? n.name} (${mins} мин) — ${def?.description ?? ''}`}
+                    className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-gradient-to-b from-[#FFFDF7]/95 to-[#FEF3C7]/95 border-[2px] border-[#92400E] shadow-[0_2px_0_rgba(146,64,14,0.3)]"
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0 border border-[#2D1B0E]/40"
+                      style={{ backgroundColor: n.color }}
+                    />
+                    <div className="flex flex-col leading-none min-w-[44px]">
+                      <div className="flex items-center justify-between gap-1 text-[10px] font-display font-extrabold text-[#3B2313]">
+                        <span>{n.shortName}</span>
+                        <span className="font-num text-[#92400E]">{mins}м</span>
+                      </div>
+                      <div className="w-full h-1 bg-[#E7DEC8] rounded-full overflow-hidden mt-0.5">
+                        <div
+                          className="h-full transition-[width] duration-300"
+                          style={{ width: `${pct}%`, backgroundColor: n.color }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
 

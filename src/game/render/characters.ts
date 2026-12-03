@@ -1,6 +1,8 @@
 import {
   BEARS,
+  BEE_MUTATION_META,
   BEE_SPECIES,
+  BEEQUIP_BY_ID,
   BELT_BY_ID,
   BOOTS_BY_ID,
   BOSS_BY_ID,
@@ -15,9 +17,17 @@ import {
   getBackpackCapacity,
   getBearQuestView,
   getCurrentTool,
+  getEquippedBeequipForBee,
 } from '../logic';
 import { HIVE_ZONE_RADIUS, THEME } from '../theme';
-import type { ActiveBuffs, BearId, GameSaveState, PollenByColor, ToolDef } from '../types';
+import type {
+  ActiveBuffs,
+  BearId,
+  BeequipId,
+  GameSaveState,
+  PollenByColor,
+  ToolDef,
+} from '../types';
 import type { BeeActor, BossEntity, FlowerEntity, MobEntity } from './types';
 
 function drawEquippedToolSprite(
@@ -414,6 +424,17 @@ export function drawBee(
     ctx.stroke();
   }
 
+  if (bee.radioactive) {
+    const radR = (15.5 + Math.sin(elapsedSec * 7 + bee.wingPhase * 0.1) * 2) * (scale / 1.15);
+    ctx.strokeStyle = THEME.effects.radioactiveStroke;
+    ctx.fillStyle = THEME.effects.radioactiveGlow;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(bee.x, bee.y - alt, radR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
   if (isRoyal) {
     ctx.strokeStyle = THEME.characters.beeRoyalAura;
     ctx.lineWidth = 2;
@@ -491,6 +512,27 @@ export function drawBee(
   ctx.beginPath();
   ctx.arc(-10.5, 0, 2.3, 0, Math.PI * 2);
   ctx.fill();
+
+  if (bee.mutationKind) {
+    const mMeta = BEE_MUTATION_META[bee.mutationKind];
+    if (mMeta) {
+      ctx.fillStyle = mMeta.color;
+      ctx.beginPath();
+      ctx.arc(-4.5, -5.2, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (bee.beequipColor) {
+    ctx.fillStyle = bee.beequipColor;
+    ctx.beginPath();
+    ctx.roundRect(1.5, 4.2, 5.2, 4.2, 1.8);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(4.1, 6.1, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Face & Eyes
   if (bee.speciesId === 'cool') {
@@ -686,6 +728,22 @@ export function drawBssHive(
         ctx.beginPath();
         ctx.arc(cx + hexR * 0.56, cy - hexR * 0.52, 2.3, 0, Math.PI * 2);
         ctx.fill();
+      }
+      if (owned.mutation) {
+        ctx.fillStyle = BEE_MUTATION_META[owned.mutation.kind].color;
+        ctx.beginPath();
+        ctx.arc(cx - hexR * 0.56, cy - hexR * 0.52, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const bq = getEquippedBeequipForBee(save, owned.uid);
+      if (bq) {
+        const bqDef = BEEQUIP_BY_ID[bq.beequipId as BeequipId];
+        if (bqDef) {
+          ctx.fillStyle = bqDef.color;
+          ctx.beginPath();
+          ctx.arc(cx - hexR * 0.56, cy + hexR * 0.5, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     } else if (!isUnlocked) {
       ctx.fillStyle = 'rgba(255, 251, 235, 0.28)';
@@ -920,10 +978,40 @@ export function drawMobs(
       ctx.lineTo(15, -21);
       ctx.lineTo(5, -12);
       ctx.fill();
+    } else if (mob.kind === 'ant') {
+      ctx.fillStyle = THEME.characters.mobAntMandible;
+      ctx.beginPath();
+      ctx.moveTo(-6, 9);
+      ctx.lineTo(-10, 17);
+      ctx.lineTo(-2, 11);
+      ctx.moveTo(6, 9);
+      ctx.lineTo(10, 17);
+      ctx.lineTo(2, 11);
+      ctx.fill();
+      ctx.fillStyle = fillBody;
+      ctx.beginPath();
+      ctx.arc(0, -12, 6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (mob.kind === 'cave_monster') {
+      ctx.fillStyle = THEME.characters.mobCaveCrystal;
+      ctx.beginPath();
+      ctx.moveTo(-10, -8);
+      ctx.lineTo(-6, -21);
+      ctx.lineTo(-1, -10);
+      ctx.moveTo(2, -10);
+      ctx.lineTo(7, -22);
+      ctx.lineTo(11, -8);
+      ctx.fill();
+    } else if (mob.kind === 'mini_crab') {
+      ctx.fillStyle = THEME.characters.mobCrabClaw;
+      ctx.beginPath();
+      ctx.arc(-18, -3, 5.5, 0, Math.PI * 2);
+      ctx.arc(18, -3, 5.5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.fillStyle =
-      mob.kind === 'spider' || mob.kind === 'werewolf'
+      mob.kind === 'spider' || mob.kind === 'werewolf' || mob.kind === 'cave_monster'
         ? THEME.characters.mobEyeDark
         : THEME.characters.mobEyeLight;
     ctx.beginPath();
@@ -959,12 +1047,12 @@ export function drawBosses(
 ) {
   ctx.save();
   for (const boss of bosses) {
-    if (boss.hp <= 0) continue;
+    if (!boss.active || boss.hp <= 0) continue;
     if (
-      boss.x < viewMinX - 90 ||
-      boss.x > viewMaxX + 90 ||
-      boss.y < viewMinY - 90 ||
-      boss.y > viewMaxY + 90
+      boss.x < viewMinX - 100 ||
+      boss.x > viewMaxX + 100 ||
+      boss.y < viewMinY - 100 ||
+      boss.y > viewMaxY + 100
     ) {
       continue;
     }
@@ -974,10 +1062,10 @@ export function drawBosses(
     ctx.save();
     ctx.translate(boss.x, boss.y);
 
-    // Imposing Boss lair ring
+    // Imposing Boss lair ring (+ Phase 2 crimson outer ring)
     ctx.fillStyle = THEME.characters.bossLairBg;
-    ctx.strokeStyle = def.accentColor;
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = boss.phase === 2 ? THEME.characters.bossPhase2Ring : def.accentColor;
+    ctx.lineWidth = boss.phase === 2 ? 4 : 3;
     ctx.beginPath();
     ctx.ellipse(0, 34, 52, 20, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -1043,6 +1131,139 @@ export function drawBosses(
       ctx.lineTo(13, -27);
       ctx.closePath();
       ctx.fill();
+    } else if (boss.kind === 'stump_snail') {
+      ctx.fillStyle = bodyFill;
+      ctx.beginPath();
+      ctx.roundRect(-36, 4, 72, 22, 11);
+      ctx.fill();
+
+      ctx.fillStyle = THEME.characters.snailShell;
+      ctx.beginPath();
+      ctx.arc(-4, -10, 29, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = THEME.characters.snailShellSpiral;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(-4, -10, 17, 0.2, Math.PI * 1.75);
+      ctx.stroke();
+
+      ctx.fillStyle = bodyFill;
+      ctx.beginPath();
+      ctx.roundRect(14, -16, 18, 22, 8);
+      ctx.fill();
+
+      ctx.fillStyle = THEME.characters.playerEye;
+      ctx.beginPath();
+      ctx.arc(21, -22, 3.2, 0, Math.PI * 2);
+      ctx.arc(29, -22, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (boss.kind === 'commando_chick' || boss.kind === 'mondo_chick') {
+      const sz = boss.kind === 'mondo_chick' ? 1.24 : 0.94;
+      ctx.save();
+      ctx.scale(sz, sz);
+
+      ctx.fillStyle = bodyFill;
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 28, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(0, -20, 21, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (boss.kind === 'commando_chick') {
+        ctx.fillStyle = THEME.characters.chickHelmet;
+        ctx.beginPath();
+        ctx.arc(0, -23, 21, Math.PI, 0);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = THEME.characters.mondoCrown;
+        ctx.beginPath();
+        ctx.moveTo(-12, -37);
+        ctx.lineTo(-14, -50);
+        ctx.lineTo(-4, -41);
+        ctx.lineTo(0, -52);
+        ctx.lineTo(4, -41);
+        ctx.lineTo(14, -50);
+        ctx.lineTo(12, -37);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = THEME.characters.chickBeak;
+      ctx.beginPath();
+      ctx.moveTo(-6, -16);
+      ctx.lineTo(6, -16);
+      ctx.lineTo(0, -8);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = THEME.characters.playerEye;
+      ctx.beginPath();
+      ctx.arc(-8, -22, 2.8, 0, Math.PI * 2);
+      ctx.arc(8, -22, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    } else if (boss.kind === 'coconut_crab') {
+      // Big claws
+      ctx.fillStyle = bodyFill;
+      ctx.beginPath();
+      ctx.arc(-38, -4, 14, 0, Math.PI * 2);
+      ctx.arc(38, -4, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Coconut shell dome
+      ctx.fillStyle = THEME.characters.coconutShell;
+      ctx.beginPath();
+      ctx.ellipse(0, -4, 34, 28, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = THEME.characters.coconutMeat;
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 23, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = THEME.characters.mobEyeDark;
+      ctx.beginPath();
+      ctx.arc(-10, -4, 3.6, 0, Math.PI * 2);
+      ctx.arc(10, -4, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (boss.kind === 'vicious_bee' || boss.kind === 'windy_bee') {
+      const isWindy = boss.kind === 'windy_bee';
+      // Wings
+      ctx.fillStyle = isWindy ? THEME.characters.windySwirl : 'rgba(244, 63, 94, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(-12, -24, 18, 10, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(12, -24, 18, 10, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bee boss body
+      ctx.fillStyle = bodyFill;
+      ctx.beginPath();
+      ctx.roundRect(-28, -18, 56, 36, 15);
+      ctx.fill();
+
+      ctx.fillStyle = def.accentColor;
+      ctx.fillRect(-16, -16, 8, 32);
+      ctx.fillRect(0, -16, 8, 32);
+
+      if (!isWindy) {
+        ctx.fillStyle = THEME.characters.viciousSpike;
+        ctx.beginPath();
+        ctx.moveTo(-28, -4);
+        ctx.lineTo(-42, 0);
+        ctx.lineTo(-28, 4);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = isWindy ? THEME.characters.windySwirl : THEME.characters.mobEyeDark;
+      ctx.beginPath();
+      ctx.arc(14, -5, 3.5, 0, Math.PI * 2);
+      ctx.arc(21, -5, 3.2, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       ctx.fillStyle = bodyFill;
       ctx.beginPath();
@@ -1074,9 +1295,10 @@ export function drawBosses(
     ctx.textAlign = 'center';
     ctx.strokeStyle = THEME.characters.bearNameStroke;
     ctx.lineWidth = 3.4;
-    ctx.strokeText(`${def.name} (Ур. ${boss.level})`, 0, -58);
-    ctx.fillStyle = def.accentColor;
-    ctx.fillText(`${def.name} (Ур. ${boss.level})`, 0, -58);
+    const label = `${def.name} (Ур. ${boss.level}${boss.phase === 2 ? ' · Ф2' : ''})`;
+    ctx.strokeText(label, 0, -58);
+    ctx.fillStyle = boss.phase === 2 ? '#FCA5A5' : def.accentColor;
+    ctx.fillText(label, 0, -58);
 
     ctx.restore();
   }

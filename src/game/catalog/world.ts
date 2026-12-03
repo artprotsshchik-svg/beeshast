@@ -311,6 +311,32 @@ export const FIELDS: FieldDef[] = [
     flowerStyle: 'pine_tree',
     landmark: 'pine',
   },
+  {
+    id: 'cactus',
+    name: 'Кактусовое поле',
+    shortName: 'Кактус',
+    requiredBees: 15,
+    dominantColor: 'mixed',
+    colorLabel: 'Синяя + Красная',
+    colorWeights: { white: 0.14, blue: 0.43, red: 0.43 }, // BSS-approx
+    pollenMult: 3.35, // BSS-approx
+    honeyMult: 1.62, // BSS-approx
+    bomberMult: 1.25, // BSS-approx
+    goldenChanceMult: 1.6, // BSS-approx
+    description: 'Колючее солнечное плато за воротами 15 пчёл с насыщенной синей и красной пыльцой.',
+    cx: -832,
+    cy: -1472,
+    halfW: 320,
+    halfH: 224,
+    gateSide: 'south',
+    lawnColor: '#678D3D',
+    lawnPatch: '#779F48',
+    bedColor: '#3C5420',
+    pathColor: '#D4B67B',
+    accentColor: '#F472B6',
+    flowerStyle: 'cactus',
+    landmark: 'cactus',
+  },
 
   // ---- ВОРОТА 25 ПЧЁЛ ----
   {
@@ -337,6 +363,32 @@ export const FIELDS: FieldDef[] = [
     pathColor: '#C59A87',
     accentColor: '#E11D48',
     flowerStyle: 'rose',
+  },
+  {
+    id: 'coconut',
+    name: 'Кокосовое поле',
+    shortName: 'Кокос',
+    requiredBees: 25,
+    dominantColor: 'white',
+    colorLabel: 'Белая пыльца',
+    colorWeights: { white: 0.78, blue: 0.11, red: 0.11 }, // BSS-approx
+    pollenMult: 4.5, // BSS-approx
+    honeyMult: 1.9, // BSS-approx
+    bomberMult: 1.35, // BSS-approx
+    goldenChanceMult: 1.85, // BSS-approx
+    description: 'Тропический берег за воротами 25 пчёл, где белые цветы охраняет Кокосовый краб.',
+    cx: -1408,
+    cy: 1536,
+    halfW: 352,
+    halfH: 256,
+    gateSide: 'north',
+    lawnColor: '#6E9A46',
+    lawnPatch: '#7EAC53',
+    bedColor: '#3F5D24',
+    pathColor: '#E5CFA0',
+    accentColor: '#FEF3C7',
+    flowerStyle: 'coconut',
+    landmark: 'coconut',
   },
 
   // ---- ВОРОТА 35 ПЧЁЛ ----
@@ -365,6 +417,32 @@ export const FIELDS: FieldDef[] = [
     accentColor: '#FDE047',
     flowerStyle: 'mountain_top',
     landmark: 'mountain',
+  },
+  {
+    id: 'pepper',
+    name: 'Перцовое поле',
+    shortName: 'Перцовое',
+    requiredBees: 35,
+    dominantColor: 'red',
+    colorLabel: 'Красная пыльца',
+    colorWeights: { white: 0.12, blue: 0.04, red: 0.84 }, // BSS-approx
+    pollenMult: 5.6, // BSS-approx
+    honeyMult: 2.25, // BSS-approx
+    bomberMult: 1.55, // BSS-approx
+    goldenChanceMult: 2.2, // BSS-approx
+    description: 'Раскалённый высокий луг с огненными перцами за воротами 35 пчёл — элита красного сбора.',
+    cx: 832,
+    cy: -1728,
+    halfW: 320,
+    halfH: 256,
+    gateSide: 'south',
+    lawnColor: '#694732',
+    lawnPatch: '#7A543B',
+    bedColor: '#422416',
+    pathColor: '#CFA07E',
+    accentColor: '#EF4444',
+    flowerStyle: 'pepper',
+    landmark: 'pepper',
   },
 ];
 

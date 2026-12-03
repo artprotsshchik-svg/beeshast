@@ -5,6 +5,7 @@ import type {
   BuffId,
   EggDef,
   EggId,
+  EventBeeOfferDef,
   SynergyDef,
 } from '../types';
 
@@ -81,6 +82,62 @@ export const TOKEN_META: Record<
     color: '#F8FAFC',
     maxStacks: 10,
     durationSec: 16,
+  },
+  tabby_love: {
+    label: 'Кошачья любовь',
+    shortDesc: '+1% к сбору и конвертации Полосатой пчелы (до 1000)',
+    color: '#FB923C',
+    maxStacks: 1,
+    durationSec: 0,
+  },
+  beamstorm: {
+    label: 'Световой ливень',
+    shortDesc: 'Лучи света собирают 12 цветов с мгновенной конвертацией',
+    color: '#FEF08A',
+    maxStacks: 1,
+    durationSec: 0,
+  },
+  impale: {
+    label: 'Пронзание',
+    shortDesc: 'Шипы наносят мощный урон боссам и мобам вокруг',
+    color: '#F43F5E',
+    maxStacks: 1,
+    durationSec: 0,
+  },
+  gumdrop_barrage: {
+    label: 'Жвачный залп',
+    shortDesc: 'Покрывает цветы жвачкой и приносит бонусный мёд',
+    color: '#F472B6',
+    maxStacks: 1,
+    durationSec: 0,
+  },
+  red_pulse: {
+    label: 'Красный импульс',
+    shortDesc: 'Волна по красным цветам + Красный буст',
+    color: '#EF4444',
+    maxStacks: 1,
+    durationSec: 0,
+  },
+  blue_pulse: {
+    label: 'Синий импульс',
+    shortDesc: 'Волна по синим цветам + Синий буст',
+    color: '#3B82F6',
+    maxStacks: 1,
+    durationSec: 0,
+  },
+  tornado: {
+    label: 'Торнадо',
+    shortDesc: 'Вихрь собирает цветы и притягивает жетоны на поле',
+    color: '#E0F2FE',
+    maxStacks: 1,
+    durationSec: 0,
+  },
+  festive_gift: {
+    label: 'Праздничный подарок',
+    shortDesc: 'Мёд, угощения, шанс билета и буст конвертации',
+    color: '#22C55E',
+    maxStacks: 1,
+    durationSec: 0,
   },
 };
 
@@ -534,9 +591,241 @@ export const BEE_SPECIES: Record<BeeSpeciesId, BeeSpecies> = {
     wingTint: '#BAE6FD',
     accentColor: '#E879F9',
   },
+  // ---- Phase 5: Event Bees (Ticket Tent) ----
+  tabby: {
+    id: 'tabby',
+    rarity: 'event',
+    rarityLabel: 'Ивентовая',
+    color: 'neutral',
+    colorLabel: 'Нейтральная',
+    name: 'Полосатая пчела',
+    description: 'Любимица игроков: накапливает стаки «Кошачьей любви» (до ×1000) и становится сильнейшей пчелой улья.',
+    flightStyleLabel: 'Кошачий прыжок',
+    tokenPool: ['tabby_love', 'pollen_mark'],
+    abilityName: 'Кошачья любовь',
+    abilityDesc: 'Даёт +1 постоянный стак (+1% сбора и конвертации Полосатой пчелы, до 1000) и царапает цветы рядом.',
+    giftedBonusDesc: '+50% к критической силе сбора',
+    gatherAmount: 24, // BSS-approx
+    gatherSpeed: 1.38,
+    abilityCooldown: 7.2,
+    bodyColor: '#FB923C',
+    stripeColor: '#7C2D12',
+    wingTint: '#FFEDD5',
+    accentColor: '#FDBA74',
+  },
+  photon: {
+    id: 'photon',
+    rarity: 'event',
+    rarityLabel: 'Ивентовая',
+    color: 'neutral',
+    colorLabel: 'Нейтральная',
+    name: 'Фотонная пчела',
+    description: 'Сверхбыстрая пчела света: обрушивает Световой ливень и мгновенно перерабатывает часть пыльцы.',
+    flightStyleLabel: 'Фотонный луч',
+    tokenPool: ['beamstorm', 'haste'],
+    abilityName: 'Световой ливень',
+    abilityDesc: 'Выпускает до 12 лучей света по цветам и сразу превращает 15% добычи в мёд.',
+    giftedBonusDesc: '+5% мгновенной конвертации при сборе',
+    gatherAmount: 26, // BSS-approx
+    gatherSpeed: 1.56,
+    abilityCooldown: 7.8,
+    bodyColor: '#FEF08A',
+    stripeColor: '#CA8A04',
+    wingTint: '#FFFFFF',
+    accentColor: '#FDE047',
+  },
+  vicious: {
+    id: 'vicious',
+    rarity: 'event',
+    rarityLabel: 'Ивентовая',
+    color: 'blue',
+    colorLabel: 'Синяя',
+    name: 'Порочная пчела',
+    description: 'Грозный боец пасеки: вызывает шипы Пронзания, сокрушающие мобов, боссов и Жука-палочника.',
+    flightStyleLabel: 'Боевой шип',
+    tokenPool: ['impale', 'blue_boost'],
+    abilityName: 'Пронзание (Impale)',
+    abilityDesc: 'Призывает шипы: наносит сокрушительный урон врагам рядом и срывает пыльцу с цветов.',
+    giftedBonusDesc: '-15% возрождения врагов и +15% урона роя',
+    gatherAmount: 26, // BSS-approx
+    gatherSpeed: 1.42,
+    abilityCooldown: 7.6,
+    bodyColor: '#1E293B',
+    stripeColor: '#38BDF8',
+    wingTint: '#FECDD3',
+    accentColor: '#F43F5E',
+  },
+  gummy: {
+    id: 'gummy',
+    rarity: 'event',
+    rarityLabel: 'Ивентовая',
+    color: 'white',
+    colorLabel: 'Белая',
+    name: 'Липкая пчела',
+    description: 'Мастер жвачной алхимии: покрывает поля сладким слоем конфет ради огромного выхода мёда.',
+    flightStyleLabel: 'Жвачный скачок',
+    tokenPool: ['gumdrop_barrage', 'white_boost'],
+    abilityName: 'Жвачный залп',
+    abilityDesc: 'Покрывает до 10 цветов жвачкой, дарит бонусный мёд и бафф Липкий мёд.',
+    giftedBonusDesc: '+5% мёда с каждого сбора и +10% конвертации',
+    gatherAmount: 25, // BSS-approx
+    gatherSpeed: 1.32,
+    abilityCooldown: 7.8,
+    bodyColor: '#F472B6',
+    stripeColor: '#2DD4BF',
+    wingTint: '#FCE7F3',
+    accentColor: '#EC4899',
+  },
+  crimson: {
+    id: 'crimson',
+    rarity: 'event',
+    rarityLabel: 'Ивентовая',
+    color: 'red',
+    colorLabel: 'Красная',
+    name: 'Алая пчела',
+    description: 'Защитница красных полей: запускает Алый импульс и работает в паре с Кобальтовой пчелой.',
+    flightStyleLabel: 'Алый вираж',
+    tokenPool: ['red_pulse', 'red_boost'],
+    abilityName: 'Красный импульс',
+    abilityDesc: 'Проводит огненную волну по 14 красным и смешанным цветам + Красный буст.',
+    giftedBonusDesc: '+15% красной пыльцы и +10% мгн. конвертации красной',
+    gatherAmount: 25, // BSS-approx
+    gatherSpeed: 1.36,
+    abilityCooldown: 7.5,
+    bodyColor: '#DC2626',
+    stripeColor: '#FDE047',
+    wingTint: '#FEE2E2',
+    accentColor: '#F87171',
+  },
+  cobalt: {
+    id: 'cobalt',
+    rarity: 'event',
+    rarityLabel: 'Ивентовая',
+    color: 'blue',
+    colorLabel: 'Синяя',
+    name: 'Кобальтовая пчела',
+    description: 'Хранительница синих лугов: запускает Синий импульс и усиливает Алую пчелу в дуэте.',
+    flightStyleLabel: 'Лазурный вираж',
+    tokenPool: ['blue_pulse', 'blue_boost'],
+    abilityName: 'Синий импульс',
+    abilityDesc: 'Проводит лазурную волну по 14 синим и смешанным цветам + Синий буст.',
+    giftedBonusDesc: '+15% синей пыльцы и +10% мгн. конвертации синей',
+    gatherAmount: 25, // BSS-approx
+    gatherSpeed: 1.36,
+    abilityCooldown: 7.5,
+    bodyColor: '#2563EB',
+    stripeColor: '#E0F2FE',
+    wingTint: '#DBEAFE',
+    accentColor: '#38BDF8',
+  },
+  windy: {
+    id: 'windy',
+    rarity: 'event',
+    rarityLabel: 'Ивентовая',
+    color: 'white',
+    colorLabel: 'Белая',
+    name: 'Ветреная пчела',
+    description: 'Дух высокогорных бурь: призывает Торнадо, которое само собирает все жетоны на поле!',
+    flightStyleLabel: 'Небесный поток',
+    tokenPool: ['tornado', 'white_boost'],
+    abilityName: 'Торнадо',
+    abilityDesc: 'Поднимает вихрь: собирает до 16 цветов вокруг и притягивает все жетоны в большом радиусе.',
+    giftedBonusDesc: '+15% белой пыльцы и +10% мгн. конвертации белой',
+    gatherAmount: 34, // BSS-approx
+    gatherSpeed: 1.48,
+    abilityCooldown: 7.6,
+    bodyColor: '#F1F5F9',
+    stripeColor: '#38BDF8',
+    wingTint: '#FFFFFF',
+    accentColor: '#7DD3FC',
+  },
+  festive: {
+    id: 'festive',
+    rarity: 'event',
+    rarityLabel: 'Ивентовая',
+    color: 'red',
+    colorLabel: 'Красная',
+    name: 'Праздничная пчела',
+    description: 'Щедрая праздничная пчела: осыпает подарками — мёдом, угощениями, билетами и баффом конвертации.',
+    flightStyleLabel: 'Праздничный полёт',
+    tokenPool: ['festive_gift', 'red_boost'],
+    abilityName: 'Праздничный подарок',
+    abilityDesc: 'Дарит мёд, +2 угощения, шанс +1 билета и бафф «Праздник» (×2 конвертации на 12с).',
+    giftedBonusDesc: '+15% скорости конвертации и +10% добычи наград',
+    gatherAmount: 26, // BSS-approx
+    gatherSpeed: 1.34,
+    abilityCooldown: 9.0,
+    bodyColor: '#EF4444',
+    stripeColor: '#22C55E',
+    wingTint: '#FEF08A',
+    accentColor: '#4ADE80',
+  },
 };
 
 export const BEE_SPECIES_LIST: BeeSpecies[] = Object.values(BEE_SPECIES);
+
+export const REGULAR_BEE_SPECIES_LIST: BeeSpecies[] = BEE_SPECIES_LIST.filter(
+  (s) => s.rarity !== 'event',
+);
+
+export const EVENT_BEE_SPECIES_LIST: BeeSpecies[] = BEE_SPECIES_LIST.filter(
+  (s) => s.rarity === 'event',
+);
+
+// BSS-approx: цены Ивентовых пчёл в Билетной палатке адаптированы под экономику 2D-версии
+export const MAX_TABBY_LOVE_STACKS = 1000;
+
+export const EVENT_BEE_OFFERS: EventBeeOfferDef[] = [
+  {
+    speciesId: 'crimson',
+    ticketCost: 35,
+    recommendedFieldHint: 'Топ-выбор для Клубники, Розы и Перца',
+  },
+  {
+    speciesId: 'cobalt',
+    ticketCost: 35,
+    recommendedFieldHint: 'Топ-выбор для Бамбука, Соснового леса и Пня',
+  },
+  {
+    speciesId: 'tabby',
+    ticketCost: 45,
+    recommendedFieldHint: 'Копит Кошачью любовь до +1000% сбора и конвертации',
+  },
+  {
+    speciesId: 'photon',
+    ticketCost: 50,
+    recommendedFieldHint: 'Световой ливень + 5% мгновенной конвертации',
+  },
+  {
+    speciesId: 'festive',
+    ticketCost: 50,
+    recommendedFieldHint: 'Дарит подарки, билеты и ×2 к конвертации',
+  },
+  {
+    speciesId: 'gummy',
+    ticketCost: 55,
+    recommendedFieldHint: 'Жвачный залп + бонусный мёд с цветов',
+  },
+  {
+    speciesId: 'vicious',
+    ticketCost: 60,
+    altItemCost: { itemId: 'stinger', count: 12 },
+    recommendedFieldHint: 'Пронзание наносит огромный урон боссам (или за 12 жал)',
+  },
+  {
+    speciesId: 'windy',
+    ticketCost: 75,
+    recommendedFieldHint: 'Торнадо собирает цветы и все жетоны на поле',
+  },
+];
+
+export const EVENT_BEE_OFFER_BY_ID: Record<string, EventBeeOfferDef> = EVENT_BEE_OFFERS.reduce(
+  (acc, item) => {
+    acc[item.speciesId] = item;
+    return acc;
+  },
+  {} as Record<string, EventBeeOfferDef>,
+);
 
 export const SWARM_SYNERGIES: SynergyDef[] = [
   {
@@ -562,6 +851,14 @@ export const SWARM_SYNERGIES: SynergyDef[] = [
     description:
       'При активном Ускорении рой бьёт мини-разрядами по соседним бутонам.',
     color: '#38BDF8',
+  },
+  {
+    id: 'crimson_cobalt',
+    name: 'Ало-лазурный резонанс',
+    speciesPair: ['crimson', 'cobalt'],
+    description:
+      'Алая и Кобальтовая в одном улье усиливают свои импульсы (+35% пыльцы) и дают +15% конвертации.',
+    color: '#A855F7',
   },
 ];
 
@@ -619,5 +916,68 @@ export const BUFF_META: Record<
     color: '#34D399',
     maxStacks: 1,
     durationSec: 120,
+  },
+  oil_boost: {
+    label: 'Масло',
+    shortDesc: '+20% скорости и +15% сбора',
+    color: '#FDE047',
+    maxStacks: 1,
+    durationSec: 120,
+  },
+  enzymes_boost: {
+    label: 'Энзимы',
+    shortDesc: '+25% конвертации и +15% сбора',
+    color: '#F59E0B',
+    maxStacks: 1,
+    durationSec: 120,
+  },
+  red_extract_boost: {
+    label: 'Красный экстракт',
+    shortDesc: '+35% красной пыльцы',
+    color: '#EF4444',
+    maxStacks: 1,
+    durationSec: 120,
+  },
+  blue_extract_boost: {
+    label: 'Синий экстракт',
+    shortDesc: '+35% синей пыльцы',
+    color: '#3B82F6',
+    maxStacks: 1,
+    durationSec: 120,
+  },
+  glue_boost: {
+    label: 'Клей',
+    shortDesc: '+30% белой пыльцы и +15% сбора',
+    color: '#F472B6',
+    maxStacks: 1,
+    durationSec: 120,
+  },
+  tropical_boost: {
+    label: 'Троп. напиток',
+    shortDesc: '+40% белой пыльцы и +8% крита',
+    color: '#FB923C',
+    maxStacks: 1,
+    durationSec: 120,
+  },
+  gumdrops_boost: {
+    label: 'Липкий мёд',
+    shortDesc: '+20% выхода мёда при сборе',
+    color: '#F472B6',
+    maxStacks: 1,
+    durationSec: 45,
+  },
+  cloud_boost: {
+    label: 'Облачный дождь',
+    shortDesc: '+20% скорости роста и сбора',
+    color: '#38BDF8',
+    maxStacks: 1,
+    durationSec: 45,
+  },
+  festive_blessing: {
+    label: 'Праздничный дар',
+    shortDesc: '×2 скорости конвертации и +15% мгновенной конвертации',
+    color: '#22C55E',
+    maxStacks: 1,
+    durationSec: 12,
   },
 };

@@ -1,8 +1,16 @@
-import { CONSUMABLE_ITEMS, EGGS, HOTBAR_ITEMS, UNIFIED_ITEM_DEFS } from '../catalog';
+import {
+  CONSUMABLE_ITEMS,
+  EGGS,
+  FIELDS,
+  HOTBAR_ITEMS,
+  SPECIAL_SHOP_BY_ID,
+  UNIFIED_ITEM_DEFS,
+} from '../catalog';
 import type {
   BuffId,
   ConsumableItemId,
   EggId,
+  FieldId,
   GameSaveState,
   ItemId,
 } from '../types';
@@ -198,6 +206,36 @@ export function buyConsumableWithTickets(
   };
 }
 
+export function buySpecialShopItem(
+  state: GameSaveState,
+  itemId: ItemId,
+  amount = 1,
+): { ok: boolean; state: GameSaveState } {
+  const def = SPECIAL_SHOP_BY_ID[itemId];
+  const cleanAmt = Math.floor(amount);
+  if (!def || cleanAmt <= 0) {
+    return { ok: false, state };
+  }
+  const honeyCost = (def.honeyCost ?? 0) * cleanAmt;
+  const ticketCost = (def.ticketCost ?? 0) * cleanAmt;
+  if (state.honey < honeyCost || state.tickets < ticketCost) {
+    return { ok: false, state };
+  }
+  const withItem = addInventoryItem(state, itemId, cleanAmt);
+  return {
+    ok: true,
+    state: {
+      ...withItem,
+      honey: withItem.honey - honeyCost,
+      tickets: withItem.tickets - ticketCost,
+      stats: {
+        ...withItem.stats,
+        upgradesBought: withItem.stats.upgradesBought + 1,
+      },
+    },
+  };
+}
+
 export function consumeHotbarItem(
   state: GameSaveState,
   itemId: ConsumableItemId,
@@ -224,4 +262,142 @@ export function consumeHotbarItem(
     healHp,
     state: consumed.state,
   };
+}
+
+export const USABLE_BOOST_ITEMS: ItemId[] = [
+  'micro_converter',
+  'oil',
+  'enzymes',
+  'red_extract',
+  'blue_extract',
+  'glue',
+  'tropical_drink',
+  'gumdrops',
+  'glitter',
+  'field_dice',
+  'cloud_vial',
+];
+
+export interface BoostUseResult {
+  ok: boolean;
+  state: GameSaveState;
+  buffId?: BuffId;
+  boostedFieldId?: FieldId;
+  convertedHoney?: number;
+  refreshFlowers?: boolean;
+  message: string;
+}
+
+export function useBoostItem(
+  state: GameSaveState,
+  itemId: ItemId,
+  options?: {
+    activeFieldId?: FieldId;
+    conversionMult?: number;
+    rng?: number;
+  },
+): BoostUseResult {
+  const def = UNIFIED_ITEM_DEFS[itemId];
+  if (!def) {
+    return { ok: false, state, message: 'Неизвестный предмет' };
+  }
+
+  if (getItemCount(state, itemId) < 1) {
+    return { ok: false, state, message: `Нет предмета: ${def.name}` };
+  }
+
+  if (itemId === 'micro_converter') {
+    if (state.pollen <= 0) {
+      return { ok: false, state, message: 'Рюкзак пуст — конвертировать нечего' };
+    }
+    const consumed = consumeInventoryItem(state, itemId, 1);
+    if (!consumed.ok) return { ok: false, state, message: 'Нет микро-конвертера' };
+    const mult = Math.max(1, options?.conversionMult ?? 1);
+    const honeyGained = Math.max(1, Math.round(consumed.state.pollen * mult));
+    const nextState: GameSaveState = {
+      ...consumed.state,
+      pollen: 0,
+      honey: consumed.state.honey + honeyGained,
+      stats: {
+        ...consumed.state.stats,
+        totalHoney: consumed.state.stats.totalHoney + honeyGained,
+        runHoney: (consumed.state.stats.runHoney ?? 0) + honeyGained,
+        convertedHoney: (consumed.state.stats.convertedHoney ?? 0) + honeyGained,
+      },
+    };
+    return {
+      ok: true,
+      state: nextState,
+      convertedHoney: honeyGained,
+      message: `Микро-конвертер: +${honeyGained} мёда!`,
+    };
+  }
+
+  const directBuffMap: Partial<Record<ItemId, BuffId>> = {
+    oil: 'oil_boost',
+    enzymes: 'enzymes_boost',
+    red_extract: 'red_extract_boost',
+    blue_extract: 'blue_extract_boost',
+    glue: 'glue_boost',
+    tropical_drink: 'tropical_boost',
+    gumdrops: 'gumdrops_boost',
+    cloud_vial: 'cloud_boost',
+  };
+
+  const directBuff = directBuffMap[itemId];
+  if (directBuff) {
+    const consumed = consumeInventoryItem(state, itemId, 1);
+    if (!consumed.ok) return { ok: false, state, message: `Нет предмета: ${def.name}` };
+    return {
+      ok: true,
+      state: consumed.state,
+      buffId: directBuff,
+      refreshFlowers: itemId === 'cloud_vial',
+      message:
+        itemId === 'cloud_vial'
+          ? 'Дождевое облако обновило цветы вокруг!'
+          : `Активировано: ${def.name}!`,
+    };
+  }
+
+  if (itemId === 'glitter') {
+    const fieldId = options?.activeFieldId ?? state.fieldId;
+    const field = FIELDS.find((f) => f.id === fieldId) ?? FIELDS[0];
+    if (state.bees.length < field.requiredBees) {
+      return { ok: false, state, message: 'Текущее поле закрыто' };
+    }
+    const consumed = consumeInventoryItem(state, itemId, 1);
+    if (!consumed.ok) return { ok: false, state, message: 'Нет блёсток' };
+    return {
+      ok: true,
+      state: {
+        ...consumed.state,
+        fieldBoosterFieldId: field.id,
+      },
+      buffId: 'field_boost',
+      boostedFieldId: field.id,
+      message: `Блёстки: ×2 пыльцы на «${field.shortName}»!`,
+    };
+  }
+
+  if (itemId === 'field_dice') {
+    const unlocked = FIELDS.filter((f) => state.bees.length >= f.requiredBees);
+    const pool = unlocked.length > 0 ? unlocked : [FIELDS[0]];
+    const rngVal = Math.max(0, Math.min(0.999999, options?.rng ?? Math.random()));
+    const picked = pool[Math.floor(rngVal * pool.length)] ?? FIELDS[0];
+    const consumed = consumeInventoryItem(state, itemId, 1);
+    if (!consumed.ok) return { ok: false, state, message: 'Нет полевого кубика' };
+    return {
+      ok: true,
+      state: {
+        ...consumed.state,
+        fieldBoosterFieldId: picked.id,
+      },
+      buffId: 'field_boost',
+      boostedFieldId: picked.id,
+      message: `Полевой кубик: ×2 пыльцы на «${picked.shortName}»!`,
+    };
+  }
+
+  return { ok: false, state, message: 'Этот предмет нельзя активировать напрямую' };
 }

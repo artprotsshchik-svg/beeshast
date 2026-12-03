@@ -1,10 +1,21 @@
 import {
+  BEE_MUTATION_KINDS,
+  BEE_MUTATION_META,
+  BEE_SPECIES,
   BEE_SPECIES_LIST,
+  BITTERBERRY_MUTATION_CHANCE,
+  BITTERBERRY_RAD_MUTATION_CHANCE,
+  BITTERBERRY_XP,
   EGG_BY_ID,
   EGGS,
+  EVENT_BEE_OFFER_BY_ID,
   INITIAL_HIVE_SLOTS,
+  JELLY_TRANSFORM_CONFIG,
   MAX_BEE_LEVEL,
   MAX_HIVE_SLOTS,
+  MAX_TABBY_LOVE_STACKS,
+  NEONBERRY_RAD_XP,
+  REGULAR_BEE_SPECIES_LIST,
   STAR_TREAT_COST_HONEY,
   SWARM_SYNERGIES,
   TREAT_COST_HONEY,
@@ -12,15 +23,16 @@ import {
 } from '../catalog';
 import type {
   BeeColor,
+  BeeMutation,
   BeeSpecies,
   BeeSpeciesId,
   EggHatchResult,
   EggId,
+  EggRarityTier,
   GameSaveState,
   GiftedBonuses,
   OwnedBee,
   PollenColor,
-  RarityTier,
   SynergyDef,
 } from '../types';
 import { addInventoryItem, consumeInventoryItem, getItemCount } from './items';
@@ -55,6 +67,13 @@ export function getGiftedBonuses(bees: OwnedBee[]): GiftedBonuses {
     blueAbilityPollenBonus: 0,
     markPowerBonus: 0,
     shockedChainBonus: 0,
+    instantConvertBonus: 0,
+    whiteInstantConvertBonus: 0,
+    blueInstantConvertBonus: 0,
+    redInstantConvertBonus: 0,
+    honeyPerPollenBonus: 0,
+    mobRespawnBonus: 0,
+    lootLuckBonus: 0,
     unlockedSpecies,
   };
 
@@ -120,17 +139,91 @@ export function getGiftedBonuses(bees: OwnedBee[]): GiftedBonuses {
         summary.bluePollenBonus += 0.35;
         summary.critChanceBonus += 0.04;
         break;
+      case 'tabby':
+        summary.critPowerBonus += 0.5;
+        break;
+      case 'photon':
+        summary.instantConvertBonus += 0.05;
+        break;
+      case 'vicious':
+        summary.beeAttackBonus += 0.15;
+        summary.mobRespawnBonus += 0.15;
+        break;
+      case 'gummy':
+        summary.honeyPerPollenBonus += 0.05;
+        summary.convertRateBonus += 0.1;
+        break;
+      case 'crimson':
+        summary.redPollenBonus += 0.15;
+        summary.redInstantConvertBonus += 0.1;
+        break;
+      case 'cobalt':
+        summary.bluePollenBonus += 0.15;
+        summary.blueInstantConvertBonus += 0.1;
+        break;
+      case 'windy':
+        summary.whitePollenBonus += 0.15;
+        summary.whiteInstantConvertBonus += 0.1;
+        break;
+      case 'festive':
+        summary.convertRateBonus += 0.15;
+        summary.lootLuckBonus += 0.1;
+        break;
     }
   }
 
   return summary;
 }
 
-export function getBeePowerMultiplier(bee: OwnedBee): number {
+export function getTabbyLoveMultiplier(
+  speciesId: BeeSpeciesId,
+  state?: GameSaveState,
+): number {
+  if (speciesId !== 'tabby') return 1;
+  const stacks = Math.max(
+    0,
+    Math.min(MAX_TABBY_LOVE_STACKS, Math.floor(state?.tabbyLoveStacks ?? 0)),
+  );
+  return 1 + stacks * 0.01;
+}
+
+export function addTabbyLoveStack(
+  state: GameSaveState,
+  delta = 1,
+): GameSaveState {
+  const prev = Math.max(0, Math.floor(state.tabbyLoveStacks ?? 0));
+  const next = Math.min(MAX_TABBY_LOVE_STACKS, prev + Math.max(1, Math.floor(delta)));
+  if (next === prev) return state;
+  return {
+    ...state,
+    tabbyLoveStacks: next,
+  };
+}
+
+export function getBeePowerMultiplier(
+  bee: OwnedBee,
+  state?: GameSaveState,
+): number {
   const clampedLevel = Math.max(1, Math.min(MAX_BEE_LEVEL, bee.level));
   const lvlMult = 1 + (clampedLevel - 1) * 0.24;
   const giftedMult = bee.gifted ? 1.5 : 1;
-  return lvlMult * giftedMult;
+  const mutationMult =
+    bee.mutation?.kind === 'gather' ? 1 + bee.mutation.valuePct / 100 : 1;
+  const tabbyMult = getTabbyLoveMultiplier(bee.speciesId, state);
+  return lvlMult * giftedMult * mutationMult * tabbyMult;
+}
+
+export function getBeeMutationSummary(
+  bee: OwnedBee,
+): { label: string; shortLabel: string; color: string } | null {
+  if (!bee.mutation) return null;
+  const meta = BEE_MUTATION_META[bee.mutation.kind];
+  if (!meta) return null;
+  return {
+    label: `${meta.label} +${bee.mutation.valuePct}%`,
+    shortLabel: `${meta.shortLabel} +${bee.mutation.valuePct}%`,
+    color: meta.color,
+  };
 }
 
 export function getBeeFlowerColorMultiplier(
@@ -180,10 +273,10 @@ export function getEggPrice(state: GameSaveState, eggId: EggId): number {
 export function rollRarityFromEgg(
   eggId: EggId,
   rng = Math.random(),
-): RarityTier {
+): EggRarityTier {
   const egg = EGG_BY_ID[eggId] ?? EGGS[0];
   const w = egg.rarityWeights;
-  const tiers: RarityTier[] = ['common', 'rare', 'epic', 'legendary', 'mythic'];
+  const tiers: EggRarityTier[] = ['common', 'rare', 'epic', 'legendary', 'mythic'];
   const total = tiers.reduce((sum, t) => sum + w[t], 0);
   if (total <= 0) return 'common';
   let cursor = rng * total;
@@ -205,8 +298,8 @@ export function rollBeeFromEgg(
 ): { species: BeeSpecies; gifted: boolean } {
   const egg = EGG_BY_ID[eggId] ?? EGGS[0];
   const rarity = rollRarityFromEgg(eggId, rngRarity);
-  const pool = BEE_SPECIES_LIST.filter((s) => s.rarity === rarity);
-  const chosenPool = pool.length > 0 ? pool : BEE_SPECIES_LIST;
+  const pool = REGULAR_BEE_SPECIES_LIST.filter((s) => s.rarity === rarity);
+  const chosenPool = pool.length > 0 ? pool : REGULAR_BEE_SPECIES_LIST;
   const idx = Math.min(
     chosenPool.length - 1,
     Math.floor(Math.max(0, Math.min(0.999999, rngSpecies)) * chosenPool.length),
@@ -214,6 +307,107 @@ export function rollBeeFromEgg(
   const species = chosenPool[idx];
   const gifted = rngGifted < egg.giftedChance;
   return { species, gifted };
+}
+
+export function buyOrPlaceEventBee(
+  state: GameSaveState,
+  speciesId: BeeSpeciesId,
+  options?: {
+    replaceUid?: string;
+    payment?: 'tickets' | 'alt';
+    nowMs?: number;
+  },
+): {
+  ok: boolean;
+  bought: boolean;
+  reason?:
+    | 'not_event_bee'
+    | 'already_in_hive'
+    | 'hive_full'
+    | 'no_tickets'
+    | 'no_alt_item';
+  bee?: OwnedBee;
+  species?: BeeSpecies;
+  state: GameSaveState;
+} {
+  const offer = EVENT_BEE_OFFER_BY_ID[speciesId];
+  const species = BEE_SPECIES[speciesId];
+  if (!offer || !species || species.rarity !== 'event') {
+    return { ok: false, bought: false, reason: 'not_event_bee', state };
+  }
+  if (state.bees.some((b) => b.speciesId === speciesId)) {
+    return { ok: false, bought: false, reason: 'already_in_hive', state };
+  }
+
+  const replaceUid = options?.replaceUid;
+  const validReplace =
+    Boolean(replaceUid) && state.bees.some((b) => b.uid === replaceUid);
+  if (!validReplace && state.bees.length >= state.hiveSlots) {
+    return { ok: false, bought: false, reason: 'hive_full', state };
+  }
+
+  const alreadyPurchased = (state.purchasedEventBees ?? []).includes(speciesId);
+  let nextState = state;
+  let boughtNow = false;
+
+  if (!alreadyPurchased) {
+    if (options?.payment === 'alt' && offer.altItemCost) {
+      if (getItemCount(state, offer.altItemCost.itemId) < offer.altItemCost.count) {
+        return { ok: false, bought: false, reason: 'no_alt_item', state };
+      }
+      const consumed = consumeInventoryItem(
+        state,
+        offer.altItemCost.itemId,
+        offer.altItemCost.count,
+      );
+      if (!consumed.ok) {
+        return { ok: false, bought: false, reason: 'no_alt_item', state };
+      }
+      nextState = consumed.state;
+    } else {
+      if (state.tickets < offer.ticketCost) {
+        return { ok: false, bought: false, reason: 'no_tickets', state };
+      }
+      nextState = {
+        ...state,
+        tickets: state.tickets - offer.ticketCost,
+      };
+    }
+    boughtNow = true;
+  }
+
+  const nowMs = options?.nowMs ?? Date.now();
+  const newBee: OwnedBee = {
+    uid: `bee-ev-${nowMs}-${nextState.bees.length + 1}-${speciesId}`,
+    speciesId,
+    level: 1,
+    xp: 0,
+  };
+
+  const nextBees = validReplace
+    ? nextState.bees.map((b) => (b.uid === replaceUid ? newBee : b))
+    : [...nextState.bees, newBee];
+
+  const prevPurchased = nextState.purchasedEventBees ?? [];
+  const nextPurchased = prevPurchased.includes(speciesId)
+    ? prevPurchased
+    : [...prevPurchased, speciesId];
+
+  return {
+    ok: true,
+    bought: boughtNow,
+    bee: newBee,
+    species,
+    state: {
+      ...nextState,
+      bees: nextBees,
+      purchasedEventBees: nextPurchased,
+      stats: {
+        ...nextState.stats,
+        upgradesBought: nextState.stats.upgradesBought + (boughtNow ? 1 : 0),
+      },
+    },
+  };
 }
 
 export function buyAndHatchEgg(
@@ -466,6 +660,236 @@ export function giveBeeStarTreat(
       bees: consumed.state.bees.map((b) =>
         b.uid === beeUid ? { ...b, gifted: true } : b,
       ),
+    },
+  };
+}
+
+function addXpToBee(bee: OwnedBee, gainedXp: number): OwnedBee {
+  if (bee.level >= MAX_BEE_LEVEL || gainedXp <= 0) return bee;
+  let curLevel = bee.level;
+  let curXp = (bee.xp ?? 0) + gainedXp;
+  while (curLevel < MAX_BEE_LEVEL) {
+    const req = getBeeXpForNextLevel(curLevel);
+    if (curXp >= req) {
+      curXp -= req;
+      curLevel += 1;
+    } else {
+      break;
+    }
+  }
+  if (curLevel >= MAX_BEE_LEVEL) {
+    curXp = 0;
+  }
+  return {
+    ...bee,
+    level: curLevel,
+    xp: curXp,
+  };
+}
+
+function rollWeightedRarity(
+  weights: Record<EggRarityTier, number>,
+  rng: number,
+): EggRarityTier {
+  const tiers: EggRarityTier[] = ['common', 'rare', 'epic', 'legendary', 'mythic'];
+  const total = tiers.reduce((sum, t) => sum + weights[t], 0);
+  if (total <= 0) return 'rare';
+  let cursor = Math.max(0, Math.min(0.999999, rng)) * total;
+  for (const t of tiers) {
+    cursor -= weights[t];
+    if (cursor <= 0 && weights[t] > 0) return t;
+  }
+  for (let i = tiers.length - 1; i >= 0; i--) {
+    if (weights[tiers[i]] > 0) return tiers[i];
+  }
+  return 'rare';
+}
+
+export function transformBeeWithJelly(
+  state: GameSaveState,
+  beeUid: string,
+  jellyId: 'royal_jelly' | 'star_jelly',
+  rngRarity = Math.random(),
+  rngSpecies = Math.random(),
+  rngGifted = Math.random(),
+): {
+  ok: boolean;
+  reason?: 'no_item' | 'no_bee' | 'is_event_bee';
+  state: GameSaveState;
+  newSpecies?: BeeSpecies;
+  becameGifted?: boolean;
+} {
+  const target = state.bees.find((b) => b.uid === beeUid);
+  if (!target) return { ok: false, reason: 'no_bee', state };
+  if (BEE_SPECIES[target.speciesId]?.rarity === 'event') {
+    return { ok: false, reason: 'is_event_bee', state };
+  }
+  if (getItemCount(state, jellyId) <= 0) {
+    return { ok: false, reason: 'no_item', state };
+  }
+
+  const consumed = consumeInventoryItem(state, jellyId, 1);
+  if (!consumed.ok) return { ok: false, reason: 'no_item', state };
+
+  const cfg = JELLY_TRANSFORM_CONFIG[jellyId];
+  const rarity = rollWeightedRarity(cfg.rarityWeights, rngRarity);
+  const rawPool = REGULAR_BEE_SPECIES_LIST.filter((s) => s.rarity === rarity);
+  const filteredPool = rawPool.filter((s) => s.id !== target.speciesId);
+  const pool =
+    filteredPool.length > 0
+      ? filteredPool
+      : rawPool.length > 0
+        ? rawPool
+        : REGULAR_BEE_SPECIES_LIST.filter((s) => s.id !== target.speciesId);
+  const idx = Math.min(
+    pool.length - 1,
+    Math.floor(Math.max(0, Math.min(0.999999, rngSpecies)) * pool.length),
+  );
+  const newSpecies = pool[idx] ?? BEE_SPECIES_LIST[0];
+  const becameGifted = cfg.guaranteedGifted || rngGifted < cfg.giftedChance;
+
+  return {
+    ok: true,
+    newSpecies,
+    becameGifted,
+    state: {
+      ...consumed.state,
+      bees: consumed.state.bees.map((b) => {
+        if (b.uid !== beeUid) return b;
+        const nextBee: OwnedBee = {
+          uid: b.uid,
+          speciesId: newSpecies.id,
+          level: b.level,
+          xp: b.xp ?? 0,
+          ...(b.mutation ? { mutation: b.mutation } : {}),
+          ...(b.radioactive ? { radioactive: true } : {}),
+          ...(becameGifted ? { gifted: true } : {}),
+        };
+        return nextBee;
+      }),
+    },
+  };
+}
+
+export function feedNeonberryToBee(
+  state: GameSaveState,
+  beeUid: string,
+): {
+  ok: boolean;
+  reason?: 'no_item' | 'no_bee' | 'already_radioactive';
+  state: GameSaveState;
+} {
+  const target = state.bees.find((b) => b.uid === beeUid);
+  if (!target) return { ok: false, reason: 'no_bee', state };
+  if (target.radioactive) return { ok: false, reason: 'already_radioactive', state };
+  if (getItemCount(state, 'neonberry') <= 0) {
+    return { ok: false, reason: 'no_item', state };
+  }
+
+  const consumed = consumeInventoryItem(state, 'neonberry', 1);
+  if (!consumed.ok) return { ok: false, reason: 'no_item', state };
+
+  return {
+    ok: true,
+    state: {
+      ...consumed.state,
+      bees: consumed.state.bees.map((b) => {
+        if (b.uid !== beeUid) return b;
+        return addXpToBee({ ...b, radioactive: true }, NEONBERRY_RAD_XP);
+      }),
+    },
+  };
+}
+
+export function feedBitterberryToBee(
+  state: GameSaveState,
+  beeUid: string,
+  rngRoll = Math.random(),
+  rngKind = Math.random(),
+  rngPct = Math.random(),
+): {
+  ok: boolean;
+  reason?: 'no_item' | 'no_bee';
+  mutated: boolean;
+  wasRadioactive: boolean;
+  mutation?: BeeMutation;
+  state: GameSaveState;
+} {
+  const target = state.bees.find((b) => b.uid === beeUid);
+  if (!target) {
+    return {
+      ok: false,
+      reason: 'no_bee',
+      mutated: false,
+      wasRadioactive: false,
+      state,
+    };
+  }
+  if (getItemCount(state, 'bitterberry') <= 0) {
+    return {
+      ok: false,
+      reason: 'no_item',
+      mutated: false,
+      wasRadioactive: Boolean(target.radioactive),
+      state,
+    };
+  }
+
+  const consumed = consumeInventoryItem(state, 'bitterberry', 1);
+  if (!consumed.ok) {
+    return {
+      ok: false,
+      reason: 'no_item',
+      mutated: false,
+      wasRadioactive: Boolean(target.radioactive),
+      state,
+    };
+  }
+
+  const wasRadioactive = Boolean(target.radioactive);
+  const chance = wasRadioactive
+    ? BITTERBERRY_RAD_MUTATION_CHANCE
+    : BITTERBERRY_MUTATION_CHANCE;
+  const mutated = rngRoll < chance;
+
+  let nextMutation: BeeMutation | undefined;
+  if (mutated) {
+    const kindIdx = Math.min(
+      BEE_MUTATION_KINDS.length - 1,
+      Math.floor(Math.max(0, Math.min(0.999999, rngKind)) * BEE_MUTATION_KINDS.length),
+    );
+    const kind = BEE_MUTATION_KINDS[kindIdx];
+    const meta = BEE_MUTATION_META[kind];
+    const span = meta.maxPct - meta.minPct + 1;
+    const valuePct =
+      meta.minPct +
+      Math.min(
+        span - 1,
+        Math.floor(Math.max(0, Math.min(0.999999, rngPct)) * span),
+      );
+    nextMutation = { kind, valuePct };
+  }
+
+  return {
+    ok: true,
+    mutated,
+    wasRadioactive,
+    mutation: nextMutation,
+    state: {
+      ...consumed.state,
+      bees: consumed.state.bees.map((b) => {
+        if (b.uid !== beeUid) return b;
+        const leveled = addXpToBee(b, BITTERBERRY_XP);
+        const { radioactive: _removedRad, ...rest } = leveled;
+        return {
+          ...rest,
+          ...(nextMutation
+            ? { mutation: nextMutation }
+            : b.mutation
+              ? { mutation: b.mutation }
+              : {}),
+        };
+      }),
     },
   };
 }

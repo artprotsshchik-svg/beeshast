@@ -86,4 +86,12 @@ export interface EngineRuntimeContext {
   getTokens(): AbilityTokenEntity[];
   activateToken(token: AbilityTokenEntity): void;
   getActiveField(save: GameSaveState): FieldDef;
+  onFieldPollenGathered(fieldId: FieldId, amount: number): void;
+  tryAttackWorldEventTarget(
+    playerX: number,
+    playerY: number,
+    beeX: number,
+    beeY: number,
+    dmg: number,
+  ): boolean;
 }

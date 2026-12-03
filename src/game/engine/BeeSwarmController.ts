@@ -1,5 +1,6 @@
 import {
   BEE_SPECIES,
+  BEEQUIP_BY_ID,
   FIELD_GATES,
   FIELDS,
   POLLEN_COLOR_META,
@@ -8,10 +9,12 @@ import {
   addColoredPollenBatch,
   addDirectHoney,
   getActiveSynergies,
+  getBeeBeequipMultipliers,
   getBeeFlowerColorMultiplier,
   getBeePowerMultiplier,
   getColorPollenBuffMultiplier,
   getCritStats,
+  getEquippedBeequipForBee,
   getGatherCoefficient,
   getGiftedBonuses,
   getSwarmAttackMultiplier,
@@ -19,7 +22,7 @@ import {
 } from '../logic';
 import { soundEngine } from '../audio';
 import type { BeeActor, FlowerEntity } from '../render/types';
-import type { FieldDef, GameSaveState, PollenByColor } from '../types';
+import type { BeequipId, FieldDef, GameSaveState, PollenByColor } from '../types';
 import type { EngineRuntimeContext } from './EngineContext';
 
 export class BeeSwarmController {
@@ -54,11 +57,18 @@ export class BeeSwarmController {
     const pos = ctx.getPlayerPos();
     const existingMap = new Map(this.beeActors.map((b) => [b.uid, b]));
     const nextActors: BeeActor[] = save.bees.map((owned, idx) => {
+      const equippedBq = getEquippedBeequipForBee(save, owned.uid);
+      const bqColor = equippedBq
+        ? BEEQUIP_BY_ID[equippedBq.beequipId as BeequipId]?.color
+        : undefined;
       const existing = existingMap.get(owned.uid);
       if (existing) {
         existing.speciesId = owned.speciesId;
         existing.level = owned.level;
         existing.gifted = owned.gifted;
+        existing.mutationKind = owned.mutation?.kind;
+        existing.radioactive = owned.radioactive;
+        existing.beequipColor = bqColor;
         return existing;
       }
       const angle = (idx / Math.max(1, save.bees.length)) * Math.PI * 2;
@@ -67,6 +77,9 @@ export class BeeSwarmController {
         speciesId: owned.speciesId,
         level: owned.level,
         gifted: owned.gifted,
+        mutationKind: owned.mutation?.kind,
+        radioactive: owned.radioactive,
+        beequipColor: bqColor,
         x: pos.x - 24 + Math.cos(angle) * 44,
         y: pos.y - 18 + Math.sin(angle) * 36,
         vx: 0,
@@ -121,6 +134,7 @@ export class BeeSwarmController {
       buffs,
       save.bees,
       elapsedSec,
+      save,
     );
     const gifted = getGiftedBonuses(save.bees);
     const royalSwarmSpeedMult = 1 + gifted.swarmGatherSpeedBonus;
@@ -157,27 +171,49 @@ export class BeeSwarmController {
       bee.dashCooldown = Math.max(0, bee.dashCooldown - dt);
       bee.attackTimer = Math.max(0, bee.attackTimer - dt);
 
+      const owned = save.bees[i];
+      const bqMult = owned
+        ? getBeeBeequipMultipliers(save, owned.uid)
+        : { gatherMult: 1, convertMult: 1, attackMult: 1, speedMult: 1, abilityMult: 1 };
+      const mutAttackMult =
+        owned?.mutation?.kind === 'attack' ? 1 + owned.mutation.valuePct / 100 : 1;
+      const mutEnergyMult =
+        owned?.mutation?.kind === 'energy' ? 1 + owned.mutation.valuePct / 100 : 1;
+      const mutAbilityMult =
+        owned?.mutation?.kind === 'ability' ? 1 + owned.mutation.valuePct / 100 : 1;
+
       if (phase === 'playing' && bee.attackTimer <= 0) {
-        const owned = save.bees[i];
-        const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
+        const beePowerMult = owned ? getBeePowerMultiplier(owned, save) : 1;
         const attackMult = getSwarmAttackMultiplier(buffs, save.bees, elapsedSec, save);
-        const braveMult = bee.speciesId === 'brave' ? 2.0 : 1.0;
+        const braveMult =
+          bee.speciesId === 'brave' ? 2.0 : bee.speciesId === 'vicious' ? 1.75 : 1.0;
         const beeDmg = Math.max(
           5,
-          species.gatherAmount * 0.65 * beePowerMult * attackMult * braveMult,
+          species.gatherAmount *
+            0.65 *
+            beePowerMult *
+            attackMult *
+            braveMult *
+            mutAttackMult *
+            bqMult.attackMult,
         );
         let attacked = false;
         for (const boss of bosses) {
           if (
+            boss.active &&
             boss.hp > 0 &&
             Math.hypot(boss.x - pos.x, boss.y - pos.y) <= 320 &&
             Math.hypot(boss.x - bee.x, boss.y - bee.y) <= 280
           ) {
-            bee.attackTimer = 0.85 / species.gatherSpeed;
+            bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
             ctx.damageBoss(boss, beeDmg);
             attacked = true;
             break;
           }
+        }
+        if (!attacked && ctx.tryAttackWorldEventTarget(pos.x, pos.y, bee.x, bee.y, beeDmg)) {
+          bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
+          attacked = true;
         }
         if (!attacked) {
           for (const mob of mobs) {
@@ -186,7 +222,7 @@ export class BeeSwarmController {
               Math.hypot(mob.x - pos.x, mob.y - pos.y) <= 260 &&
               Math.hypot(mob.x - bee.x, mob.y - bee.y) <= 240
             ) {
-              bee.attackTimer = 0.85 / species.gatherSpeed;
+              bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
               ctx.damageMob(mob, beeDmg);
               break;
             }
@@ -206,11 +242,22 @@ export class BeeSwarmController {
         }
       }
 
-      const moveSpeed = 290 * species.gatherSpeed * hasteMult * commanderBoost;
+      const moveSpeed =
+        290 *
+        species.gatherSpeed *
+        hasteMult *
+        commanderBoost *
+        mutEnergyMult *
+        bqMult.speedMult;
 
       if (phase === 'playing') {
         const giftedCdFactor = bee.gifted ? 1.15 : 1.0;
-        bee.abilityTimer -= dt * (hasteMult > 1 ? 1.15 : 1) * giftedCdFactor;
+        bee.abilityTimer -=
+          dt *
+          (hasteMult > 1 ? 1.15 : 1) *
+          giftedCdFactor *
+          mutAbilityMult *
+          bqMult.abilityMult;
         if (bee.abilityTimer <= 0) {
           bee.abilityTimer = species.abilityCooldown * (0.85 + Math.random() * 0.3);
           ctx.spawnAbilityTokenNearPlayer(bee);
@@ -326,7 +373,7 @@ export class BeeSwarmController {
 
         if (bee.divePhase >= 1) {
           const owned = save.bees[i];
-          const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
+          const beePowerMult = owned ? getBeePowerMultiplier(owned, save) : 1;
           const flowerField =
             FIELDS.find((fld) => fld.id === target.fieldId) ?? activeField;
           const bombBonus = 1 + gifted.bombPollenBonus;
@@ -334,6 +381,7 @@ export class BeeSwarmController {
             species.gatherAmount *
             0.85 *
             beePowerMult *
+            bqMult.gatherMult *
             coeff *
             flowerField.pollenMult *
             flowerField.bomberMult *
@@ -387,7 +435,11 @@ export class BeeSwarmController {
             }
           }
           for (const boss of bosses) {
-            if (boss.hp > 0 && Math.hypot(boss.x - target.x, boss.y - target.y) <= 160) {
+            if (
+              boss.active &&
+              boss.hp > 0 &&
+              Math.hypot(boss.x - target.x, boss.y - target.y) <= 160
+            ) {
               ctx.damageBoss(boss, baseSplash * 0.9 * attackMult);
             }
           }
@@ -411,7 +463,7 @@ export class BeeSwarmController {
         bee.harvestTimer -= dt;
         if (bee.harvestTimer <= 0) {
           const owned = save.bees[i];
-          const beePowerMult = owned ? getBeePowerMultiplier(owned) : 1;
+          const beePowerMult = owned ? getBeePowerMultiplier(owned, save) : 1;
           const flowerField =
             FIELDS.find((fld) => fld.id === target.fieldId) ?? activeField;
           const colorMatch = getBeeFlowerColorMultiplier(
@@ -435,6 +487,7 @@ export class BeeSwarmController {
           const want =
             species.gatherAmount *
             beePowerMult *
+            bqMult.gatherMult *
             coeff *
             flowerField.pollenMult *
             colorMatch *
@@ -630,6 +683,7 @@ export class BeeSwarmController {
       if (addedPollen > 0) {
         ctx.addBackpackColors(addedByColor);
         ctx.pulseBackpack(0.55);
+        ctx.onFieldPollenGathered(activeField.id, addedPollen);
         soundEngine.playGather(0.95);
         ctx.emitColoredPollenNumbers(addedByColor, pos.x - 10, pos.y - 68);
       }

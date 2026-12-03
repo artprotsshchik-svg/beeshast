@@ -1,36 +1,50 @@
 import {
+  AMULET_KINDS,
   BACKPACK_BY_ID,
   BEARS,
   BEE_SPECIES,
+  BEEQUIP_BY_ID,
   BELT_BY_ID,
   BOOTS_BY_ID,
+  BOSS_BY_ID,
   DISPENSERS,
   FIELD_BY_ID,
   INITIAL_HIVE_SLOTS,
   MASK_BY_ID,
   MAX_BEE_LEVEL,
+  MAX_BEEQUIP_LEVEL,
   MAX_HIVE_SLOTS,
+  MAX_TABBY_LOVE_STACKS,
+  MOBS,
+  PLANTER_BY_ID,
   SPRINKLER_BY_ID,
   TOOL_BY_ID,
 } from '../catalog';
 import type {
   AchievementSaveState,
+  AmuletBonuses,
+  AmuletKind,
+  AmuletSaveState,
   BackpackId,
   BearId,
   BearQuestProgress,
+  BeeMutationKind,
   BeeSpeciesId,
   BeequipSaveEntry,
   BeltId,
   BootsId,
+  BossKind,
   ConsumableItemId,
   DispenserId,
   EggId,
   FieldId,
   GameSaveState,
   MaskId,
+  MobKind,
   NectarKind,
   NectarLevelsSave,
   OwnedBee,
+  PlanterId,
   PlanterSaveEntry,
   PollenByColor,
   SprinklerId,
@@ -87,6 +101,9 @@ export function createInitialSaveState(nowMs = 0): GameSaveState {
     items: createInitialConsumableItems(),
     inventory: createInitialInventory(),
     bees: [{ uid: 'bee-1', speciesId: 'basic', level: 1, xp: 0 }],
+    purchasedEventBees: [],
+    tabbyLoveStacks: 0,
+    amulets: {},
     fieldId: 'dandelion',
     discoveredFields: ['dandelion'],
     seenFields: ['dandelion', 'sunflower', 'mushroom', 'blue_flower', 'clover'],
@@ -171,6 +188,9 @@ interface LegacySaveLike {
   events?: unknown;
   beequips?: unknown;
   achievements?: unknown;
+  purchasedEventBees?: unknown;
+  tabbyLoveStacks?: unknown;
+  amulets?: unknown;
   bees?: Array<{
     uid?: string;
     speciesId?: BeeSpeciesId;
@@ -178,6 +198,8 @@ interface LegacySaveLike {
     xp?: number;
     tier?: number;
     gifted?: boolean;
+    mutation?: { kind?: BeeMutationKind; valuePct?: number };
+    radioactive?: boolean;
   }>;
   stats?: Partial<GameSaveState['stats']> & {
     netSwings?: number;
@@ -196,23 +218,33 @@ function sanitizePlanters(raw: unknown): PlanterSaveEntry[] {
     if (
       typeof entry.slot === 'number' &&
       typeof entry.planterId === 'string' &&
+      entry.planterId in PLANTER_BY_ID &&
       typeof entry.fieldId === 'string' &&
       entry.fieldId in FIELD_BY_ID
     ) {
-      valid.push({
+      const def = PLANTER_BY_ID[entry.planterId as PlanterId];
+      const dur =
+        typeof entry.durationSec === 'number' && entry.durationSec > 0
+          ? entry.durationSec
+          : def.durationSec;
+      const clean: PlanterSaveEntry = {
         slot: Math.max(0, Math.floor(entry.slot)),
         planterId: entry.planterId,
         fieldId: entry.fieldId,
         plantedAtMs: clampNowMs(entry.plantedAtMs, 0),
-        durationSec:
-          typeof entry.durationSec === 'number' && entry.durationSec > 0
-            ? entry.durationSec
-            : 0,
+        durationSec: dur,
         progressSec:
           typeof entry.progressSec === 'number' && entry.progressSec >= 0
-            ? entry.progressSec
+            ? Math.min(dur, entry.progressSec)
             : 0,
-      });
+      };
+      if (typeof entry.x === 'number' && Number.isFinite(entry.x)) {
+        clean.x = entry.x;
+      }
+      if (typeof entry.y === 'number' && Number.isFinite(entry.y)) {
+        clean.y = entry.y;
+      }
+      valid.push(clean);
     }
   }
   return valid;
@@ -246,6 +278,9 @@ function sanitizeEvents(raw: unknown): WorldEventsSaveState {
   if (typeof src.lastSproutAtMs === 'number' && src.lastSproutAtMs >= 0) {
     out.lastSproutAtMs = Math.floor(src.lastSproutAtMs);
   }
+  if (typeof src.lastHoneystormAtMs === 'number' && src.lastHoneystormAtMs >= 0) {
+    out.lastHoneystormAtMs = Math.floor(src.lastHoneystormAtMs);
+  }
   if (typeof src.lastStickBugAtMs === 'number' && src.lastStickBugAtMs >= 0) {
     out.lastStickBugAtMs = Math.floor(src.lastStickBugAtMs);
   }
@@ -254,6 +289,9 @@ function sanitizeEvents(raw: unknown): WorldEventsSaveState {
   }
   if (typeof src.lastWindyAtMs === 'number' && src.lastWindyAtMs >= 0) {
     out.lastWindyAtMs = Math.floor(src.lastWindyAtMs);
+  }
+  if (typeof src.bestStickBugDamage === 'number' && src.bestStickBugDamage >= 0) {
+    out.bestStickBugDamage = Math.floor(src.bestStickBugDamage);
   }
   return out;
 }
@@ -264,16 +302,22 @@ function sanitizeBeequips(raw: unknown): BeequipSaveEntry[] {
   for (const item of raw) {
     if (!item || typeof item !== 'object') continue;
     const entry = item as Partial<BeequipSaveEntry>;
-    if (typeof entry.uid === 'string' && typeof entry.beequipId === 'string') {
+    if (
+      typeof entry.uid === 'string' &&
+      entry.uid.length > 0 &&
+      typeof entry.beequipId === 'string' &&
+      entry.beequipId in BEEQUIP_BY_ID
+    ) {
+      const rawLevel =
+        typeof entry.level === 'number' && Number.isFinite(entry.level) && entry.level >= 1
+          ? Math.floor(entry.level)
+          : 1;
       out.push({
         uid: entry.uid,
         beequipId: entry.beequipId,
         equippedBeeUid:
           typeof entry.equippedBeeUid === 'string' ? entry.equippedBeeUid : null,
-        level:
-          typeof entry.level === 'number' && entry.level >= 1
-            ? Math.floor(entry.level)
-            : 1,
+        level: Math.max(1, Math.min(MAX_BEEQUIP_LEVEL, rawLevel)),
       });
     }
   }
@@ -286,12 +330,97 @@ function sanitizeAchievements(raw: unknown): AchievementSaveState {
   }
   const src = raw as Partial<AchievementSaveState>;
   const unlockedIds = Array.isArray(src.unlockedIds)
-    ? src.unlockedIds.filter((x): x is string => typeof x === 'string')
+    ? Array.from(new Set(src.unlockedIds.filter((x): x is string => typeof x === 'string')))
     : [];
   const claimedIds = Array.isArray(src.claimedIds)
-    ? src.claimedIds.filter((x): x is string => typeof x === 'string')
+    ? Array.from(new Set(src.claimedIds.filter((x): x is string => typeof x === 'string')))
     : [];
   return { unlockedIds, claimedIds };
+}
+
+const VALID_AMULET_BONUS_KEYS: Array<keyof AmuletBonuses> = [
+  'capacityBonus',
+  'pollenBonus',
+  'whitePollenBonus',
+  'bluePollenBonus',
+  'redPollenBonus',
+  'convertBonus',
+  'speedBonus',
+  'attackBonus',
+  'defenseBonus',
+  'critChanceBonus',
+  'critPowerBonus',
+  'instantConvertRatio',
+];
+
+function sanitizeAmulets(raw: unknown): AmuletSaveState {
+  if (!raw || typeof raw !== 'object') return {};
+  const src = raw as Record<string, unknown>;
+  const out: AmuletSaveState = {};
+  for (const kind of AMULET_KINDS) {
+    const entry = src[kind];
+    if (!entry || typeof entry !== 'object') continue;
+    const obj = entry as Record<string, unknown>;
+    const rawBonuses = obj.bonuses;
+    const cleanBonuses: Partial<AmuletBonuses> = {};
+    if (rawBonuses && typeof rawBonuses === 'object') {
+      const bSrc = rawBonuses as Record<string, unknown>;
+      for (const bk of VALID_AMULET_BONUS_KEYS) {
+        const val = bSrc[bk];
+        if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+          cleanBonuses[bk] = Math.min(2, val);
+        }
+      }
+    }
+    out[kind as AmuletKind] = {
+      kind,
+      tier:
+        typeof obj.tier === 'number' && Number.isFinite(obj.tier)
+          ? Math.max(1, Math.min(5, Math.floor(obj.tier)))
+          : 1,
+      tierName: typeof obj.tierName === 'string' && obj.tierName.length > 0 ? obj.tierName : kind,
+      rolls:
+        typeof obj.rolls === 'number' && Number.isFinite(obj.rolls) && obj.rolls >= 1
+          ? Math.floor(obj.rolls)
+          : 1,
+      bonuses: cleanBonuses,
+    };
+  }
+  return out;
+}
+
+function sanitizePurchasedEventBees(
+  raw: unknown,
+  bees: OwnedBee[],
+): BeeSpeciesId[] {
+  const out = new Set<BeeSpeciesId>();
+  if (Array.isArray(raw)) {
+    for (const id of raw) {
+      if (typeof id === 'string' && id in BEE_SPECIES && BEE_SPECIES[id as BeeSpeciesId].rarity === 'event') {
+        out.add(id as BeeSpeciesId);
+      }
+    }
+  }
+  for (const b of bees) {
+    if (BEE_SPECIES[b.speciesId]?.rarity === 'event') {
+      out.add(b.speciesId);
+    }
+  }
+  return Array.from(out);
+}
+
+function sanitizeKillCounts<K extends string>(
+  raw: unknown,
+  validMap: Record<string, unknown>,
+): Partial<Record<K, number>> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Partial<Record<K, number>> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (k in validMap && typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+      out[k as K] = Math.floor(v);
+    }
+  }
+  return out;
 }
 
 export function deserializeSaveState(raw: string | null): GameSaveState {
@@ -352,6 +481,14 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
         ? (parsed.beltId as BeltId)
         : unlockedBelts[unlockedBelts.length - 1] ?? null;
 
+    const validMutationKinds = new Set<BeeMutationKind>([
+      'gather',
+      'convert',
+      'attack',
+      'energy',
+      'ability',
+    ]);
+
     const bees: OwnedBee[] =
       Array.isArray(parsed.bees) && parsed.bees.length > 0
         ? parsed.bees.slice(0, MAX_HIVE_SLOTS).map((b, idx) => {
@@ -360,12 +497,27 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
             const legacyTier = b && typeof b.tier === 'number' && b.tier > 1 ? b.tier - 1 : 0;
             const rawLevel = b && typeof b.level === 'number' && b.level >= 1 ? b.level : 1;
             const clampedLvl = Math.min(MAX_BEE_LEVEL, rawLevel + legacyTier * 2);
+            const rawMut = b?.mutation;
+            const cleanMutation =
+              rawMut &&
+              typeof rawMut === 'object' &&
+              typeof rawMut.kind === 'string' &&
+              validMutationKinds.has(rawMut.kind as BeeMutationKind) &&
+              typeof rawMut.valuePct === 'number' &&
+              Number.isFinite(rawMut.valuePct)
+                ? {
+                    kind: rawMut.kind as BeeMutationKind,
+                    valuePct: Math.max(1, Math.min(50, Math.round(rawMut.valuePct))),
+                  }
+                : undefined;
             return {
               uid: b?.uid || `bee-m-${idx}`,
               speciesId: sp,
               level: clampedLvl,
               xp: b && typeof b.xp === 'number' && b.xp >= 0 ? b.xp : 0,
               ...(b?.gifted ? { gifted: true } : {}),
+              ...(cleanMutation ? { mutation: cleanMutation } : {}),
+              ...(b?.radioactive ? { radioactive: true } : {}),
             };
           })
         : base.bees;
@@ -395,6 +547,15 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
         ? parsed.seenFields.filter((id): id is FieldId => id in FIELD_BY_ID)
         : [...base.seenFields];
 
+    const amulets = sanitizeAmulets(parsed.amulets);
+    const purchasedEventBees = sanitizePurchasedEventBees(parsed.purchasedEventBees, bees);
+    const tabbyLoveStacks =
+      typeof parsed.tabbyLoveStacks === 'number' &&
+      Number.isFinite(parsed.tabbyLoveStacks) &&
+      parsed.tabbyLoveStacks >= 0
+        ? Math.min(MAX_TABBY_LOVE_STACKS, Math.floor(parsed.tabbyLoveStacks))
+        : 0;
+
     const capacity = getBackpackCapacity({
       ...base,
       backpackId,
@@ -402,6 +563,7 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       bootsId,
       beltId,
       bees,
+      amulets,
     });
     const rawPollen =
       typeof parsed.pollen === 'number' && Number.isFinite(parsed.pollen) && parsed.pollen >= 0
@@ -509,6 +671,9 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       hiveSlots,
       ...syncedInv,
       bees,
+      purchasedEventBees,
+      tabbyLoveStacks,
+      amulets,
       fieldId,
       discoveredFields,
       seenFields,
@@ -535,14 +700,8 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
         mobsDefeated: parsed.stats?.mobsDefeated ?? 0,
         bossesDefeated: parsed.stats?.bossesDefeated ?? parsed.stats?.bearBossDefeats ?? 0,
         questsCompleted: parsed.stats?.questsCompleted ?? 0,
-        mobsByKind:
-          parsed.stats?.mobsByKind && typeof parsed.stats.mobsByKind === 'object'
-            ? parsed.stats.mobsByKind
-            : {},
-        bossesByKind:
-          parsed.stats?.bossesByKind && typeof parsed.stats.bossesByKind === 'object'
-            ? parsed.stats.bossesByKind
-            : {},
+        mobsByKind: sanitizeKillCounts<MobKind>(parsed.stats?.mobsByKind, MOBS),
+        bossesByKind: sanitizeKillCounts<BossKind>(parsed.stats?.bossesByKind, BOSS_BY_ID),
         eggsHatched: parsed.stats?.eggsHatched ?? 0,
         treatsFed: parsed.stats?.treatsFed ?? 0,
       },

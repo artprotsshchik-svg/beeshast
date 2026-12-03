@@ -17,6 +17,14 @@ export const BUFF_IDS: BuffId[] = [
   'seed_boost',
   'stinger_attack',
   'field_boost',
+  'oil_boost',
+  'enzymes_boost',
+  'red_extract_boost',
+  'blue_extract_boost',
+  'glue_boost',
+  'tropical_boost',
+  'gumdrops_boost',
+  'cloud_boost',
 ];
 
 export function createInitialActiveBuffs(): ActiveBuffs {

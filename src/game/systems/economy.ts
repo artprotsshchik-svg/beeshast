@@ -35,13 +35,21 @@ import type {
   ToolDef,
   ToolId,
 } from '../types';
+import { getAmuletBonuses } from './amulets';
 import {
   getActiveSynergies,
   getEggPrice,
   getGiftedBonuses,
   getHiveSlotCost,
+  getTabbyLoveMultiplier,
 } from './bees';
+import { getBadgeBonuses, getClaimableBadgesCount } from './badges';
+import {
+  getBeeBeequipMultipliers,
+  getBeequipHiveBonuses,
+} from './beequips';
 import { getActiveBuffStacks } from './buffs';
+import { getNectarBonuses } from './planters';
 import { getActiveQuestTrackers, recordQuestProgress } from './quests';
 import { getUnlockedFields } from './world';
 
@@ -93,6 +101,27 @@ export function getEquipmentBonuses(
   };
 }
 
+export function getTotalDefenseAndHpBonuses(
+  state: GameSaveState | undefined,
+): { defenseBonus: number; maxHpBonus: number } {
+  const gear = getEquipmentBonuses(state);
+  const bq = getBeequipHiveBonuses(state);
+  const amulet = getAmuletBonuses(state);
+  const clampedDef = Math.min(0.72, gear.defenseBonus + bq.defenseBonus + amulet.defenseBonus);
+  return {
+    defenseBonus: clampedDef,
+    maxHpBonus: Math.round(clampedDef * 120),
+  };
+}
+
+export function getTotalSpeedBonus(state: GameSaveState | undefined): number {
+  const gear = getEquipmentBonuses(state);
+  const bq = getBeequipHiveBonuses(state);
+  const badge = getBadgeBonuses(state);
+  const amulet = getAmuletBonuses(state);
+  return gear.speedBonus + bq.speedBonus + badge.speedBonus + amulet.speedBonus;
+}
+
 export function getColorPollenBuffMultiplier(
   buffs: ActiveBuffs | undefined,
   color: PollenColor,
@@ -101,12 +130,31 @@ export function getColorPollenBuffMultiplier(
 ): number {
   const bonuses = getEquipmentBonuses(state);
   const gifted = getGiftedBonuses(state?.bees ?? []);
+  const nectar = getNectarBonuses(state);
+  const bq = getBeequipHiveBonuses(state);
+  const badge = getBadgeBonuses(state);
+  const amulet = getAmuletBonuses(state);
   const gearColorBonus =
     color === 'blue'
-      ? bonuses.bluePollenBonus + gifted.bluePollenBonus
+      ? bonuses.bluePollenBonus +
+        gifted.bluePollenBonus +
+        nectar.blueBonus +
+        bq.bluePollenBonus +
+        badge.bluePollenBonus +
+        amulet.bluePollenBonus
       : color === 'red'
-        ? bonuses.redPollenBonus + gifted.redPollenBonus
-        : bonuses.whitePollenBonus + gifted.whitePollenBonus;
+        ? bonuses.redPollenBonus +
+          gifted.redPollenBonus +
+          nectar.redBonus +
+          bq.redPollenBonus +
+          badge.redPollenBonus +
+          amulet.redPollenBonus
+        : bonuses.whitePollenBonus +
+          gifted.whitePollenBonus +
+          nectar.whiteBonus +
+          bq.whitePollenBonus +
+          badge.whitePollenBonus +
+          amulet.whitePollenBonus;
   const gearMult = 1 + gearColorBonus;
   if (!buffs) return gearMult;
 
@@ -128,13 +176,34 @@ export function getColorPollenBuffMultiplier(
   const berryStacks = getActiveBuffStacks(buffs, berryId, nowSec);
   const seedStacks = getActiveBuffStacks(buffs, 'seed_boost', nowSec);
 
+  const oilStacks = getActiveBuffStacks(buffs, 'oil_boost', nowSec);
+  const enzymesStacks = getActiveBuffStacks(buffs, 'enzymes_boost', nowSec);
+  const glueStacks = getActiveBuffStacks(buffs, 'glue_boost', nowSec);
+  const cloudStacks = getActiveBuffStacks(buffs, 'cloud_boost', nowSec);
+  const extractStacks =
+    color === 'red'
+      ? getActiveBuffStacks(buffs, 'red_extract_boost', nowSec)
+      : color === 'blue'
+        ? getActiveBuffStacks(buffs, 'blue_extract_boost', nowSec)
+        : 0;
+  const tropicalStacks =
+    color === 'white' ? getActiveBuffStacks(buffs, 'tropical_boost', nowSec) : 0;
+
   const markMult = 1 + markStacks * 0.3 * (1 + gifted.markPowerBonus);
   const blueBoostBonus = color === 'blue' ? 1 + gifted.blueAbilityPollenBonus : 1;
   const boostMult = 1 + boostStacks * 0.25 * blueBoostBonus;
   const berryMult = 1 + berryStacks * 0.3;
   const seedMult = 1 + seedStacks * 0.15;
+  const craftBoostMult =
+    1 +
+    (oilStacks > 0 ? 0.15 : 0) +
+    (enzymesStacks > 0 ? 0.15 : 0) +
+    (glueStacks > 0 ? (color === 'white' ? 0.45 : 0.15) : 0) +
+    (cloudStacks > 0 ? 0.2 : 0) +
+    (extractStacks > 0 ? 0.35 : 0) +
+    (tropicalStacks > 0 ? 0.4 : 0);
   const inspireMult = inspireStacks > 0 ? Math.pow(2, Math.min(2, inspireStacks)) : 1;
-  return markMult * boostMult * berryMult * seedMult * inspireMult * gearMult;
+  return markMult * boostMult * berryMult * seedMult * craftBoostMult * inspireMult * gearMult;
 }
 
 export function getSwarmAttackMultiplier(
@@ -145,26 +214,51 @@ export function getSwarmAttackMultiplier(
 ): number {
   const stingerStacks = getActiveBuffStacks(buffs, 'stinger_attack', nowSec);
   const gifted = getGiftedBonuses(bees);
-  const gearMult = 1 + getEquipmentBonuses(state).attackBonus;
-  return (stingerStacks > 0 ? 1.5 : 1.0) * (1 + gifted.beeAttackBonus) * gearMult;
+  const amulet = getAmuletBonuses(state);
+  const gearMult =
+    1 +
+    getEquipmentBonuses(state).attackBonus +
+    getBeequipHiveBonuses(state).attackBonus +
+    getBadgeBonuses(state).attackBonus +
+    amulet.attackBonus;
+  const nectarAttackMult = 1 + getNectarBonuses(state).attackBonus;
+  return (
+    (stingerStacks > 0 ? 1.5 : 1.0) *
+    (1 + gifted.beeAttackBonus) *
+    gearMult *
+    nectarAttackMult
+  );
 }
 
 export function getCritStats(
   buffs: ActiveBuffs | undefined,
   bees: OwnedBee[],
   nowSec: number,
+  state?: GameSaveState,
 ): { critChance: number; critMultiplier: number } {
   const focusStacks = getActiveBuffStacks(buffs, 'focus', nowSec);
   const melodyStacks = getActiveBuffStacks(buffs, 'melody', nowSec);
+  const tropicalStacks = getActiveBuffStacks(buffs, 'tropical_boost', nowSec);
   const gifted = getGiftedBonuses(bees);
+  const bq = getBeequipHiveBonuses(state);
+  const badge = getBadgeBonuses(state);
+  const amulet = getAmuletBonuses(state);
   const critChance = Math.min(
     0.75,
-    0.03 + focusStacks * 0.05 + gifted.critChanceBonus,
+    0.03 +
+      focusStacks * 0.05 +
+      gifted.critChanceBonus +
+      bq.critChanceBonus +
+      badge.critChanceBonus +
+      amulet.critChanceBonus +
+      (tropicalStacks > 0 ? 0.08 : 0),
   );
   const critMultiplier =
     1.5 +
     (melodyStacks > 0 ? 1.0 : 0) +
-    gifted.critPowerBonus;
+    gifted.critPowerBonus +
+    bq.critPowerBonus +
+    amulet.critPowerBonus;
   return { critChance, critMultiplier };
 }
 
@@ -180,7 +274,18 @@ export function getBackpackCapacity(state: GameSaveState): number {
   const baseCap = getCurrentBackpack(state).capacity;
   const gearBonus = getEquipmentBonuses(state).capacityBonus;
   const gifted = getGiftedBonuses(state.bees);
-  return Math.round(baseCap * (1 + gearBonus + gifted.capacityBonus));
+  const bq = getBeequipHiveBonuses(state);
+  const badge = getBadgeBonuses(state);
+  const amulet = getAmuletBonuses(state);
+  return Math.round(
+    baseCap *
+      (1 +
+        gearBonus +
+        gifted.capacityBonus +
+        bq.capacityBonus +
+        badge.capacityBonus +
+        amulet.capacityBonus),
+  );
 }
 
 export function isBackpackFull(state: GameSaveState): boolean {
@@ -314,8 +419,18 @@ export function getGatherCoefficient(state: GameSaveState): number {
   const tool = getCurrentTool(state);
   const toolFactor = 1 + (tool.power - TOOLS[0].power) * 0.012;
   const gifted = getGiftedBonuses(state.bees);
-  const giftedSwarmBonus = 1 + gifted.swarmUniqueGatherBonus + gifted.pollenBonus;
-  const gearBonus = 1 + getEquipmentBonuses(state).pollenBonus;
+  const nectar = getNectarBonuses(state);
+  const bq = getBeequipHiveBonuses(state);
+  const badge = getBadgeBonuses(state);
+  const amulet = getAmuletBonuses(state);
+  const giftedSwarmBonus =
+    1 + gifted.swarmUniqueGatherBonus + gifted.pollenBonus + nectar.gatherBonus;
+  const gearBonus =
+    1 +
+    getEquipmentBonuses(state).pollenBonus +
+    bq.pollenBonus +
+    badge.pollenBonus +
+    amulet.pollenBonus;
   return Math.round(BASE_GATHER_COEFF * toolFactor * giftedSwarmBonus * gearBonus * 100) / 100;
 }
 
@@ -458,18 +573,62 @@ export function getConvertRatePerSec(
   buffs?: ActiveBuffs,
   nowSec = 0,
 ): number {
-  const totalLevels = state.bees.reduce((sum, b) => sum + b.level, 0);
-  const honeyBees = state.bees.filter((b) => b.speciesId === 'honey').length;
+  let beeConvertSum = 0;
+  for (const b of state.bees) {
+    const beeBase = 24 + b.level * 6 + (b.speciesId === 'honey' ? 18 : 0);
+    const mutMult = b.mutation?.kind === 'convert' ? 1 + b.mutation.valuePct / 100 : 1;
+    const bqBeeMult = getBeeBeequipMultipliers(state, b.uid).convertMult;
+    const tabbyMult = getTabbyLoveMultiplier(b.speciesId, state);
+    beeConvertSum += beeBase * mutMult * bqBeeMult * tabbyMult;
+  }
   const gifted = getGiftedBonuses(state.bees);
-  const giftedHoneyBonus = 1 + gifted.convertRateBonus;
+  const nectar = getNectarBonuses(state);
+  const bq = getBeequipHiveBonuses(state);
+  const badge = getBadgeBonuses(state);
+  const amulet = getAmuletBonuses(state);
+  const giftedHoneyBonus = 1 + gifted.convertRateBonus + nectar.convertBonus;
   const honeyMarkStacks = getActiveBuffStacks(buffs, 'honey_mark', nowSec);
   const seedStacks = getActiveBuffStacks(buffs, 'seed_boost', nowSec);
+  const enzymesStacks = getActiveBuffStacks(buffs, 'enzymes_boost', nowSec);
+  const festiveStacks = getActiveBuffStacks(buffs, 'festive_blessing', nowSec);
   const markRateMult =
-    1 + honeyMarkStacks * 0.35 * (1 + gifted.markPowerBonus) + seedStacks * 0.25;
-  const gearConvertMult = 1 + getEquipmentBonuses(state).convertBonus;
-  const base =
-    BASE_CONVERT_RATE + state.bees.length * 24 + totalLevels * 6 + honeyBees * 18;
+    1 +
+    honeyMarkStacks * 0.35 * (1 + gifted.markPowerBonus) +
+    seedStacks * 0.25 +
+    (enzymesStacks > 0 ? 0.25 : 0) +
+    (festiveStacks > 0 ? 1.0 : 0);
+  const gearConvertMult =
+    1 +
+    getEquipmentBonuses(state).convertBonus +
+    bq.convertBonus +
+    badge.convertBonus +
+    amulet.convertBonus;
+  const base = BASE_CONVERT_RATE + beeConvertSum;
   return Math.round(base * markRateMult * giftedHoneyBonus * gearConvertMult);
+}
+
+export function getInstantConversionRatio(
+  state: GameSaveState,
+  color: PollenColor,
+  buffs?: ActiveBuffs,
+  nowSec = 0,
+): number {
+  const gifted = getGiftedBonuses(state.bees);
+  const amulet = getAmuletBonuses(state);
+  const festiveStacks = getActiveBuffStacks(buffs, 'festive_blessing', nowSec);
+  const colorBonus =
+    color === 'white'
+      ? gifted.whiteInstantConvertBonus
+      : color === 'blue'
+        ? gifted.blueInstantConvertBonus
+        : gifted.redInstantConvertBonus;
+  return Math.min(
+    0.65,
+    gifted.instantConvertBonus +
+      colorBonus +
+      amulet.instantConvertRatio +
+      (festiveStacks > 0 ? 0.15 : 0),
+  );
 }
 
 export function getPlayerStatSummary(
@@ -477,14 +636,15 @@ export function getPlayerStatSummary(
   buffs?: ActiveBuffs,
   nowSec = 0,
 ): PlayerStatSummary {
-  const bonuses = getEquipmentBonuses(state);
+  const totalDefHp = getTotalDefenseAndHpBonuses(state);
   const gifted = getGiftedBonuses(state.bees);
   const hasteStacks = getActiveBuffStacks(buffs, 'haste', nowSec);
+  const oilStacks = getActiveBuffStacks(buffs, 'oil_boost', nowSec);
   const speedMult =
-    (1 + bonuses.speedBonus) *
-    (1 + hasteStacks * 0.1) *
+    (1 + getTotalSpeedBonus(state)) *
+    (1 + hasteStacks * 0.1 + (oilStacks > 0 ? 0.2 : 0)) *
     (1 + gifted.playerSpeedBonus);
-  const crit = getCritStats(buffs, state.bees, nowSec);
+  const crit = getCritStats(buffs, state.bees, nowSec, state);
   return {
     capacity: getBackpackCapacity(state),
     convertRatePerSec: getConvertRatePerSec(state, buffs, nowSec),
@@ -494,8 +654,8 @@ export function getPlayerStatSummary(
     redMult: getColorPollenBuffMultiplier(buffs, 'red', nowSec, state),
     speedMult,
     attackMult: getSwarmAttackMultiplier(buffs, state.bees, nowSec, state),
-    defenseRatio: bonuses.defenseBonus,
-    maxHp: 100 + bonuses.maxHpBonus,
+    defenseRatio: totalDefHp.defenseBonus,
+    maxHp: 100 + totalDefHp.maxHpBonus,
     critChance: crit.critChance,
     critMultiplier: crit.critMultiplier,
   };
@@ -511,9 +671,15 @@ export function getConversionMultiplier(
   const goldenAlchemyBonus = activeSynergies.some((s) => s.id === 'golden_alchemy')
     ? 1.2
     : 1.0;
+  const crimsonCobaltBonus = activeSynergies.some((s) => s.id === 'crimson_cobalt')
+    ? 1.15
+    : 1.0;
   const honeyMarkStacks = getActiveBuffStacks(buffs, 'honey_mark', nowSec);
-  const buffMult = 1 + honeyMarkStacks * 0.25 * (1 + gifted.markPowerBonus);
-  return goldenAlchemyBonus * buffMult;
+  const gumdropsStacks = getActiveBuffStacks(buffs, 'gumdrops_boost', nowSec);
+  const buffMult =
+    (1 + honeyMarkStacks * 0.25 * (1 + gifted.markPowerBonus)) *
+    (gumdropsStacks > 0 ? 1.2 : 1.0);
+  return goldenAlchemyBonus * crimsonCobaltBonus * buffMult * (1 + gifted.honeyPerPollenBonus);
 }
 
 export function addPollen(
@@ -679,18 +845,22 @@ export function getTabBadgeCounts(state: GameSaveState): TabBadgeCounts {
     MASKS.filter((m) => !state.unlockedMasks.includes(m.id) && state.honey >= m.cost).length +
     BOOTS.filter((b) => !state.unlockedBoots.includes(b.id) && state.honey >= b.cost).length +
     BELTS.filter((b) => !state.unlockedBelts.includes(b.id) && state.honey >= b.cost).length;
+  const readyPlanters = (state.planters ?? []).filter(
+    (p) => p.durationSec > 0 && p.progressSec >= p.durationSec,
+  ).length;
 
   const newLocations = getUnlockedFields(state).filter(
     (f) => !state.seenFields.includes(f.id),
   ).length;
 
   const readyQuests = getActiveQuestTrackers(state).filter((q) => q.canComplete).length;
+  const claimableBadges = getClaimableBadgesCount(state);
 
   return {
     swarm: (canHatchInEmptySlot ? 1 : 0) + (canBuySlot ? 1 : 0) + (canFeedBee ? 1 : 0),
-    shop: affordableTools + affordableBackpacks + affordableSprinklers + affordableGear,
+    shop: affordableTools + affordableBackpacks + affordableSprinklers + affordableGear + readyPlanters,
     map: newLocations,
-    quests: readyQuests,
+    quests: readyQuests + claimableBadges,
     newLocations,
   };
 }
