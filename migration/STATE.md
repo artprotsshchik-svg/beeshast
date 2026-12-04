@@ -44,6 +44,7 @@
 - `GAME-RENDER-FLOWERS-1`, `GAME-RENDER-FLOWERS-2` *(не проверено cargo)*: создан общий процедурный 3D-строитель вершин с vertex-colors (`game/src/render/mesh_builder.rs`) и полностью портирован `src/game/render/flowers.ts` (L1–1013) в `game/src/render/flowers.rs` (`FlowerRenderPlugin`: все 17 `FlowerStyle`, 7 фаз роста, тиры 0..2, кэширование мешей `FlowerAssetCache`, кольца инструмента/спринклеров/буста поля, гало многослойности, 3 орбитальных искры особых цветов + юнит-тесты).
 - `GAME-RENDER-EFFECTS-1` .. `GAME-RENDER-EFFECTS-3` *(не проверено cargo)*: портирован `src/game/render/effects.ts` (L1–1491 и визуальные пулы `engine.ts` L2495–2738) в `game/src/render/effects.rs` (`EffectsRenderPlugin`: 3D-зоны всех 16 инструментов, 19 `BillboardSprite`-жетонов способностей, телеграфы боссов, полевые шипы, ростки, капли медового шторма, палочник и тотемы, метеоры, гамдропы, стрелка возврата к улью, 6 бабочек, частицы, ударные волны, дуги взмаха, молнии, орбы мёда, 2D-UI проекция всплывающего текста + вспышка экрана, подключено в `app.rs` вместе с `hive_flow_orbs`).
 - `GAME-RENDER-CHARS-1` .. `GAME-RENDER-CHARS-5` *(не проверено cargo)*: портирован `src/game/render/characters.ts` (L1–2543) в `game/src/render/characters.rs` (`CharactersRenderPlugin`: 3D-персонаж со всей экипировкой — 16 инструментов, 10 рюкзаков с живой шкалой цветной пыльцы, 6 масок, сапоги, пояса, наплечники, ауры; 27 видов пчёл роя с крыльями и лучами сбора; 3D-площадка и стена улья до 100 сот с динамическим расширением рядов, мини-пчёлами, мутациями/биквипами; 9 полевых мобов, 7 боссов, 4 Robo-моба, 5 Ant-мобов + полосы HP, `EntityHotspotRegistry` и предвыделенный пул 160 UI-меток в `PostUpdate`), подключено в `app.rs` вместо `PlayerPlaceholderMarker` вместе с `GameUpdateSet` (`Input -> Sim -> Camera -> Render`).
+- `GAME-RENDER-WORLD-1` .. `GAME-RENDER-WORLD-5` *(не проверено cargo)*: портирован `src/game/render/world.ts` (L1–2836) в `game/src/render/world.rs` (`WorldRenderPlugin`: шахматные биомы в макро-чанках `3×3`, живая изгородь по границам мира 10800×10800, булыжные дороги с плитами мощения и детерминированный декор на `hash2d`/`is_clear_decor_spot`; площадь улья `HIVE_PLAZA` с мозаикой и ступенями; подиум и вращающийся кристалл Храма Ветра; все 17 полей с бордюрами, двойными оградами, паутиной Spider, многоуровневым рельефом `mountain_top`, 7 скульптурными `FieldLandmark`, декором углов и табличками; динамические блокировки полей, станция Блендера с вращающимся лезвием/колбой, 6 видов плантаторов и спринклеры + пул из 64 `WorldLabelUiSlot` и перенесённый тест `E1` из `logic.test.ts` L3039), подключено в `app.rs` через `WorldRenderPlugin`.
 
 ### Добавленные `pub`-сигнатуры
 - `scripts/export_catalogs.ts`:
@@ -472,9 +473,18 @@
 - `game/src/render/characters.rs` (`roymed_game::render::characters`, `GAME-RENDER-CHARS-1..5`):
   - `pub struct EntityInfoHotspot`, `pub struct EntityHotspotRegistry`, `pub struct CharactersRenderPlugin`
   - `pub fn build_equipped_tool_mesh(catalog: &GameCatalog, tool_id: ToolId) -> Mesh`, `pub fn build_backpack_shell_mesh(catalog: &GameCatalog, backpack_id: BackpackId) -> Mesh`, `pub fn build_bee_body_mesh(species: &BeeSpecies, gifted: bool) -> Mesh`, `pub fn build_mob_mesh(kind: MobKind, fill_body: Color) -> Mesh`, `pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_flash: bool) -> Mesh`
+- `game/src/render/world.rs` (`roymed_game::render::world`, `GAME-RENDER-WORLD-1..5`):
+  - `pub struct WorldRenderPlugin`
+  - `pub fn is_clear_decor_spot(catalog: &GameCatalog, wx: f64, wy: f64, wall_inset: f64) -> bool`
+  - `pub fn build_world_macro_chunk_mesh(catalog: &GameCatalog, macro_x: i32, macro_y: i32) -> Mesh`
+  - `pub fn build_hive_plaza_mesh(catalog: &GameCatalog) -> Mesh`
+  - `pub fn build_wind_shrine_dais_mesh(catalog: &GameCatalog) -> Mesh`
+  - `pub fn build_field_structure_mesh(catalog: &GameCatalog, field: &FieldDef) -> Mesh`
+  - `pub fn build_planter_pot_mesh(catalog: &GameCatalog, planter_id: PlanterId) -> Mesh`
+  - `pub fn build_sprinkler_body_mesh(catalog: &GameCatalog, id: SprinklerId) -> Mesh`
 
 ## В работе
-- `GAME-RENDER-WORLD-1` .. `GAME-RENDER-WORLD-5` (Этап 4)
+- нет (Этапы 0–4 полностью портированы; ожидается финальный прогон `cargo build` / `cargo test` для крейта `roymed_game`)
 
 ## Решения
 - В `core/data/catalog/*.json` выгружаются только канонические данные; производные индексные словари (`*_BY_ID`, `BEE_SPECIES` как map, `REGULAR_BEE_SPECIES_LIST`, `EVENT_BEE_SPECIES_LIST`) намеренно исключены и будут строиться в `CAT-RUST` из массивов (для `BEE_SPECIES` сохранён упорядоченный массив `BEE_SPECIES_LIST`).
@@ -523,8 +533,10 @@
 - В `SIM-ENGINE` симуляция полностью отделена от DOM, Canvas2D, `ResizeObserver`, `requestAnimationFrame` и `AudioContext`: рендер и экранная инспекция (`getEntityInfoHotspots`/`onInspectEntity`, `WorldChunk.bgCanvas`, спрайты, частицы, плавающий текст, телеграфные VFX) эмитятся как `SimEvent` для будущего крейта `game`; ввод, ресайз и время подаются извне через `handle_key_*`/`handle_pointer_*`/`resize`/`step`/`step_at`; оффлайн-синк и автосохранение остаются ответственностью хоста через `replace_save_state`/`save`/`drain_events`.
 - В `GAME-SCAFFOLD`, `GAME-THEME`, `GAME-AUDIO`, `GAME-RENDER-TYPES`: в корневом `Cargo.toml` включена фича `"wav"` для `bevy = "=0.20.1"`; 2D-координаты симуляции проецируются в 3D `(X, Y_up, Z)` с масштабом `SIM_TO_WORLD = 0.05`; минимальный HUD использует ASCII-подписи для корректной работы встроенного шрифта Bevy без внешних `.ttf`; звуки `gather`/`convert_tick` получают рандомизацию питча через `PlaybackSettings::DESPAWN.with_speed(...)` поверх заранее синтезированных в памяти WAV-буферов.
 - В `GAME-RENDER-FLOWERS` и `GAME-RENDER-EFFECTS`: процедурные спрайты цветов, иконки жетонов и эффекты поля перенесены в вертексно-окрашенные low-poly 3D меши (`ColorMeshBuilder`) с кэшированием мешей и квантованных материалов; всплывающие числа урона/пыльцы и орбы к счётчику мёда проецируются через `camera.world_to_viewport(...)` в предвыделенный пул `bevy_ui` с транслитерацией кириллицы в ASCII для встроенного шрифта Bevy.
+- В `GAME-RENDER-WORLD`: чанки земли объединены в статические макро-чанки `3×3` (`1080×1080` px), полупрозрачные акценты на непрозрачных vertex-colored поверхностях (`paver_col`, `seam_col`, `hex_col`, лужи на `BlueFlower`, узоры горшков плантаторов) смешаны через `lerp_color(...)` под `mat_vtx_opaque`, а подписи табличек полей/ворот/замков/станций/плантаторов выводятся через `WorldLabelUiSlot` пул (64 слота в `PostUpdate`) с `world_ascii_label(...)` транслитерацией.
 
 
 ## Проверка cargo
 
-Все ранее помеченные «не проверено cargo» модули `core` проверены: `cargo build -p roymed_core` и `cargo test -p roymed_core` (107 тестов) проходят.
+- Модули `core` (`roymed_core`): проверены ранее — `cargo build -p roymed_core` и `cargo test -p roymed_core` (107 тестов) проходят.
+- Модули `game` (`roymed_game`, весь Этап 4): *(не проверено cargo)* — в текущем контейнере AI Studio отсутствуют `cargo`/`rustc`; необходим прогон `cargo build -p roymed_game && cargo test -p roymed_game` в среде с установленным Rust toolchain.

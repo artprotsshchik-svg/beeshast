@@ -30,7 +30,6 @@ use crate::theme::{parse_theme_color_or, CHUNK_SIZE, THEME, TILE_GRID};
 use super::mesh_builder::ColorMeshBuilder;
 use super::types::{sim_to_world_xz, GameUpdateSet, SIM_TO_WORLD};
 
-const WORLD_INK: Color = Color::srgb_u8(0x23, 0x17, 0x0F);
 const MACRO_CHUNK_SPAN_CHUNKS: i32 = 3;
 const MAX_WORLD_LABEL_SLOTS: usize = 64;
 
@@ -626,7 +625,7 @@ pub fn build_world_macro_chunk_mesh(catalog: &GameCatalog, macro_x: i32, macro_y
     }
 
     // 4. Булыжные дороги с плитами мощения (отсечённые по макро-чанку)
-    let paver_col = Color::srgb_u8(0xD4, 0xC3, 0x9D);
+    let paver_col = lerp_color(THEME.world.road_highlight, Color::srgb_u8(0xD4, 0xC3, 0x9D), 0.42);
     for road in &catalog.road_segments {
         if road.x2 < macro_min_x - 18.0
             || road.x1 > macro_max_x + 18.0
@@ -710,7 +709,7 @@ pub fn build_hive_plaza_mesh(catalog: &GameCatalog) -> Mesh {
     push_ground_rect(&mut mb, x1 + 14.0, y1 + 14.0, x2 - 14.0, y2 - 14.0, 0.116, THEME.world.plaza_trim);
 
     // Плиточная сетка известняка
-    let seam_col = Color::srgba(212.0 / 255.0, 195.0 / 255.0, 157.0 / 255.0, 0.5);
+    let seam_col = lerp_color(THEME.world.plaza_trim, Color::srgb_u8(0xD4, 0xC3, 0x9D), 0.34);
     let mut px = -p.half_w + 90.0;
     while px < p.half_w {
         push_world_segment_bar(&mut mb, p.cx + px, y1 + 16.0, p.cx + px, y2 - 16.0, 0.120, 2.0, 0.5, seam_col);
@@ -723,7 +722,7 @@ pub fn build_hive_plaza_mesh(catalog: &GameCatalog) -> Mesh {
     }
 
     // Центральная гексагональная мозаика под зоной конвертации
-    let hex_col = Color::srgba(245.0 / 255.0, 158.0 / 255.0, 11.0 / 255.0, 0.35);
+    let hex_col = lerp_color(THEME.world.plaza_trim, Color::srgb_u8(0xF5, 0x9E, 0x0B), 0.14);
     let center = sim_to_world_xz(p.pad_x, p.pad_y, 0.124);
     for i in 0..6usize {
         let a0 = (i as f64) / 6.0 * std::f64::consts::TAU;
@@ -1312,6 +1311,18 @@ fn append_non_landmark_field_corners(
             for &(dx, dy) in &corners {
                 let xz = Vec2::new((dx as f32) * s, (dy as f32) * s);
                 mb.push_tapered_cylinder(xz, 0.0, 1.45, 2.2 * s, 1.8 * s, 6, Color::srgb_u8(0x15, 0x80, 0x3D), true);
+                for dir in [-1.0_f32, 1.0] {
+                    mb.push_oriented_ellipsoid(
+                        Vec3::new(xz.x + dir * 8.0 * s, 0.28, xz.y + 3.0 * s),
+                        Vec3::new(8.5 * s, 2.5 * s, 4.0 * s),
+                        0.0,
+                        0.0,
+                        dir * 0.35,
+                        2,
+                        6,
+                        Color::srgb_u8(0x22, 0xC5, 0x5E),
+                    );
+                }
                 mb.push_oriented_ellipsoid(Vec3::new(xz.x, 1.75, xz.y), Vec3::splat(13.0 * s), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xFF, 0xFC, 0xF0));
             }
         }
@@ -1351,8 +1362,9 @@ fn append_non_landmark_field_corners(
             }
         }
         FieldId::BlueFlower => {
+            let pool_col = lerp_color(field_lawn_palette(field_id).0, Color::srgb_u8(0x38, 0xBD, 0xF8), 0.45);
             for &(bx, by) in &corners {
-                push_ellipse_disc(mb, bx, by + 10.0, 0.02, 24.0, 12.0, 12, Color::srgba(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0, 0.65));
+                push_ellipse_disc(mb, bx, by + 10.0, 0.02, 24.0, 12.0, 12, pool_col);
                 let xz = Vec2::new((bx as f32) * s, (by as f32) * s);
                 for &(ox, oy, oz) in &[(-8.0_f32, 0.45_f32, 3.0_f32), (8.0, 0.55, -2.0), (0.0, 0.85, 0.0)] {
                     mb.push_tapered_cylinder(xz + Vec2::new(ox * s, oz * s), 0.05, oy, 8.0 * s, 2.0 * s, 7, Color::srgb_u8(0x60, 0xA5, 0xFA), true);
@@ -1400,6 +1412,9 @@ fn append_non_landmark_field_corners(
                 mb.push_oriented_ellipsoid(Vec3::new(xz.x - 6.0 * s, 0.72, xz.y), Vec3::new(11.0 * s, 14.0 * s, 12.0 * s), 0.0, 0.0, 0.0, 2, 8, Color::srgb_u8(0xEA, 0x58, 0x0C));
                 mb.push_oriented_ellipsoid(Vec3::new(xz.x + 6.0 * s, 0.72, xz.y), Vec3::new(11.0 * s, 14.0 * s, 12.0 * s), 0.0, 0.0, 0.0, 2, 8, Color::srgb_u8(0xEA, 0x58, 0x0C));
                 mb.push_oriented_ellipsoid(Vec3::new(xz.x, 0.78, xz.y), Vec3::new(10.0 * s, 15.0 * s, 14.0 * s), 0.0, 0.0, 0.0, 2, 8, Color::srgb_u8(0xF9, 0x73, 0x16));
+                for ex in [-5.0_f32, 5.0] {
+                    mb.push_oriented_ellipsoid(Vec3::new(xz.x + ex * s, 0.96, xz.y + 12.5 * s), Vec3::splat(2.2 * s), 0.0, 0.0, 0.0, 2, 5, Color::srgb_u8(0xFE, 0xF0, 0x8A));
+                }
                 mb.push_tapered_cylinder(xz, 1.45, 1.90, 3.0 * s, 2.2 * s, 6, Color::srgb_u8(0x15, 0x80, 0x3D), true);
             }
         }
@@ -1477,8 +1492,9 @@ pub fn build_planter_pot_mesh(catalog: &GameCatalog, planter_id: PlanterId) -> M
         mb.push_tapered_cylinder(Vec2::ZERO, 0.0, 1.05, 13.0 * s, 18.0 * s, 12, body_col, true);
         match planter_id {
             PlanterId::Candy => {
+                let stripe_col = lerp_color(body_col, Color::WHITE, 0.85);
                 for &ox in &[-10.0_f32, 0.0, 10.0] {
-                    mb.push_box(Vec3::new(ox * s, 0.52, 16.0 * s), Vec3::new(3.2 * s, 0.78, 2.0 * s), Color::srgba(1.0, 1.0, 1.0, 0.85));
+                    mb.push_box(Vec3::new(ox * s, 0.52, 16.0 * s), Vec3::new(3.2 * s, 0.78, 2.0 * s), stripe_col);
                 }
             }
             PlanterId::Ticket => {
@@ -1490,7 +1506,8 @@ pub fn build_planter_pot_mesh(catalog: &GameCatalog, planter_id: PlanterId) -> M
                 mb.push_tapered_cylinder(Vec2::ZERO, 0.72, 0.84, 17.5 * s, 17.9 * s, 12, Color::srgb_u8(0xBA, 0xE6, 0xFD), false);
             }
             _ => {
-                mb.push_box(Vec3::new(-9.0 * s, 0.52, 16.0 * s), Vec3::new(5.5 * s, 0.68, 1.6 * s), Color::srgba(1.0, 1.0, 1.0, 0.35));
+                let sheen_col = lerp_color(body_col, Color::WHITE, 0.28);
+                mb.push_box(Vec3::new(-9.0 * s, 0.52, 16.0 * s), Vec3::new(5.5 * s, 0.68, 1.6 * s), sheen_col);
             }
         }
     }
@@ -1602,10 +1619,10 @@ fn build_gate_barrier_mesh(is_horiz: bool) -> Mesh {
 fn build_lock_plaque_mesh() -> Mesh {
     let mut mb = ColorMeshBuilder::new();
     let s = SIM_TO_WORLD;
-    mb.push_box(Vec3::ZERO, Vec3::new(212.0 * s, 66.0 * s, 10.0 * s), Color::srgb_u8(0x1E, 0x29, 0x3B));
-    mb.push_box(Vec3::new(0.0, 0.0, 3.0 * s), Vec3::new(216.0 * s, 68.0 * s, 4.0 * s), Color::srgb_u8(0xF5, 0x9E, 0x0B));
-    mb.push_box(Vec3::new(-78.0 * s, 2.0 * s, 7.0 * s), Vec3::new(22.0 * s, 18.0 * s, 5.0 * s), Color::srgb_u8(0xFA, 0xCC, 0x15));
-    mb.push_box(Vec3::new(-78.0 * s, 14.0 * s, 7.0 * s), Vec3::new(14.0 * s, 10.0 * s, 4.0 * s), Color::srgb_u8(0xE2, 0xE8, 0xF0));
+    mb.push_box(Vec3::ZERO, Vec3::new(216.0 * s, 68.0 * s, 6.0 * s), Color::srgb_u8(0xF5, 0x9E, 0x0B));
+    mb.push_box(Vec3::new(0.0, 0.0, 2.0 * s), Vec3::new(212.0 * s, 66.0 * s, 4.0 * s), Color::srgb_u8(0x1E, 0x29, 0x3B));
+    mb.push_box(Vec3::new(-78.0 * s, 2.0 * s, 6.0 * s), Vec3::new(22.0 * s, 18.0 * s, 5.0 * s), Color::srgb_u8(0xFA, 0xCC, 0x15));
+    mb.push_box(Vec3::new(-78.0 * s, 14.0 * s, 6.0 * s), Vec3::new(14.0 * s, 10.0 * s, 4.0 * s), Color::srgb_u8(0xE2, 0xE8, 0xF0));
     mb.build()
 }
 
@@ -2682,20 +2699,60 @@ mod tests {
     }
 
     #[test]
-    fn road_segments_keep_hive_plaza_clear_and_stay_within_world_bounds() {
+    fn e1_expanded_world_keeps_hive_plaza_centered_unstretched_road_widths_and_valid_field_boss_road_bounds() {
         let cat = global_catalog().expect("catalog");
         let half = cat.constants.world_half_size;
+        assert_eq!(half, 5400.0);
         assert_eq!(cat.constants.hive_plaza.cx, 0.0);
-        assert_eq!(cat.constants.hive_plaza.cy, 0.0);
-        for seg in &cat.road_segments {
-            assert!(seg.x2 > seg.x1 && seg.y2 > seg.y1);
-            assert!(seg.x1 >= -half && seg.x2 <= half);
-            assert!(seg.y1 >= -half && seg.y2 <= half);
+        assert_eq!(cat.constants.hive_plaza.cy, -120.0);
+        assert!(cat.wind_shrine.wind_shrine_pos.x.abs() <= half - 100.0);
+        assert!(cat.wind_shrine.wind_shrine_pos.y.abs() <= half - 100.0);
+
+        for boss in &cat.entities.bosses {
             assert!(
-                (seg.x2 - seg.x1) >= 100.0 || (seg.y2 - seg.y1) >= 100.0,
-                "road too narrow"
+                boss.x.abs() <= half - 100.0,
+                "boss {:?} x out of bounds",
+                boss.kind
+            );
+            assert!(
+                boss.y.abs() <= half - 100.0,
+                "boss {:?} y out of bounds",
+                boss.kind
             );
         }
+
+        for (idx, r) in cat.road_segments.iter().enumerate() {
+            let w = r.x2 - r.x1;
+            let h = r.y2 - r.y1;
+            assert!(w > 0.0 && h > 0.0, "road {idx} has non-positive dimensions");
+            assert!(
+                w.min(h) <= 112.0,
+                "road {idx} minor width {} exceeds unstretched 112px",
+                w.min(h)
+            );
+            assert!(
+                r.x1 >= -half + 80.0 && r.x2 <= half - 80.0,
+                "road {idx} X out of bounds"
+            );
+            assert!(
+                r.y1 >= -half + 80.0 && r.y2 <= half - 80.0,
+                "road {idx} Y out of bounds"
+            );
+
+            for f in &cat.world.fields {
+                let ix = r.x2.min(f.cx + f.half_w) - r.x1.max(f.cx - f.half_w);
+                let iy = r.y2.min(f.cy + f.half_h) - r.y1.max(f.cy - f.half_h);
+                if ix > 0.0 && iy > 0.0 {
+                    assert!(
+                        ix.min(iy) <= 20.0,
+                        "road {idx} overlaps field {:?} interior by {}px",
+                        f.id,
+                        ix.min(iy)
+                    );
+                }
+            }
+        }
+
         // Центр улья занят и не является чистым местом для декора
         assert!(!is_clear_decor_spot(cat, 0.0, 0.0, half - 56.0));
     }

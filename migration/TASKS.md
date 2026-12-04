@@ -108,11 +108,11 @@
 | `GAME-RENDER-CHARS-3` | `game` | `src/game/render/characters.ts` (часть 3/5, L1021–1530) | `GAME-RENDER-CHARS-2` | `done` | — |
 | `GAME-RENDER-CHARS-4` | `game` | `src/game/render/characters.ts` (часть 4/5, L1531–2040) | `GAME-RENDER-CHARS-3` | `done` | — |
 | `GAME-RENDER-CHARS-5` | `game` | `src/game/render/characters.ts` (часть 5/5, L2041–2542) | `GAME-RENDER-CHARS-4` | `done` | — |
-| `GAME-RENDER-WORLD-1` | `game` | `src/game/render/world.ts` (часть 1/5, L1–570, `ROAD_SEGMENTS` и базовая геометрия карты) | `GAME-RENDER-TYPES` | `todo` | L3039 `E1 expanded world keeps HIVE_PLAZA centered, unstretched road widths, and valid field/boss/road bounds` |
-| `GAME-RENDER-WORLD-2` | `game` | `src/game/render/world.ts` (часть 2/5, L571–1140) | `GAME-RENDER-WORLD-1` | `todo` | — |
-| `GAME-RENDER-WORLD-3` | `game` | `src/game/render/world.ts` (часть 3/5, L1141–1710) | `GAME-RENDER-WORLD-2` | `todo` | — |
-| `GAME-RENDER-WORLD-4` | `game` | `src/game/render/world.ts` (часть 4/5, L1711–2280) | `GAME-RENDER-WORLD-3` | `todo` | — |
-| `GAME-RENDER-WORLD-5` | `game` | `src/game/render/world.ts` (часть 5/5, L2281–2835) | `GAME-RENDER-WORLD-4` | `todo` | — |
+| `GAME-RENDER-WORLD-1` | `game` | `src/game/render/world.ts` (часть 1/5, L1–570, `ROAD_SEGMENTS` и базовая геометрия карты) | `GAME-RENDER-TYPES` | `done` | L3039 `E1 expanded world keeps HIVE_PLAZA centered, unstretched road widths, and valid field/boss/road bounds` |
+| `GAME-RENDER-WORLD-2` | `game` | `src/game/render/world.ts` (часть 2/5, L571–1140) | `GAME-RENDER-WORLD-1` | `done` | — |
+| `GAME-RENDER-WORLD-3` | `game` | `src/game/render/world.ts` (часть 3/5, L1141–1710) | `GAME-RENDER-WORLD-2` | `done` | — |
+| `GAME-RENDER-WORLD-4` | `game` | `src/game/render/world.ts` (часть 4/5, L1711–2280) | `GAME-RENDER-WORLD-3` | `done` | — |
+| `GAME-RENDER-WORLD-5` | `game` | `src/game/render/world.ts` (часть 5/5, L2281–2835) | `GAME-RENDER-WORLD-4` | `done` | — |
 
 ---
 

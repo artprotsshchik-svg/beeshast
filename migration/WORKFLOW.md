@@ -84,7 +84,7 @@
   - [x] `SIM-EVENTS-2` (`src/game/engine/WorldEventController.ts` L551–1100) *(не проверено cargo)*
   - [x] `SIM-EVENTS-3` (`src/game/engine/WorldEventController.ts` L1101–1652) *(не проверено cargo)*
   - [x] `SIM-ENGINE-1` .. `SIM-ENGINE-6` (`src/game/engine.ts` L1–3347) *(проверено cargo в архиве)*
-- [ ] Этап 4 (`GAME-*`) — презентация и 3D-рендер на Bevy
+- [x] Этап 4 (`GAME-*`) — презентация и 3D-рендер на Bevy
   - [x] `GAME-SCAFFOLD` (`Cargo.toml`, `game/Cargo.toml`, `game/src/{lib,main,app}.rs`) *(не проверено cargo)*
   - [x] `GAME-THEME` (`src/game/theme.ts` L1–323 → `game/src/theme.rs`) *(не проверено cargo)*
   - [x] `GAME-AUDIO` (`src/game/audio.ts` L1–320 → `game/src/audio.rs`) *(не проверено cargo)*
@@ -92,7 +92,7 @@
   - [x] `GAME-RENDER-FLOWERS-1`, `GAME-RENDER-FLOWERS-2` (`src/game/render/flowers.ts` L1–1013 → `game/src/render/{mesh_builder,flowers}.rs`) *(не проверено cargo)*
   - [x] `GAME-RENDER-EFFECTS-1` .. `GAME-RENDER-EFFECTS-3` (`src/game/render/effects.ts` L1–1491 → `game/src/render/effects.rs`) *(не проверено cargo)*
   - [x] `GAME-RENDER-CHARS-1` .. `GAME-RENDER-CHARS-5` (`src/game/render/characters.ts` L1–2543 → `game/src/render/characters.rs`) *(не проверено cargo)*
-  - [ ] `GAME-RENDER-WORLD-1` (`src/game/render/world.ts` L1–570)
+  - [x] `GAME-RENDER-WORLD-1` .. `GAME-RENDER-WORLD-5` (`src/game/render/world.ts` L1–2836 → `game/src/render/world.rs`) *(не проверено cargo)*
 
 ---
 
@@ -100,4 +100,4 @@
 
 Закрыты (см. `CONTRACT.md`, раздел «Решения по Этапу 4»): версия Bevy, формат 3D, аудио, UI.
 
-Ранее заявленное «в среде нет `cargo`» оказалось неверным. После первого реального прогона `cargo` исправлены: нарушение dyn-совместимости `EngineRuntimeContext` (удалён неиспользуемый generic-метод `next_rng_from`), типы в `sim.rs`, устаревшие поля в тестовых фикстурах, фикстура Wind Shrine. Теперь `cargo build` и `cargo test -p roymed_core` проходят (107 тестов).
+Ранее `cargo build` и `cargo test -p roymed_core` проходили в среде с Rust (`rustc 1.97`, 107 тестов в `roymed_core`). В текущем контейнере AI Studio утилиты `cargo`/`rustc` отсутствуют, поэтому весь Этап 4 (`roymed_game`) завершён со статусом *(не проверено cargo)* и требует прогона `cargo build -p roymed_game && cargo test -p roymed_game` в среде с установленным Rust toolchain.
