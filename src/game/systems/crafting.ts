@@ -160,6 +160,8 @@ export function startBlenderCraft(
   };
 }
 
+export const craftRecipe = startBlenderCraft;
+
 export function advanceBlenderQueue(
   state: GameSaveState,
   dtSec: number,

@@ -36,6 +36,8 @@ export interface FlowerEntity {
   y: number;
   pollen: number;
   maxPollen: number;
+  layers: number;
+  maxLayers: number;
   pollenScale: number;
   specialType: FlowerSpecialType;
   regrowTimer: number;
@@ -97,6 +99,11 @@ export interface BeeActor {
   convertPhase?: 'to_player' | 'to_hive';
   convertPollenCarry?: number;
   convertWaitTimer?: number;
+  combatTargetKey?: string | null;
+  combatOvershootX?: number;
+  combatOvershootY?: number;
+  combatOvershootTimer?: number;
+  combatDashPhase?: number;
 }
 
 export interface Particle {
@@ -196,10 +203,13 @@ export interface SwingArc {
   maxLife: number;
 }
 
+export type CombatAiState = 'patrol' | 'chase' | 'telegraph' | 'dash' | 'recover';
+
 export interface MobEntity {
   id: string;
   kind: MobKind;
   fieldId: FieldId;
+  level?: number;
   homeX: number;
   homeY: number;
   x: number;
@@ -210,9 +220,17 @@ export interface MobEntity {
   respawnTimer: number;
   hitFlash: number;
   bobPhase: number;
+  aiState?: CombatAiState;
   patternTimer?: number;
   windupTimer?: number;
   windupDuration?: number;
+  recoverTimer?: number;
+  dashTimer?: number;
+  dashDuration?: number;
+  dashDirX?: number;
+  dashDirY?: number;
+  dashSpeed?: number;
+  dashHitPlayer?: boolean;
   patternKind?: 'charge' | 'web' | 'venom' | 'slash' | 'lunge' | 'crystal' | 'pinch';
   targetX?: number;
   targetY?: number;
@@ -249,6 +267,17 @@ export interface BossEntity {
   despawnTimer: number;
   hitFlash: number;
   bobPhase: number;
+  aiState?: CombatAiState;
+  windupTimer?: number;
+  windupDuration?: number;
+  recoverTimer?: number;
+  dashTimer?: number;
+  dashDirX?: number;
+  dashDirY?: number;
+  dashSpeed?: number;
+  dashHitPlayer?: boolean;
+  targetX?: number;
+  targetY?: number;
 }
 
 export interface FieldStingerEntity {
@@ -273,6 +302,10 @@ export interface TelegraphStrike {
   isWind: boolean;
   knockback: number;
   sourceName: string;
+  shape?: 'circle' | 'ring' | 'line' | 'cross';
+  endX?: number;
+  endY?: number;
+  width?: number;
 }
 
 export interface ActiveSproutEntity {

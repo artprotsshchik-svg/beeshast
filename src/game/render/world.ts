@@ -1,5 +1,6 @@
 import {
-  DISPENSERS,
+  BLENDER_RECIPE_BY_ID,
+  BLENDER_STATION_POS,
   FIELD_BY_ID,
   FIELD_NECTAR_MAP,
   FIELDS,
@@ -8,19 +9,20 @@ import {
   PLANTER_BY_ID,
   POLLEN_COLOR_META,
   SPRINKLER_BY_ID,
+  UNIFIED_ITEM_DEFS,
   WIND_SHRINE_POS,
   WORLD_HALF_SIZE,
 } from '../catalog';
 import {
-  getDispenserStatus,
   getNearestField,
   getWindShrineCooldownRemainingSec,
+  isBlenderReady,
   isFieldGateOpen,
   isWindShrineUnlocked,
 } from '../logic';
+import { hash2D } from '../random';
 import { CHUNK_SIZE, THEME, TILE_GRID } from '../theme';
 import type {
-  DispenserId,
   FieldDef,
   FieldId,
   GameSaveState,
@@ -107,6 +109,43 @@ const FIELD_LAWN_THEME: Record<FieldId, { a: string; b: string }> = {
 
 function getSurroundingLawnTile(field: FieldDef, stripe: boolean): string {
   return stripe ? field.lawnColor : field.lawnPatch;
+}
+
+function isClearDecorSpot(wx: number, wy: number, wallInset: number): boolean {
+  if (Math.abs(wx) >= wallInset - 40 || Math.abs(wy) >= wallInset - 40) {
+    return false;
+  }
+  if (
+    wx >= HIVE_PLAZA.cx - HIVE_PLAZA.halfW - 44 &&
+    wx <= HIVE_PLAZA.cx + HIVE_PLAZA.halfW + 44 &&
+    wy >= HIVE_PLAZA.cy - HIVE_PLAZA.halfH - 56 &&
+    wy <= HIVE_PLAZA.cy + HIVE_PLAZA.halfH + 44
+  ) {
+    return false;
+  }
+  const dxWs = wx - WIND_SHRINE_POS.x;
+  const dyWs = wy - WIND_SHRINE_POS.y;
+  if (dxWs * dxWs + dyWs * dyWs < 148 * 148) {
+    return false;
+  }
+  for (let i = 0; i < FIELDS.length; i++) {
+    const f = FIELDS[i];
+    if (
+      wx >= f.cx - f.halfW - 82 &&
+      wx <= f.cx + f.halfW + 82 &&
+      wy >= f.cy - f.halfH - 82 &&
+      wy <= f.cy + f.halfH + 82
+    ) {
+      return false;
+    }
+  }
+  for (let i = 0; i < ROAD_SEGMENTS.length; i++) {
+    const r = ROAD_SEGMENTS[i];
+    if (wx >= r.x1 - 26 && wx <= r.x2 + 26 && wy >= r.y1 - 26 && wy <= r.y2 + 26) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasElement | null {
@@ -555,6 +594,161 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
     }
   }
 
+  // Deterministic biome decor outside fields, roads, plaza & walls (baked once per chunk)
+  const decorGrid = 60; // 6x6 subgrid inside 360px chunk
+  const subCount = Math.floor(CHUNK_SIZE / decorGrid);
+  for (let sy = 0; sy < subCount; sy++) {
+    for (let sx = 0; sx < subCount; sx++) {
+      const gx = cx * subCount + sx;
+      const gy = cy * subCount + sy;
+      const roll = hash2D(gx, gy);
+      if (roll > 0.42) continue;
+
+      const lx = sx * decorGrid + 12 + hash2D(gx * 19 + 7, gy * 37 - 11) * (decorGrid - 24);
+      const ly = sy * decorGrid + 12 + hash2D(gx * 43 - 5, gy * 29 + 13) * (decorGrid - 24);
+      const wx = baseX + lx;
+      const wy = baseY + ly;
+      if (!isClearDecorSpot(wx, wy, wallInset)) continue;
+
+      const kindRoll = hash2D(gx * 53 - 3, gy * 71 + 17);
+      const scale = 0.82 + hash2D(gx * 83 + 11, gy * 61 - 19) * 0.44;
+      const isAlpine = wy < -1750;
+      const isSouth = wy > 1100;
+
+      bctx.save();
+      bctx.translate(lx, ly);
+      bctx.scale(scale, scale);
+
+      if (kindRoll < 0.24) {
+        // Grass tufts & clover blades
+        bctx.strokeStyle = isAlpine ? '#475569' : '#15803D';
+        bctx.lineWidth = 2.4;
+        bctx.lineCap = 'round';
+        bctx.beginPath();
+        bctx.moveTo(-6, 5);
+        bctx.quadraticCurveTo(-9, -4, -12, -8);
+        bctx.moveTo(0, 6);
+        bctx.quadraticCurveTo(1, -5, 0, -11);
+        bctx.moveTo(6, 5);
+        bctx.quadraticCurveTo(9, -3, 12, -7);
+        bctx.stroke();
+      } else if (kindRoll < 0.46) {
+        // Wildflower / clover patch
+        const petal = isAlpine ? '#BAE6FD' : isSouth ? '#FDA4AF' : '#FEF08A';
+        bctx.fillStyle = isAlpine ? '#64748B' : '#22C55E';
+        bctx.beginPath();
+        bctx.ellipse(0, 2, 13, 7, 0, 0, Math.PI * 2);
+        bctx.fill();
+        bctx.fillStyle = petal;
+        for (const [fx, fy] of [
+          [-5, 0],
+          [4, -2],
+          [1, 4],
+        ] as const) {
+          bctx.beginPath();
+          bctx.arc(fx, fy, 3.2, 0, Math.PI * 2);
+          bctx.fill();
+        }
+        bctx.fillStyle = '#F59E0B';
+        bctx.beginPath();
+        bctx.arc(-5, 0, 1.3, 0, Math.PI * 2);
+        bctx.arc(4, -2, 1.3, 0, Math.PI * 2);
+        bctx.fill();
+      } else if (kindRoll < 0.7) {
+        // Smooth pebbles & boulders (granite alpine or mossy meadow)
+        bctx.fillStyle = THEME.world.fieldShadow;
+        bctx.beginPath();
+        bctx.ellipse(0, 7, 15, 6, 0, 0, Math.PI * 2);
+        bctx.fill();
+
+        bctx.fillStyle = isAlpine ? THEME.world.mountainRock : '#64748B';
+        bctx.strokeStyle = '#1E293B';
+        bctx.lineWidth = 1.6;
+        bctx.beginPath();
+        bctx.ellipse(-2, 1, 12, 8.5, -0.15, 0, Math.PI * 2);
+        bctx.fill();
+        bctx.stroke();
+
+        bctx.fillStyle = isAlpine ? '#F8FAFC' : '#94A3B8';
+        bctx.beginPath();
+        bctx.ellipse(-4, -2.5, 6, 3.2, -0.2, 0, Math.PI * 2);
+        bctx.fill();
+
+        bctx.fillStyle = isAlpine ? '#CBD5E1' : '#4ADE80';
+        bctx.beginPath();
+        bctx.ellipse(9, 4, 5.5, 3.8, 0.2, 0, Math.PI * 2);
+        bctx.fill();
+      } else if (kindRoll < 0.88) {
+        // Fluffy bush or alpine spruce sapling
+        bctx.fillStyle = THEME.world.fieldShadow;
+        bctx.beginPath();
+        bctx.ellipse(0, 9, 17, 6.5, 0, 0, Math.PI * 2);
+        bctx.fill();
+
+        if (isAlpine) {
+          bctx.fillStyle = '#1E5B43';
+          bctx.strokeStyle = '#143326';
+          bctx.lineWidth = 1.6;
+          bctx.beginPath();
+          bctx.moveTo(0, -18);
+          bctx.lineTo(13, 6);
+          bctx.lineTo(-13, 6);
+          bctx.closePath();
+          bctx.fill();
+          bctx.stroke();
+          bctx.fillStyle = '#E2E8F0';
+          bctx.beginPath();
+          bctx.moveTo(0, -18);
+          bctx.lineTo(6, -7);
+          bctx.lineTo(-6, -7);
+          bctx.closePath();
+          bctx.fill();
+        } else {
+          bctx.fillStyle = isSouth ? '#15803D' : '#16A34A';
+          bctx.strokeStyle = '#14532D';
+          bctx.lineWidth = 1.6;
+          bctx.beginPath();
+          bctx.arc(-7, 2, 8.5, 0, Math.PI * 2);
+          bctx.arc(7, 2, 8.5, 0, Math.PI * 2);
+          bctx.arc(0, -5, 9.5, 0, Math.PI * 2);
+          bctx.fill();
+          bctx.stroke();
+          bctx.fillStyle = '#4ADE80';
+          bctx.beginPath();
+          bctx.arc(-2, -7, 4.5, 0, Math.PI * 2);
+          bctx.fill();
+        }
+      } else {
+        // Mossy fallen timber log
+        bctx.fillStyle = THEME.world.fieldShadow;
+        bctx.beginPath();
+        bctx.ellipse(0, 6, 17, 5, 0, 0, Math.PI * 2);
+        bctx.fill();
+
+        bctx.fillStyle = THEME.world.stumpBark;
+        bctx.strokeStyle = '#3B2313';
+        bctx.lineWidth = 1.6;
+        bctx.beginPath();
+        bctx.roundRect(-15, -3, 30, 10, 4.5);
+        bctx.fill();
+        bctx.stroke();
+
+        bctx.fillStyle = THEME.world.stumpTop;
+        bctx.beginPath();
+        bctx.ellipse(14, 2, 3.5, 4.8, 0, 0, Math.PI * 2);
+        bctx.fill();
+        bctx.stroke();
+
+        bctx.fillStyle = '#22C55E';
+        bctx.beginPath();
+        bctx.ellipse(-4, -3, 6.5, 2.8, 0, 0, Math.PI * 2);
+        bctx.fill();
+      }
+
+      bctx.restore();
+    }
+  }
+
   return bgCanvas;
 }
 
@@ -956,6 +1150,378 @@ export function drawFieldGatesSignsAndLandmarks(
           ctx.restore();
         }
       }
+    } else if (field.id === 'dandelion') {
+      for (const [dx, dy] of [
+        [fLeft - 38, fTop - 16],
+        [fRight + 38, fTop - 16],
+        [fLeft - 38, fBot + 16],
+        [fRight + 38, fBot + 16],
+      ] as const) {
+        ctx.fillStyle = 'rgba(20, 48, 16, 0.16)';
+        ctx.beginPath();
+        ctx.ellipse(dx, dy + 14, 18, 6.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#15803D';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(dx, dy + 12);
+        ctx.quadraticCurveTo(dx - 4, dy - 4, dx + 2, dy - 18);
+        ctx.stroke();
+
+        ctx.fillStyle = '#22C55E';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(dx - 8, dy + 7, 9, 4, -0.45, 0, Math.PI * 2);
+        ctx.ellipse(dx + 8, dy + 7, 9, 4, 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 252, 240, 0.92)';
+        ctx.beginPath();
+        ctx.arc(dx + 2, dy - 22, 13.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.fillStyle = '#E2E8F0';
+        ctx.beginPath();
+        ctx.arc(dx + 2, dy - 22, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (field.id === 'sunflower') {
+      for (const [sx, sy] of [
+        [fLeft - 42, fTop - 18],
+        [fRight + 42, fTop - 18],
+        [fLeft - 42, fBot + 20],
+        [fRight + 42, fBot + 20],
+      ] as const) {
+        ctx.fillStyle = 'rgba(20, 48, 16, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 14, 20, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#166534';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + 12);
+        ctx.lineTo(sx, sy - 24);
+        ctx.stroke();
+
+        for (let p = 0; p < 10; p++) {
+          const ang = (p / 10) * Math.PI * 2;
+          ctx.fillStyle = p % 2 === 0 ? '#FACC15' : '#FDE047';
+          ctx.strokeStyle = WORLD_INK;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(
+            sx + Math.cos(ang) * 12,
+            sy - 24 + Math.sin(ang) * 12,
+            6.5,
+            3.6,
+            ang,
+            0,
+            Math.PI * 2,
+          );
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#78350F';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(sx, sy - 24, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (field.id === 'mushroom') {
+      for (const [mx, my, scale] of [
+        [fLeft - 44, fTop - 18, 1.05],
+        [fRight + 44, fTop - 18, 0.95],
+        [fLeft - 44, fBot + 22, 0.95],
+        [fRight + 44, fBot + 22, 1.1],
+      ] as const) {
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = 'rgba(20, 48, 16, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(0, 14, 24, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#F5ECD8';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-8, -8, 16, 22, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#EF4444';
+        ctx.beginPath();
+        ctx.arc(0, -10, 22, Math.PI, 0);
+        ctx.quadraticCurveTo(22, -4, 0, -4);
+        ctx.quadraticCurveTo(-22, -4, -22, -10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#F5ECD8';
+        for (const [px, py, r] of [
+          [-10, -15, 3.6],
+          [8, -17, 4],
+          [0, -23, 3.2],
+          [13, -10, 2.6],
+        ] as const) {
+          ctx.beginPath();
+          ctx.arc(px, py, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    } else if (field.id === 'blue_flower') {
+      for (const [bx, by] of [
+        [fLeft - 42, fTop - 16],
+        [fRight + 42, fTop - 16],
+        [fLeft - 42, fBot + 18],
+        [fRight + 42, fBot + 18],
+      ] as const) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+        ctx.strokeStyle = '#0284C7';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(bx, by + 10, 24, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#60A5FA';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.6;
+        for (const [ox, oy] of [
+          [-8, -4],
+          [8, -7],
+          [0, -15],
+        ] as const) {
+          ctx.beginPath();
+          ctx.arc(bx + ox, by + oy, 7, Math.PI, 0);
+          ctx.lineTo(bx + ox + 8, by + oy + 7);
+          ctx.lineTo(bx + ox - 8, by + oy + 7);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    } else if (field.id === 'clover') {
+      for (const [cxPos, cyPos] of [
+        [fLeft - 42, fTop - 18],
+        [fRight + 42, fTop - 18],
+        [fLeft - 42, fBot + 20],
+        [fRight + 42, fBot + 20],
+      ] as const) {
+        ctx.fillStyle = 'rgba(20, 48, 16, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(cxPos, cyPos + 13, 22, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#22C55E';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.6;
+        for (const [lx, ly] of [
+          [-8, -8],
+          [8, -8],
+          [-8, 6],
+          [8, 6],
+        ] as const) {
+          ctx.beginPath();
+          ctx.arc(cxPos + lx, cyPos + ly - 6, 8.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#BBF7D0';
+        ctx.beginPath();
+        ctx.arc(cxPos, cyPos - 6, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (field.id === 'strawberry') {
+      for (const [sx, sy] of [
+        [fLeft - 44, fTop - 18],
+        [fRight + 44, fTop - 18],
+        [fLeft - 44, fBot + 20],
+        [fRight + 44, fBot + 20],
+      ] as const) {
+        ctx.fillStyle = '#92400E';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(sx - 20, sy - 6, 40, 22, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#B45309';
+        ctx.fillRect(sx - 18, sy + 1, 36, 4);
+        for (const [bx, by] of [
+          [-10, -8],
+          [0, -10],
+          [10, -8],
+          [-5, -2],
+          [6, -2],
+        ] as const) {
+          ctx.fillStyle = '#F43F5E';
+          ctx.beginPath();
+          ctx.arc(sx + bx, sy + by, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#22C55E';
+          ctx.fillRect(sx + bx - 2.5, sy + by - 6.5, 5, 2.5);
+        }
+      }
+    } else if (field.id === 'bamboo') {
+      for (const [bx, by] of [
+        [fLeft - 44, fTop - 16],
+        [fRight + 44, fTop - 16],
+        [fLeft - 44, fBot + 20],
+        [fRight + 44, fBot + 20],
+      ] as const) {
+        ctx.fillStyle = 'rgba(20, 48, 16, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(bx, by + 15, 24, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        for (const [ox, h] of [
+          [-10, 44],
+          [0, 52],
+          [10, 40],
+        ] as const) {
+          ctx.fillStyle = '#16A34A';
+          ctx.strokeStyle = WORLD_INK;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(bx + ox - 3.5, by + 12 - h, 7, h, 3);
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = '#BBF7D0';
+          ctx.lineWidth = 1.4;
+          for (let seg = 12; seg < h - 4; seg += 14) {
+            ctx.beginPath();
+            ctx.moveTo(bx + ox - 3.5, by + 12 - seg);
+            ctx.lineTo(bx + ox + 3.5, by + 12 - seg);
+            ctx.stroke();
+          }
+        }
+      }
+    } else if (field.id === 'pineapple') {
+      for (const [px, py] of [
+        [fLeft - 42, fTop - 18],
+        [fRight + 42, fTop - 18],
+        [fLeft - 42, fBot + 20],
+        [fRight + 42, fBot + 20],
+      ] as const) {
+        ctx.fillStyle = '#22C55E';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px - 10, py - 14);
+        ctx.lineTo(px - 5, py - 32);
+        ctx.lineTo(px, py - 18);
+        ctx.lineTo(px + 5, py - 32);
+        ctx.lineTo(px + 10, py - 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.ellipse(px, py - 2, 13, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (field.id === 'pumpkin') {
+      for (const [px, py] of [
+        [fLeft - 44, fTop - 18],
+        [fRight + 44, fTop - 18],
+        [fLeft - 44, fBot + 20],
+        [fRight + 44, fBot + 20],
+      ] as const) {
+        ctx.fillStyle = 'rgba(20, 48, 16, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(px, py + 14, 24, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#EA580C';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(px - 7, py - 1, 11, 14, 0, 0, Math.PI * 2);
+        ctx.ellipse(px + 7, py - 1, 11, 14, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.ellipse(px, py - 1, 10, 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#15803D';
+        ctx.beginPath();
+        ctx.roundRect(px - 3, py - 21, 6, 8, 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(px - 5, py - 4, 2.2, 0, Math.PI * 2);
+        ctx.arc(px + 5, py - 4, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (field.id === 'rose') {
+      for (const [rx, ry] of [
+        [fLeft - 44, fTop - 18],
+        [fRight + 44, fTop - 18],
+        [fLeft - 44, fBot + 20],
+        [fRight + 44, fBot + 20],
+      ] as const) {
+        ctx.fillStyle = '#14532D';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(rx - 10, ry, 14, 0, Math.PI * 2);
+        ctx.arc(rx + 10, ry, 14, 0, Math.PI * 2);
+        ctx.arc(rx, ry - 10, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        for (const [ox, oy] of [
+          [-9, -3],
+          [8, -4],
+          [0, -14],
+        ] as const) {
+          ctx.fillStyle = '#E11D48';
+          ctx.beginPath();
+          ctx.arc(rx + ox, ry + oy, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#FDA4AF';
+          ctx.beginPath();
+          ctx.arc(rx + ox - 1.5, ry + oy - 1.5, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (field.id === 'spider') {
+      for (const [sx, sy] of [
+        [fLeft - 38, fTop - 16],
+        [fRight + 38, fTop - 16],
+        [fLeft - 38, fBot + 16],
+        [fRight + 38, fBot + 16],
+      ] as const) {
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 2, 16, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#64748B';
+        ctx.beginPath();
+        ctx.ellipse(sx - 3, sy - 1, 8, 5, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Compute gate center based on gateSide
@@ -1098,6 +1664,167 @@ export function drawFieldGatesSignsAndLandmarks(
 
       ctx.restore();
     }
+  }
+  ctx.restore();
+}
+
+export function drawLockedFieldOverlays(
+  ctx: CanvasRenderingContext2D,
+  save: GameSaveState,
+  viewMinX: number,
+  viewMaxX: number,
+  viewMinY: number,
+  viewMaxY: number,
+  elapsedSec: number,
+) {
+  ctx.save();
+  const beeCount = save.bees.length;
+
+  for (let i = 0; i < FIELDS.length; i++) {
+    const field = FIELDS[i];
+    if (isFieldGateOpen(save, field.requiredBees)) continue;
+
+    const fLeft = field.cx - field.halfW;
+    const fRight = field.cx + field.halfW;
+    const fTop = field.cy - field.halfH;
+    const fBot = field.cy + field.halfH;
+
+    if (
+      fRight < viewMinX - 24 ||
+      fLeft > viewMaxX + 24 ||
+      fBot < viewMinY - 24 ||
+      fTop > viewMaxY + 24
+    ) {
+      continue;
+    }
+
+    const w = field.halfW * 2;
+    const h = field.halfH * 2;
+
+    // 1. Translucent mist veil over locked field
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.44)';
+    ctx.beginPath();
+    ctx.roundRect(fLeft - 4, fTop - 4, w + 8, h + 8, 16);
+    ctx.fill();
+
+    // Inner frost/mist rim & gentle drifting mist puffs (no gradients / filters)
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.28)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    const driftA = Math.sin(elapsedSec * 0.42 + i * 1.3) * 14;
+    const driftB = Math.cos(elapsedSec * 0.35 + i * 0.9) * 12;
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(field.cx - w * 0.22 + driftA, field.cy - h * 0.18, w * 0.26, h * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(field.cx + w * 0.2 + driftB, field.cy + h * 0.2, w * 0.28, h * 0.17, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Crossed heavy metallic chains spanning field corners
+    const cLeft = fLeft + 10;
+    const cRight = fRight - 10;
+    const cTop = fTop + 10;
+    const cBot = fBot - 10;
+
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 10;
+    ctx.setLineDash([16, 8]);
+    ctx.beginPath();
+    ctx.moveTo(cLeft, cTop);
+    ctx.lineTo(cRight, cBot);
+    ctx.moveTo(cLeft, cBot);
+    ctx.lineTo(cRight, cTop);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 5.5;
+    ctx.setLineDash([14, 10]);
+    ctx.beginPath();
+    ctx.moveTo(cLeft, cTop);
+    ctx.lineTo(cRight, cBot);
+    ctx.moveTo(cLeft, cBot);
+    ctx.lineTo(cRight, cTop);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 17]);
+    ctx.beginPath();
+    ctx.moveTo(cLeft, cTop);
+    ctx.lineTo(cRight, cBot);
+    ctx.moveTo(cLeft, cBot);
+    ctx.lineTo(cRight, cTop);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Anchor shackles at the 4 corners
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 2;
+    for (let cxIdx = 0; cxIdx < 2; cxIdx++) {
+      const ax = cxIdx === 0 ? cLeft : cRight;
+      for (let cyIdx = 0; cyIdx < 2; cyIdx++) {
+        const ay = cyIdx === 0 ? cTop : cBot;
+        ctx.beginPath();
+        ctx.arc(ax, ay, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // 3. Central high-contrast lock badge plaque
+    const missing = Math.max(1, field.requiredBees - beeCount);
+    ctx.save();
+    ctx.translate(field.cx, field.cy);
+
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.beginPath();
+    ctx.roundRect(-108, -33, 216, 68, 16);
+    ctx.fill();
+
+    ctx.fillStyle = '#1E293B';
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.roundRect(-106, -36, 212, 66, 15);
+    ctx.fill();
+    ctx.stroke();
+
+    // Padlock icon on the left side of the plaque
+    ctx.strokeStyle = '#E2E8F0';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(-78, -11, 7.5, Math.PI, 0);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FACC15';
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-89, -9, 22, 18, 4.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(-78, -1, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(-79.1, 0, 2.2, 4.8);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#FFFBEB';
+    ctx.font = '800 13px "Rubik", sans-serif';
+    ctx.fillText(field.shortName, -56, -13);
+
+    ctx.fillStyle = '#FDE047';
+    ctx.font = '900 12.5px "Rubik", sans-serif';
+    ctx.fillText(`Нужно ${field.requiredBees} пчёл (−${missing})`, -56, 8);
+
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -1251,173 +1978,137 @@ export function drawWindShrine(
   ctx.restore();
 }
 
-export function drawDispensers(
+export function drawBlenderStation(
   ctx: CanvasRenderingContext2D,
   save: GameSaveState,
-  nearDispenserId: DispenserId | null,
+  nearBlender: boolean,
+  elapsedSec: number,
   viewMinX?: number,
   viewMaxX?: number,
   viewMinY?: number,
   viewMaxY?: number,
 ) {
-  const nowMs = Date.now();
-  ctx.save();
-  for (const disp of DISPENSERS) {
-    if (
-      viewMinX !== undefined &&
-      viewMaxX !== undefined &&
-      viewMinY !== undefined &&
-      viewMaxY !== undefined &&
-      (disp.x < viewMinX - 100 ||
-        disp.x > viewMaxX + 100 ||
-        disp.y < viewMinY - 100 ||
-        disp.y > viewMaxY + 100)
-    ) {
-      continue;
-    }
-    const status = getDispenserStatus(save, disp.id, nowMs);
-    const near = nearDispenserId === disp.id;
-
-    ctx.save();
-    ctx.translate(disp.x, disp.y);
-
-    ctx.fillStyle = THEME.world.dispenserShadow;
-    ctx.beginPath();
-    ctx.ellipse(0, 19, 34, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = status.ready ? THEME.world.dispenserReadyFill : THEME.world.dispenserIdleFill;
-    ctx.strokeStyle = status.ready
-      ? THEME.world.dispenserReadyStroke
-      : near
-        ? THEME.world.dispenserNearStroke
-        : THEME.world.dispenserIdleStroke;
-    ctx.lineWidth = near ? 3.6 : 2.4;
-    ctx.beginPath();
-    ctx.ellipse(0, 16, 33, 15, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.strokeStyle = WORLD_INK;
-    ctx.lineWidth = 2;
-    ctx.fillStyle = '#334155';
-    ctx.beginPath();
-    ctx.roundRect(-21, 5, 42, 12, 5);
-    ctx.fill();
-    ctx.stroke();
-
-    const isClock = disp.id === 'ticket_clock';
-
-    if (isClock) {
-      ctx.fillStyle = disp.color;
-      ctx.beginPath();
-      ctx.roundRect(-16, -24, 32, 33, 7);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = disp.accentColor;
-      ctx.beginPath();
-      ctx.arc(0, -26, 17, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#FFFBEB';
-      ctx.beginPath();
-      ctx.arc(0, -26, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#1E293B';
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(0, -26);
-      ctx.lineTo(0, -34);
-      ctx.moveTo(0, -26);
-      ctx.lineTo(6.5, -23);
-      ctx.stroke();
-    } else if (
-      disp.id === 'honey_dispenser' ||
-      disp.id === 'glue_dispenser' ||
-      disp.id === 'royal_jelly_dispenser'
-    ) {
-      ctx.fillStyle = disp.color;
-      ctx.beginPath();
-      ctx.roundRect(-18, -28, 36, 37, 13);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.beginPath();
-      ctx.roundRect(-14, -24, 10, 26, 5);
-      ctx.fill();
-      ctx.fillStyle = disp.accentColor;
-      ctx.beginPath();
-      ctx.roundRect(-15, -34, 30, 8, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#E2E8F0';
-      ctx.beginPath();
-      ctx.roundRect(-4, -5, 8, 10, 2);
-      ctx.fill();
-      ctx.stroke();
-      if (disp.id === 'royal_jelly_dispenser') {
-        ctx.fillStyle = '#FEF08A';
-        ctx.beginPath();
-        ctx.moveTo(-7, -34);
-        ctx.lineTo(-5, -42);
-        ctx.lineTo(0, -37);
-        ctx.lineTo(5, -42);
-        ctx.lineTo(7, -34);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      }
-    } else {
-      ctx.fillStyle = disp.color;
-      ctx.beginPath();
-      ctx.roundRect(-18, -24, 36, 33, 10);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = disp.accentColor;
-      ctx.beginPath();
-      ctx.arc(0, -25, 14, Math.PI, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-      ctx.beginPath();
-      ctx.arc(-5, -28, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#FFFBEB';
-      ctx.beginPath();
-      ctx.roundRect(-11, -16, 22, 13, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = disp.accentColor;
-      ctx.beginPath();
-      ctx.arc(0, -9.5, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.fillStyle = status.ready ? '#22C55E' : '#F59E0B';
-    ctx.strokeStyle = WORLD_INK;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(13, -24, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.font = '800 10.5px "Rubik", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = THEME.world.hivePadTextStroke;
-    ctx.lineWidth = 3.2;
-    const label = status.ready
-      ? near
-        ? `${disp.shortName} · ГОТОВО [E]`
-        : `${disp.shortName} · ГОТОВО`
-      : `${disp.shortName} (${Math.ceil(status.remainingSec / 60)}м)`;
-    ctx.strokeText(label, 0, -45);
-    ctx.fillStyle = status.ready ? THEME.world.dispenserReadyLabel : THEME.world.dispenserIdleLabel;
-    ctx.fillText(label, 0, -45);
-
-    ctx.restore();
+  const bx = BLENDER_STATION_POS.x;
+  const by = BLENDER_STATION_POS.y;
+  if (
+    viewMinX !== undefined &&
+    viewMaxX !== undefined &&
+    viewMinY !== undefined &&
+    viewMaxY !== undefined &&
+    (bx < viewMinX - 140 || bx > viewMaxX + 140 || by < viewMinY - 140 || by > viewMaxY + 140)
+  ) {
+    return;
   }
+
+  const job = save.blenderQueue ?? null;
+  const ready = isBlenderReady(job);
+  const recipe = job ? BLENDER_RECIPE_BY_ID[job.recipeId] : null;
+  const outDef = recipe ? UNIFIED_ITEM_DEFS[recipe.outputItemId] : null;
+  const liquidColor = outDef?.color ?? '#38BDF8';
+  const pct =
+    job && job.durationSec > 0
+      ? Math.min(100, Math.round((job.progressSec / job.durationSec) * 100))
+      : 0;
+
+  ctx.save();
+  ctx.translate(bx, by);
+
+  // Subtle floor interaction ring
+  ctx.fillStyle = ready
+    ? 'rgba(34, 197, 94, 0.20)'
+    : job
+      ? 'rgba(56, 189, 248, 0.18)'
+      : 'rgba(245, 158, 11, 0.12)';
+  ctx.strokeStyle = nearBlender
+    ? '#FDE047'
+    : ready
+      ? '#4ADE80'
+      : job
+        ? '#38BDF8'
+        : '#B48A5A';
+  ctx.lineWidth = nearBlender ? 3.4 : 2.2;
+  ctx.beginPath();
+  ctx.ellipse(0, 8, 52, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Outlined pedestal base
+  ctx.strokeStyle = WORLD_INK;
+  ctx.lineWidth = 2;
+  ctx.fillStyle = '#524434';
+  ctx.beginPath();
+  ctx.roundRect(-28, -14, 56, 26, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#D97706';
+  ctx.beginPath();
+  ctx.roundRect(-24, -18, 48, 18, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Control dial button
+  ctx.fillStyle = ready ? '#4ADE80' : job ? '#38BDF8' : '#FDE047';
+  ctx.beginPath();
+  ctx.arc(-10, -9, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Glass blender jar
+  ctx.fillStyle = '#E0F2FE';
+  ctx.beginPath();
+  ctx.roundRect(-20, -64, 40, 48, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Animated liquid inside jar
+  const fillH = job ? (ready ? 36 : Math.max(12, Math.round(34 * (pct / 100)))) : 16;
+  const wobble = job && !ready ? Math.sin(elapsedSec * 9) * 2.5 : 0;
+  ctx.fillStyle = liquidColor;
+  ctx.beginPath();
+  ctx.roundRect(-16, -20 - fillH + wobble * 0.4, 32, fillH - wobble * 0.4, 6);
+  ctx.fill();
+
+  // Spinning blades + bubbling effect when active
+  if (job && !ready) {
+    const bob = Math.sin(elapsedSec * 7) * 4;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(-6, -34 + bob, 3, 0, Math.PI * 2);
+    ctx.arc(7, -42 - bob, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Blender lid + handle
+  ctx.fillStyle = '#78350F';
+  ctx.beginPath();
+  ctx.roundRect(-23, -72, 46, 10, 5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#F59E0B';
+  ctx.beginPath();
+  ctx.roundRect(-8, -79, 16, 8, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // Status label
+  const label = ready
+    ? 'Блендер · ГОТОВО! [E]'
+    : job
+      ? nearBlender
+        ? `Блендер · ${pct}% [E]`
+        : `Блендер · ${pct}%`
+      : nearBlender
+        ? 'Блендер · [E]'
+        : 'Блендер';
+  ctx.font = '800 11.5px "Rubik", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.strokeStyle = THEME.world.hivePadTextStroke;
+  ctx.lineWidth = 3.6;
+  ctx.strokeText(label, 0, -89);
+  ctx.fillStyle = ready ? '#86EFAC' : nearBlender ? '#FDE047' : '#FFFBEB';
+  ctx.fillText(label, 0, -89);
+
   ctx.restore();
 }
 

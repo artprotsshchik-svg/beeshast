@@ -1,17 +1,21 @@
 import {
+  ANT_MOB_BY_KIND,
   BEE_SPECIES,
   BLENDER_RECIPE_BY_ID,
+  BLENDER_STATION_POS,
   BOSS_BY_ID,
   BUFF_META,
-  DISPENSER_BY_ID,
-  DISPENSERS,
   FIELD_BY_ID,
+  FIELD_NECTAR_MAP,
   FIELDS,
   HIVE_PLAZA,
   HOTBAR_ASSIGNABLE_ITEMS,
   MAX_BEE_LEVEL,
+  MAX_HIVE_SLOTS,
   NECTAR_BY_ID,
   PLANTER_BY_ID,
+  PLAYER_BASE_SPEED,
+  PLAYER_CLICK_SPEED_MULT,
   POLLEN_COLOR_META,
   SPROUT_TIER_BY_ID,
   TOKEN_META,
@@ -28,7 +32,7 @@ import {
   applyBuffStack,
   boostPlantersOnField,
   canTeleportToField,
-  claimDispenser,
+  computeToolSwingPower,
   consumeHotbarItem,
   convertPollenAmount,
   createInitialActiveBuffs,
@@ -48,17 +52,18 @@ import {
   getCurrentField,
   getCurrentSprinkler,
   getCurrentTool,
-  getDispenserStatus,
   getFieldAt,
   getFieldWindBonus,
   getGatherCoefficient,
   getGumdropRainCooldownRemainingSec,
+  getHiveSlotMap,
   getHoneystormCooldownRemainingSec,
   getHotbarSlots,
   getInstantConversionRatio,
   getItemCount,
   getMeteorShowerCooldownRemainingSec,
   getNectarHudEntries,
+  getPlanterFieldBonusMult,
   getScheduledEventsStatus,
   getStickBugCooldownRemainingSec,
   getStickerStackBonuses,
@@ -74,19 +79,20 @@ import {
   isWindShrineUnlocked,
   pickFlowerPollenColor,
   plantPlanter,
-  recordQuestProgress,
+  reclaimPlanter,
   rollStickerDrop,
   sampleFlowerSpecialType,
   useBoostItem,
 } from './logic';
 import { soundEngine } from './audio';
 import { BeeSwarmController } from './engine/BeeSwarmController';
-import type { EngineRuntimeContext } from './engine/EngineContext';
+import type { EngineRuntimeContext, WorldCombatTarget } from './engine/EngineContext';
 import { MobBossController } from './engine/MobBossController';
 import { SprinklerController } from './engine/SprinklerController';
 import { TokenController } from './engine/TokenController';
 import { WorldEventController } from './engine/WorldEventController';
 import {
+  clearEntityInfoHotspots,
   drawAntChallengeMobs,
   drawBee,
   drawBosses,
@@ -94,6 +100,7 @@ import {
   drawMobs,
   drawPlayer,
   drawRoboMobs,
+  getEntityInfoHotspots,
   getHiveCellWorldPosition,
 } from './render/characters';
 import {
@@ -120,6 +127,7 @@ import {
   buildFlowerSpriteCache,
   drawVisibleFlowersAndPlayer,
 } from './render/flowers';
+import { hash2D } from './random';
 import type {
   BeeActor,
   Butterfly,
@@ -135,8 +143,9 @@ import type {
   WorldChunk,
 } from './render/types';
 import {
-  drawDispensers,
+  drawBlenderStation,
   drawFieldGatesSignsAndLandmarks,
+  drawLockedFieldOverlays,
   drawPlanters,
   drawSprinklers,
   drawWindShrine,
@@ -153,8 +162,9 @@ import type {
   ActiveBuffs,
   BannerMessage,
   BlenderRecipeId,
+  BossAmuletDropOffer,
   ConsumableItemId,
-  DispenserId,
+  EntityInfoInspect,
   FieldDef,
   FieldId,
   GamePhase,
@@ -166,12 +176,6 @@ import type {
   PollenByColor,
   RoboUpgradeId,
 } from './types';
-
-function hash2D(ix: number, iy: number): number {
-  let h = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
 
 const PARTICLE_POOL_SIZE = 72;
 const ORB_POOL_SIZE = 20;
@@ -191,6 +195,9 @@ export interface EngineCallbacks {
   onHudUpdate: (snapshot: HudSnapshot) => void;
   onSelectHiveBee?: (beeUid: string) => void;
   onOpenWindShrine?: () => void;
+  onOpenBlender?: () => void;
+  onInspectEntity?: (info: EntityInfoInspect | null) => void;
+  onBossAmuletDrop?: (offer: BossAmuletDropOffer) => void;
 }
 
 export class SwarmCanvasEngine {
@@ -258,22 +265,9 @@ export class SwarmCanvasEngine {
   private readonly runtimeCtx: EngineRuntimeContext;
 
   private butterflies: Butterfly[] = [];
-  private nearDispenserId: DispenserId | null = null;
   private nearWindShrine = false;
+  private nearBlender = false;
   private playerAltitude = 0;
-  private cannonFlight: {
-    startX: number;
-    startY: number;
-    endX: number;
-    endY: number;
-    elapsed: number;
-    duration: number;
-    arcHeight: number;
-    targetFieldId: FieldId | null;
-    targetLabel: string;
-    accentColor: string;
-    trailAccum: number;
-  } | null = null;
 
   private buffs: ActiveBuffs = createInitialActiveBuffs();
 
@@ -339,6 +333,8 @@ export class SwarmCanvasEngine {
         this.forEachFlowerInBox(minX, maxX, minY, maxY, cb),
       getActiveFlowerByKey: (key) => this.activeFlowerByKey.get(key),
       isFlowerAccessible: (f, s) => this.isFlowerAccessible(f, s),
+      harvestFlower: (f, rawWantedPollen, layerBreak = 1) =>
+        this.harvestFlower(f, rawWantedPollen, layerBreak),
       markFlowerHarvested: (f, dur) => this.markFlowerHarvested(f, dur),
       getFieldBoostMultiplier: (s, fieldId) => this.getFieldBoostMultiplier(s, fieldId),
       addBackpackColors: (added) => this.addBackpackColors(added),
@@ -374,6 +370,7 @@ export class SwarmCanvasEngine {
       },
       handlePlayerDefeatedInChallenge: () =>
         this.worldEventCtrl.handlePlayerDefeatInChallenge(this.runtimeCtx),
+      onBossAmuletDrop: (offer) => this.callbacks.onBossAmuletDrop?.(offer),
       getMobs: () => this.mobBossCtrl.mobs,
       getBosses: () => this.mobBossCtrl.bosses,
       getRoboMobs: () => this.worldEventCtrl.roboMobs,
@@ -399,8 +396,77 @@ export class SwarmCanvasEngine {
           this.callbacks.getSaveState(),
           this.runtimeCtx,
         ),
-      onFieldPollenGathered: (fieldId, amount) =>
-        this.worldEventCtrl.onFieldPollenGathered(fieldId, amount, this.runtimeCtx),
+      onFieldPollenGathered: (fieldId, amount) => {
+        this.worldEventCtrl.onFieldPollenGathered(fieldId, amount, this.runtimeCtx);
+        const s = this.callbacks.getSaveState();
+        if ((s.planters ?? []).some((p) => p.fieldId === fieldId && !isPlanterReady(p))) {
+          const curBonus = this.pendingPlanterBonusByField.get(fieldId) ?? 0;
+          this.pendingPlanterBonusByField.set(
+            fieldId,
+            curBonus + Math.min(0.45, Math.max(0.15, amount * 0.002)),
+          );
+        }
+      },
+      getWorldCombatTargets: (): WorldCombatTarget[] => {
+        const list: WorldCombatTarget[] = [];
+        if (this.worldEventCtrl.antChallenge?.active) {
+          for (const mob of this.worldEventCtrl.antMobs) {
+            if (mob.hp <= 0) continue;
+            list.push({
+              key: `ant:${mob.id}`,
+              x: mob.x,
+              y: mob.y,
+              speed: ANT_MOB_BY_KIND[mob.kind].speed,
+              hitRadius: 30,
+              applyDamage: (dmg) =>
+                this.worldEventCtrl.damageAntMobDirect(mob, dmg, this.runtimeCtx),
+            });
+          }
+        }
+        const bug = this.worldEventCtrl.stickBug;
+        if (bug && bug.active) {
+          for (const totem of this.worldEventCtrl.stickTotems) {
+            if (totem.hp <= 0) continue;
+            list.push({
+              key: `totem:${totem.id}`,
+              x: totem.x,
+              y: totem.y,
+              speed: 0,
+              hitRadius: 34,
+              applyDamage: (dmg) =>
+                this.worldEventCtrl.damageStickTotemDirect(totem, dmg, this.runtimeCtx),
+            });
+          }
+          list.push({
+            key: 'stick_bug',
+            x: bug.x,
+            y: bug.y,
+            speed: 125,
+            hitRadius: 38,
+            isBoss: true,
+            applyDamage: (dmg) =>
+              this.worldEventCtrl.damageStickBugDirect(bug, dmg, this.runtimeCtx),
+          });
+        }
+        for (const st of this.mobBossCtrl.stingers) {
+          list.push({
+            key: `stinger:${st.id}`,
+            x: st.x,
+            y: st.y,
+            speed: 0,
+            hitRadius: 34,
+            applyDamage: () =>
+              this.mobBossCtrl.checkStingerInteract(
+                st.x,
+                st.y,
+                44,
+                this.callbacks.getSaveState(),
+                this.runtimeCtx,
+              ),
+          });
+        }
+        return list;
+      },
       tryAttackWorldEventTarget: (px, py, bx, by, dmg) => {
         if (this.worldEventCtrl.antChallenge?.active) {
           const hitAnt = this.worldEventCtrl.damageAntTarget(
@@ -632,8 +698,10 @@ export class SwarmCanvasEngine {
                   Math.round(9 * coeff * field.pollenMult * f.pollenScale),
                 );
                 f.pollen = f.maxPollen;
+                f.layers = f.maxLayers;
               } else {
                 f.pollen = 0;
+                f.layers = 0;
                 f.regrowTimer = hc.until - this.elapsedSec;
               }
             }
@@ -723,7 +791,17 @@ export class SwarmCanvasEngine {
 
         const fKey = `${chunkKey}:${idx}`;
         const hc = this.harvestedCooldowns.get(fKey);
+        const baseLayers =
+          field.requiredBees === 0 ? 2 : field.requiredBees <= 10 ? 3 : 4;
+        const specialLayerBonus =
+          specialType === 'golden'
+            ? 2
+            : specialType === 'rich' || specialType === 'buff'
+              ? 1
+              : 0;
+        const maxLayers = Math.min(5, baseLayers + specialLayerBonus);
         let pollen = maxPollen;
+        let layers = maxLayers;
         let regrowTimer = 0;
         const regrowDuration =
           specialType === 'golden' ? 6.8 : specialType === 'normal' ? 4.2 : 5.2;
@@ -733,6 +811,7 @@ export class SwarmCanvasEngine {
             this.harvestedCooldowns.delete(fKey);
           } else {
             pollen = 0;
+            layers = 0;
             regrowTimer = hc.until - this.elapsedSec;
           }
         }
@@ -753,6 +832,8 @@ export class SwarmCanvasEngine {
           y: fy,
           pollen,
           maxPollen,
+          layers,
+          maxLayers,
           pollenScale,
           specialType,
           regrowTimer,
@@ -777,8 +858,43 @@ export class SwarmCanvasEngine {
     };
   }
 
+  private harvestFlower(
+    f: FlowerEntity,
+    rawWantedPollen: number,
+    layerBreak = 1,
+  ): number {
+    if (f.pollen <= 0.5 || f.layers <= 0) return 0;
+    const maxL = Math.max(1, f.maxLayers || 1);
+    const curLayers = Math.max(1, f.layers || 1);
+    const broken = Math.min(curLayers, Math.max(1, Math.round(layerBreak)));
+    const layerCap = Math.max(1, (f.maxPollen / maxL) * broken);
+    let take = Math.min(f.pollen, rawWantedPollen, layerCap);
+    f.pollen -= take;
+
+    const remainingLayersByPollen = Math.ceil((f.pollen / Math.max(1, f.maxPollen)) * maxL);
+    const steppedDown = Math.max(0, curLayers - broken);
+    f.layers =
+      f.pollen <= 0.5
+        ? 0
+        : Math.max(1, Math.min(steppedDown, remainingLayersByPollen));
+    if (steppedDown === 0 && f.pollen > 0.5 && f.pollen <= layerCap * 0.6) {
+      take += f.pollen;
+      f.pollen = 0;
+      f.layers = 0;
+    }
+
+    f.bounce = 1.0;
+    if (f.pollen <= 0.5 || f.layers <= 0) {
+      f.pollen = 0;
+      f.layers = 0;
+      this.markFlowerHarvested(f, f.regrowDuration);
+    }
+    return take;
+  }
+
   private markFlowerHarvested(f: FlowerEntity, regrowDur: number) {
     f.pollen = 0;
+    f.layers = 0;
     f.regrowTimer = regrowDur;
     this.harvestedCooldowns.set(f.key, { until: this.elapsedSec + regrowDur });
   }
@@ -876,7 +992,7 @@ export class SwarmCanvasEngine {
 
   public handlePointerMove(clientX: number, clientY: number, isDown: boolean) {
     if (this.phase !== 'playing') return;
-    if (isDown) {
+    if (isDown && Boolean(this.callbacks.getSaveState().clickToMove)) {
       this.steerTowardClientPoint(clientX, clientY);
     }
   }
@@ -887,26 +1003,35 @@ export class SwarmCanvasEngine {
     const wx = (clientX - rect.left) / this.cameraZoom + this.cameraX;
     const wy = (clientY - rect.top) / this.cameraZoom + this.cameraY;
 
-    const saveNow = this.callbacks.getSaveState();
-    for (let idx = 0; idx < saveNow.bees.length; idx++) {
-      const cellPos = getHiveCellWorldPosition(idx);
-      if (Math.hypot(wx - cellPos.x, wy - cellPos.y) <= 16) {
+    const hotspots = getEntityInfoHotspots();
+    for (let i = hotspots.length - 1; i >= 0; i--) {
+      const hs = hotspots[i];
+      if (Math.hypot(wx - hs.x, wy - hs.y) <= hs.r + 7) {
         this.pointerTargetActive = false;
-        const beeUid = saveNow.bees[idx].uid;
-        this.selectedBeeUid = beeUid;
-        this.callbacks.onSelectHiveBee?.(beeUid);
-        this.emitHudSnapshot();
+        this.callbacks.onInspectEntity?.({
+          kind: hs.kind,
+          isBoss: hs.isBoss,
+          level: hs.level,
+          screenX: clientX,
+          screenY: clientY,
+        });
         return;
       }
     }
+    this.callbacks.onInspectEntity?.(null);
 
-    for (const disp of DISPENSERS) {
-      if (
-        Math.hypot(wx - disp.x, wy - disp.y) <= 42 &&
-        Math.hypot(this.playerX - disp.x, this.playerY - disp.y) <= 130
-      ) {
+    const saveNow = this.callbacks.getSaveState();
+    const slotMap = getHiveSlotMap(saveNow.bees, MAX_HIVE_SLOTS);
+    const unlocked = Math.min(MAX_HIVE_SLOTS, saveNow.hiveSlots);
+    for (let idx = 0; idx < unlocked; idx++) {
+      const beeInSlot = slotMap[idx];
+      if (!beeInSlot) continue;
+      const cellPos = getHiveCellWorldPosition(idx);
+      if (Math.hypot(wx - cellPos.x, wy - cellPos.y) <= 34) {
         this.pointerTargetActive = false;
-        this.claimDispenserById(disp.id);
+        this.selectedBeeUid = beeInSlot.uid;
+        this.callbacks.onSelectHiveBee?.(beeInSlot.uid);
+        this.emitHudSnapshot();
         return;
       }
     }
@@ -918,6 +1043,19 @@ export class SwarmCanvasEngine {
     ) {
       this.pointerTargetActive = false;
       this.callbacks.onOpenWindShrine?.();
+      return;
+    }
+
+    if (
+      Math.hypot(wx - BLENDER_STATION_POS.x, wy - BLENDER_STATION_POS.y) <= 64 &&
+      Math.hypot(
+        this.playerX - BLENDER_STATION_POS.x,
+        this.playerY - BLENDER_STATION_POS.y,
+      ) <=
+        BLENDER_STATION_POS.interactRadius + 150
+    ) {
+      this.pointerTargetActive = false;
+      this.callbacks.onOpenBlender?.();
       return;
     }
 
@@ -939,9 +1077,16 @@ export class SwarmCanvasEngine {
       }
     }
 
-    this.targetWorldX = wx;
-    this.targetWorldY = wy;
-    this.pointerTargetActive = true;
+    if (saveNow.clickToMove) {
+      this.targetWorldX = wx;
+      this.targetWorldY = wy;
+      this.pointerTargetActive = true;
+    } else {
+      this.pointerTargetActive = false;
+      if (getFieldAt(this.playerX, this.playerY)) {
+        this.triggerNetSwing();
+      }
+    }
   }
 
   public handlePointerUp() {}
@@ -1012,6 +1157,7 @@ export class SwarmCanvasEngine {
     if (windBonus.pollenBonus > 0) {
       mult *= 1 + windBonus.pollenBonus;
     }
+    mult *= getPlanterFieldBonusMult(save, fieldId);
     return mult;
   }
 
@@ -1151,7 +1297,7 @@ export class SwarmCanvasEngine {
     }
 
     const save = this.callbacks.getSaveState();
-    const backpackFull = isBackpackFull(save);
+    const backpackFull = isBackpackFull(save, this.buffs, this.elapsedSec);
     const activeTool = getCurrentTool(save);
 
     if (
@@ -1174,106 +1320,52 @@ export class SwarmCanvasEngine {
     let dyDir = 0;
 
     if (this.phase === 'playing') {
-      if (this.cannonFlight) {
-        const fl = this.cannonFlight;
-        fl.elapsed += dt;
-        const t = Math.min(1, fl.elapsed / fl.duration);
-        const eased = 1 - Math.pow(1 - t, 2.2) * (1 - t * 0.45);
-        this.playerX = fl.startX + (fl.endX - fl.startX) * eased;
-        this.playerY = fl.startY + (fl.endY - fl.startY) * eased;
-        this.playerAltitude = Math.sin(t * Math.PI) * fl.arcHeight;
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dyDir -= 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dyDir += 1;
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dxDir -= 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dxDir += 1;
+
+      if (dxDir !== 0 || dyDir !== 0) {
         this.pointerTargetActive = false;
-        this.isWalking = false;
-        this.walkSpeedRatio = 0;
-
-        fl.trailAccum += dt;
-        if (fl.trailAccum >= 0.045) {
-          fl.trailAccum = 0;
-          this.spawnParticles(
-            this.playerX,
-            this.playerY - this.playerAltitude - 8,
-            fl.accentColor,
-            2,
-            75,
-          );
-        }
-
-        if (t >= 1) {
-          this.playerX = fl.endX;
-          this.playerY = fl.endY;
-          this.playerAltitude = 0;
-          this.cannonFlight = null;
-          this.swarmCtrl.resetPositionsNear(this.playerX, this.playerY);
-          this.spawnShockwave(this.playerX, this.playerY, 120, fl.accentColor);
-          this.spawnParticles(this.playerX, this.playerY - 10, fl.accentColor, 14, 165);
-          this.trauma = Math.min(1, this.trauma + 0.16);
-          soundEngine.playCannonLand();
-
-          if (fl.targetFieldId) {
-            const landedField = FIELD_BY_ID[fl.targetFieldId];
-            if (landedField) {
-              this.lastAnnouncedFieldId = landedField.id;
-              let isFirst = false;
-              this.callbacks.setSaveState((prev) => {
-                const res = discoverField(prev, landedField.id);
-                isFirst = res.firstTime;
-                return res.state;
-              });
-              if (isFirst) soundEngine.playSuccess();
-            }
-          } else {
-            this.lastAnnouncedFieldId = null;
-          }
-          this.emitHudSnapshot();
-        }
-      } else {
-        if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dyDir -= 1;
-        if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dyDir += 1;
-        if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dxDir -= 1;
-        if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dxDir += 1;
-
-        if (dxDir !== 0 || dyDir !== 0) {
+        const len = Math.hypot(dxDir, dyDir) || 1;
+        const nx = dxDir / len;
+        const ny = dyDir / len;
+        const speedPx = PLAYER_BASE_SPEED * speedFactor;
+        this.playerX += nx * speedPx * dt;
+        this.playerY += ny * speedPx * dt;
+        this.lastMoveDirX = nx;
+        this.lastMoveDirY = ny;
+        this.lookAngle = Math.atan2(ny, nx);
+        if (dxDir !== 0) this.playerFacing = dxDir > 0 ? 1 : -1;
+        this.isWalking = true;
+        this.walkSpeedRatio = 1;
+      } else if (this.pointerTargetActive && save.clickToMove) {
+        const diffX = this.targetWorldX - this.playerX;
+        const diffY = this.targetWorldY - this.playerY;
+        const distPx = Math.hypot(diffX, diffY);
+        if (distPx <= 8) {
           this.pointerTargetActive = false;
-          const len = Math.hypot(dxDir, dyDir) || 1;
-          const nx = dxDir / len;
-          const ny = dyDir / len;
-          const speedPx = 440 * speedFactor;
-          this.playerX += nx * speedPx * dt;
-          this.playerY += ny * speedPx * dt;
+          this.isWalking = false;
+          this.walkSpeedRatio = 0;
+        } else {
+          const stepPx = Math.min(distPx, PLAYER_BASE_SPEED * PLAYER_CLICK_SPEED_MULT * speedFactor * dt);
+          const nx = diffX / distPx;
+          const ny = diffY / distPx;
+          this.playerX += nx * stepPx;
+          this.playerY += ny * stepPx;
           this.lastMoveDirX = nx;
           this.lastMoveDirY = ny;
           this.lookAngle = Math.atan2(ny, nx);
-          if (dxDir !== 0) this.playerFacing = dxDir > 0 ? 1 : -1;
+          if (Math.abs(nx) > 0.12) this.playerFacing = nx > 0 ? 1 : -1;
           this.isWalking = true;
           this.walkSpeedRatio = 1;
-        } else if (this.pointerTargetActive) {
-          const diffX = this.targetWorldX - this.playerX;
-          const diffY = this.targetWorldY - this.playerY;
-          const distPx = Math.hypot(diffX, diffY);
-          if (distPx <= 8) {
-            this.pointerTargetActive = false;
-            this.isWalking = false;
-            this.walkSpeedRatio = 0;
-          } else {
-            const stepPx = Math.min(distPx, 425 * speedFactor * dt);
-            const nx = diffX / distPx;
-            const ny = diffY / distPx;
-            this.playerX += nx * stepPx;
-            this.playerY += ny * stepPx;
-            this.lastMoveDirX = nx;
-            this.lastMoveDirY = ny;
-            this.lookAngle = Math.atan2(ny, nx);
-            if (Math.abs(nx) > 0.12) this.playerFacing = nx > 0 ? 1 : -1;
-            this.isWalking = true;
-            this.walkSpeedRatio = 1;
-          }
-        } else {
-          this.isWalking = false;
-          this.walkSpeedRatio = Math.max(0, this.walkSpeedRatio - dt * 8);
         }
-
-        this.resolveCollisions(save);
+      } else {
+        this.isWalking = false;
+        this.walkSpeedRatio = Math.max(0, this.walkSpeedRatio - dt * 8);
       }
+
+      this.resolveCollisions(save);
 
       if (this.converting && !this.isInHiveZone()) {
         this.converting = false;
@@ -1350,6 +1442,7 @@ export class SwarmCanvasEngine {
             Math.round(9 * curCoeff * field.pollenMult * f.pollenScale),
           );
           f.pollen = f.maxPollen;
+          f.layers = f.maxLayers;
         }
       }
     }
@@ -1364,7 +1457,7 @@ export class SwarmCanvasEngine {
       }
     }
 
-    if (this.phase === 'playing' && !this.converting && !this.cannonFlight && this.swingCooldown <= 0) {
+    if (this.phase === 'playing' && !this.converting && this.swingCooldown <= 0) {
       const gatherRange = activeTool.range;
       const originX = this.playerX;
       const originY = this.playerY;
@@ -1395,19 +1488,12 @@ export class SwarmCanvasEngine {
     if (this.phase === 'playing') {
       this.tokenCtrl.update(dt, this.runtimeCtx);
 
-      let closestDisp: DispenserId | null = null;
-      let closestDispDist = 88;
-      for (const disp of DISPENSERS) {
-        const d = Math.hypot(this.playerX - disp.x, this.playerY - disp.y);
-        if (d <= closestDispDist) {
-          closestDispDist = d;
-          closestDisp = disp.id;
-        }
-      }
-      this.nearDispenserId = closestDisp;
       this.nearWindShrine =
         Math.hypot(this.playerX - WIND_SHRINE_POS.x, this.playerY - WIND_SHRINE_POS.y) <=
         WIND_SHRINE_POS.interactRadius;
+      this.nearBlender =
+        Math.hypot(this.playerX - BLENDER_STATION_POS.x, this.playerY - BLENDER_STATION_POS.y) <=
+        BLENDER_STATION_POS.interactRadius;
 
       this.mobBossCtrl.update(dt, save, this.runtimeCtx);
       this.sprinklerCtrl.update(dt, save, backpackFull, this.runtimeCtx);
@@ -1531,11 +1617,11 @@ export class SwarmCanvasEngine {
   }
 
   public triggerNetSwing() {
-    if (this.phase !== 'playing' || this.cannonFlight || this.swingCooldown > 0) return;
+    if (this.phase !== 'playing' || this.swingCooldown > 0) return;
     const state = this.callbacks.getSaveState();
     const tool = getCurrentTool(state);
     const activeField = getFieldAt(this.playerX, this.playerY) ?? getCurrentField(state);
-    const full = isBackpackFull(state);
+    const full = isBackpackFull(state, this.buffs, this.elapsedSec);
 
     const hasteStacks = getActiveBuffStacks(this.buffs, 'haste', this.elapsedSec);
     const hasteSwingMult = 1 + hasteStacks * 0.08;
@@ -1572,7 +1658,7 @@ export class SwarmCanvasEngine {
     arc.life = this.swingAnimDuration;
 
     const coeff = getGatherCoefficient(state);
-    const swingPower = tool.power * coeff * activeField.pollenMult;
+    const swingPower = computeToolSwingPower(tool.power, coeff, activeField.pollenMult);
     const didCrit = Math.random() < critChance;
     const critMult = didCrit ? critMultiplier : 1;
 
@@ -1628,12 +1714,14 @@ export class SwarmCanvasEngine {
             if (gummyOrb && f.pollenColor === 'white') passiveColorMult *= 1.8;
             if (porcelainBeam) passiveColorMult *= 1.35;
 
-            const take = Math.min(
-              f.pollen,
+            const passiveExtraLayers =
+              porcelainBeam || tideWave || darkSlash || gummyOrb || petalShuriken ? 1 : 0;
+            const toolLayerBreak = (tool.layerBreak ?? 1) + passiveExtraLayers;
+            const take = this.harvestFlower(
+              f,
               swingPower * colorBuff * fieldBoost * passiveColorMult * critMult,
+              toolLayerBreak,
             );
-            f.pollen -= take;
-            f.bounce = 1.0;
 
             if (electroChain && electroTargets.length < 4 && f.pollen > 0.5) {
               electroTargets.push(f);
@@ -1719,10 +1807,8 @@ export class SwarmCanvasEngine {
         const pts: Array<{ x: number; y: number }> = [{ x: originX, y: originY - 14 }];
         for (const t of electroTargets) {
           pts.push({ x: t.x, y: t.y - 8 });
-          const arcTake = Math.min(t.pollen, swingPower * 0.45);
-          t.pollen -= arcTake;
+          const arcTake = this.harvestFlower(t, swingPower * 0.45, 1);
           gatheredByColor[t.pollenColor] += arcTake;
-          if (t.pollen <= 0.5) this.markFlowerHarvested(t, t.regrowDuration);
         }
         this.spawnLightning(pts, '#FACC15');
       }
@@ -1796,14 +1882,11 @@ export class SwarmCanvasEngine {
         this.callbacks.setSaveState((prev) => {
           let next = prev;
           if (totalGathered > 0) {
-            const res = addColoredPollenBatch(next, gatheredByColor);
+            const res = addColoredPollenBatch(next, gatheredByColor, this.buffs, this.elapsedSec);
             actualAdded = res.added;
             addedByColor = res.addedByColor;
             becameFull = res.isFull;
-            next = recordQuestProgress(res.state, {
-              fieldId: activeField.id,
-              pollenByColor: res.addedByColor,
-            });
+            next = res.state;
           }
           if (directHoneyBonus > 0) {
             next = addDirectHoney(next, directHoneyBonus);
@@ -1855,49 +1938,10 @@ export class SwarmCanvasEngine {
     this.sprinklerCtrl.placeSprinkler(this.runtimeCtx);
   }
 
-  public claimDispenserById(dispenserId: DispenserId) {
-    const def = DISPENSER_BY_ID[dispenserId];
-    if (!def) return;
-    let outcome: ReturnType<typeof claimDispenser> | null = null;
-    this.callbacks.setSaveState((prev) => {
-      const res = claimDispenser(prev, dispenserId, Date.now());
-      outcome = res;
-      return res.state;
-    });
-
-    const res = outcome as ReturnType<typeof claimDispenser> | null;
-    if (!res) return;
-
-    if (!res.ok) {
-      const mins = Math.ceil(res.remainingSec / 60);
-      this.showBanner(
-        `${def.name} заряжается`,
-        `Подождите ещё ${mins} мин.`,
-        '#FBBF24',
-        2.0,
-      );
-      return;
-    }
-
-    if (res.boostedFieldId) {
-      this.buffs = applyBuffStack(this.buffs, 'field_boost', this.elapsedSec);
-    }
-    if (res.grantHaste) {
-      this.buffs = applyBuffStack(this.buffs, 'haste', this.elapsedSec);
-      this.buffs = applyBuffStack(this.buffs, 'haste', this.elapsedSec);
-    }
-
-    this.spawnParticles(def.x, def.y - 16, def.accentColor, 10, 150);
-    soundEngine.playSuccess();
-    this.showBanner(`${def.name}!`, res.rewardText, def.accentColor, 2.8);
-    this.emitHudSnapshot();
-  }
-
-  private startCannonArcFlight(
+  private instantTeleportTo(
     endX: number,
     endY: number,
     targetFieldId: FieldId | null,
-    targetLabel: string,
     accentColor: string,
   ): boolean {
     if (this.worldEventCtrl.antChallenge?.active) {
@@ -1911,30 +1955,43 @@ export class SwarmCanvasEngine {
     }
     this.clearInputs();
     this.converting = false;
-    const dist = Math.hypot(endX - this.playerX, endY - this.playerY);
-    const duration = Math.max(0.6, Math.min(1.35, 0.45 + dist / 3400));
-    const arcHeight = Math.max(85, Math.min(240, 72 + dist * 0.055));
     if (Math.abs(endX - this.playerX) > 10) {
       this.playerFacing = endX >= this.playerX ? 1 : -1;
     }
     this.lookAngle = Math.atan2(endY - this.playerY, endX - this.playerX);
-    this.cannonFlight = {
-      startX: this.playerX,
-      startY: this.playerY,
-      endX,
-      endY,
-      elapsed: 0,
-      duration,
-      arcHeight,
-      targetFieldId,
-      targetLabel,
-      accentColor,
-      trailAccum: 0,
-    };
-    this.spawnShockwave(this.playerX, this.playerY, 95, accentColor);
-    this.spawnParticles(this.playerX, this.playerY - 8, accentColor, 14, 175);
-    this.trauma = Math.min(1, this.trauma + 0.2);
-    soundEngine.playCannonLaunch();
+    this.spawnShockwave(this.playerX, this.playerY, 72, accentColor);
+    this.spawnParticles(this.playerX, this.playerY - 8, accentColor, 10, 145);
+
+    this.playerX = endX;
+    this.playerY = endY;
+    this.playerAltitude = 0;
+    this.swarmCtrl.resetPositionsNear(this.playerX, this.playerY);
+    const viewW = this.width / this.cameraZoom;
+    const viewH = this.height / this.cameraZoom;
+    this.cameraX = this.playerX - viewW / 2;
+    this.cameraY = this.playerY - viewH / 2;
+    this.syncVisibleChunks(true);
+
+    this.spawnShockwave(this.playerX, this.playerY, 110, accentColor);
+    this.spawnParticles(this.playerX, this.playerY - 10, accentColor, 12, 165);
+    soundEngine.playTokenPickup();
+
+    if (targetFieldId) {
+      const landedField = FIELD_BY_ID[targetFieldId];
+      if (landedField) {
+        this.lastAnnouncedFieldId = landedField.id;
+        let isFirst = false;
+        this.callbacks.setSaveState((prev) => {
+          const res = discoverField(prev, landedField.id);
+          isFirst = res.firstTime;
+          return res.state;
+        });
+        if (isFirst) soundEngine.playSuccess();
+      }
+    } else {
+      this.lastAnnouncedFieldId = null;
+    }
+    this.emitHudSnapshot();
     return true;
   }
 
@@ -1952,31 +2009,25 @@ export class SwarmCanvasEngine {
       }
       return false;
     }
-    return this.startCannonArcFlight(
+    return this.instantTeleportTo(
       check.field.cx,
       check.field.cy,
       check.field.id,
-      check.field.name,
       check.field.accentColor,
     );
   }
 
   public teleportToHive(): boolean {
-    return this.startCannonArcFlight(
+    return this.instantTeleportTo(
       HIVE_PLAZA.padX,
       HIVE_PLAZA.padY + 24,
       null,
-      'Улей (база)',
       '#FACC15',
     );
   }
 
   public interactNearby() {
-    if (this.phase !== 'playing' || this.cannonFlight) return;
-    if (this.nearDispenserId) {
-      this.claimDispenserById(this.nearDispenserId);
-      return;
-    }
+    if (this.phase !== 'playing') return;
     if (this.nearWindShrine) {
       this.callbacks.onOpenWindShrine?.();
       return;
@@ -1992,22 +2043,30 @@ export class SwarmCanvasEngine {
         return;
       }
     }
+    if (this.nearBlender) {
+      this.callbacks.onOpenBlender?.();
+      return;
+    }
     if (this.isInHiveZone()) {
       this.startConversion();
     }
   }
 
-  public plantPlanterOnCurrentField(planterId: PlanterId): boolean {
-    const field = getFieldAt(this.playerX, this.playerY);
+  public plantPlanterOnCurrentField(planterId: PlanterId, targetFieldId?: FieldId): boolean {
+    const field = targetFieldId
+      ? FIELD_BY_ID[targetFieldId]
+      : getFieldAt(this.playerX, this.playerY);
     if (!field) {
       this.showBanner(
         'Встаньте на поле!',
-        'Плантатор сажается прямо на открытом цветочном поле',
+        'Плантатор сажается на открытом цветочном поле',
         '#FBBF24',
         2.2,
       );
       return false;
     }
+    const plantX = targetFieldId ? field.cx : this.playerX;
+    const plantY = targetFieldId ? field.cy : this.playerY;
     let outcome: ReturnType<typeof plantPlanter> | null = null;
     this.callbacks.setSaveState((prev) => {
       const res = plantPlanter(
@@ -2015,8 +2074,8 @@ export class SwarmCanvasEngine {
         planterId,
         field.id,
         Date.now(),
-        this.playerX,
-        this.playerY,
+        plantX,
+        plantY,
       );
       outcome = res;
       return res.state;
@@ -2034,13 +2093,31 @@ export class SwarmCanvasEngine {
     const def = PLANTER_BY_ID[planterId];
     soundEngine.playSprinklerPlace();
     this.spawnParticles(
-      res.entry?.x ?? this.playerX,
-      res.entry?.y ?? this.playerY,
+      res.entry?.x ?? plantX,
+      res.entry?.y ?? plantY,
       def?.accentColor ?? '#4ADE80',
       10,
       130,
     );
     this.showBanner(res.message, 'Растёт в реальном времени и от сбора', def?.accentColor ?? '#4ADE80', 2.2);
+    this.emitHudSnapshot();
+    return true;
+  }
+
+  public reclaimPlanterAtSlot(slot: number): boolean {
+    let outcome: ReturnType<typeof reclaimPlanter> | null = null;
+    this.callbacks.setSaveState((prev) => {
+      const res = reclaimPlanter(prev, slot);
+      outcome = res;
+      return res.state;
+    });
+    const res = outcome as ReturnType<typeof reclaimPlanter> | null;
+    if (!res || !res.ok) {
+      this.showBanner('Ошибка', res?.message ?? 'Плантатор не найден', '#FBBF24', 1.8);
+      return false;
+    }
+    soundEngine.playSprinklerPlace();
+    this.showBanner(res.message, 'Слот плантатора освобождён', '#FBBF24', 2.0);
     this.emitHudSnapshot();
     return true;
   }
@@ -2118,12 +2195,6 @@ export class SwarmCanvasEngine {
     return this.worldEventCtrl.buyRoboUpgrade(upgradeId, this.runtimeCtx);
   }
 
-  public summonWildWindyBee(fieldId: FieldId) {
-    const save = this.callbacks.getSaveState();
-    this.mobBossCtrl.spawnWildWindyBeeOnField(fieldId, save, this.runtimeCtx);
-    this.emitHudSnapshot();
-  }
-
   public skipRoboUpgradeChoice(): boolean {
     return this.worldEventCtrl.skipRoboUpgrade(this.runtimeCtx);
   }
@@ -2151,9 +2222,6 @@ export class SwarmCanvasEngine {
         rng: Math.random(),
       });
       outcome = res;
-      if (res.ok && res.convertedHoney && res.convertedHoney > 0) {
-        return recordQuestProgress(res.state, { convertedHoney: res.convertedHoney });
-      }
       return res.state;
     });
 
@@ -2187,6 +2255,7 @@ export class SwarmCanvasEngine {
         (f) => {
           if (Math.hypot(f.x - this.playerX, f.y - this.playerY) <= 330) {
             f.pollen = f.maxPollen;
+            f.layers = f.maxLayers;
             f.regrowTimer = 0;
             this.harvestedCooldowns.delete(f.key);
           }
@@ -2220,11 +2289,20 @@ export class SwarmCanvasEngine {
         this.showBanner('Нет угощений!', 'Купите угощения в Магазине', '#FBBF24', 1.8);
         return;
       }
-      const targetBee = [...save.bees]
-        .filter((b) => b.level < MAX_BEE_LEVEL)
-        .sort((a, b) => a.level - b.level)[0];
+      const targetBee = this.selectedBeeUid
+        ? save.bees.find((b) => b.uid === this.selectedBeeUid)
+        : undefined;
       if (!targetBee) {
-        this.showBanner('Все пчёлы 25 ур.!', 'Максимальный уровень роя', '#86EFAC', 1.8);
+        this.showBanner(
+          'Выберите пчелу в улье!',
+          'Нажмите на пчелу в улье на карте или в панели «Улей»',
+          '#FBBF24',
+          2.2,
+        );
+        return;
+      }
+      if (targetBee.level >= MAX_BEE_LEVEL) {
+        this.showBanner('Макс. уровень пчелы!', 'Эта пчела уже 25 ур.', '#86EFAC', 1.8);
         return;
       }
       let leveled = false;
@@ -2449,8 +2527,8 @@ export class SwarmCanvasEngine {
   private spawnHiveFlowOrb(startX: number, startY: number) {
     const orb = this.hiveFlowOrbs[this.hiveFlowCursor];
     this.hiveFlowCursor = (this.hiveFlowCursor + 1) % HIVE_FLOW_POOL_SIZE;
-    const targetX = HIVE_PLAZA.hiveX + (Math.random() - 0.5) * 90;
-    const targetY = HIVE_PLAZA.hiveY - 12 - Math.random() * 44;
+    const targetX = HIVE_PLAZA.hiveX + (Math.random() - 0.5) * 240;
+    const targetY = HIVE_PLAZA.hiveY + 40 - Math.random() * 180;
     orb.active = true;
     orb.startX = startX;
     orb.startY = startY;
@@ -2684,28 +2762,30 @@ export class SwarmCanvasEngine {
         hid === 'sprinkler' ? (sprinkler ? sprinkler.maxPlaced : 0) : getItemCount(save, hid);
     }
 
-    const nearDispMeta = this.nearDispenserId
-      ? DISPENSER_BY_ID[this.nearDispenserId]
-      : null;
-    const nearDispStatus = this.nearDispenserId
-      ? getDispenserStatus(save, this.nearDispenserId, Date.now())
-      : null;
-    const nearDispenser =
-      nearDispMeta && nearDispStatus
-        ? {
-            id: nearDispMeta.id,
-            name: nearDispMeta.name,
-            ready: nearDispStatus.ready,
-            remainingSec: nearDispStatus.remainingSec,
-          }
-        : null;
-
     const nectars = getNectarHudEntries(save);
     const activePlanters = save.planters ?? [];
     const activePlantersCount = activePlanters.length;
     const readyPlantersCount = activePlanters.filter((p) => isPlanterReady(p)).length;
+    let nearReadyPlanterSnap: HudSnapshot['nearReadyPlanter'] = null;
+    for (const p of activePlanters) {
+      const f = FIELD_BY_ID[p.fieldId];
+      if (!f || !isPlanterReady(p)) continue;
+      const px = p.x ?? f.cx;
+      const py = p.y ?? f.cy;
+      if (Math.hypot(this.playerX - px, this.playerY - py) <= 115) {
+        const pDef = PLANTER_BY_ID[p.planterId as PlanterId];
+        const nDef = NECTAR_BY_ID[FIELD_NECTAR_MAP[p.fieldId]];
+        nearReadyPlanterSnap = {
+          slot: p.slot,
+          name: pDef?.name ?? p.planterId,
+          nectarName: nDef?.shortName ?? 'Нектар',
+          color: pDef?.accentColor ?? '#4ADE80',
+        };
+        break;
+      }
+    }
     const nectarKey = nectars.map((n) => `${n.id}:${Math.floor(n.seconds / 10)}`).join(',');
-    const plantersKey = `${activePlantersCount}:${readyPlantersCount}`;
+    const plantersKey = `${activePlantersCount}:${readyPlantersCount}:${nearReadyPlanterSnap ? nearReadyPlanterSnap.slot : 'no'}`;
 
     const nowMs = Date.now();
     const sprout = this.worldEventCtrl.activeSprout;
@@ -2818,7 +2898,6 @@ export class SwarmCanvasEngine {
         meteorShowerRemainingSec,
         gumdropRainRemainingSec,
         stickBugRemainingSec: stickBugSnap?.remainingSec ?? 0,
-        windyBeeActive: this.mobBossCtrl.bosses.some((b) => b.active && b.kind === 'windy_bee'),
         mondoChickActive: this.mobBossCtrl.bosses.some((b) => b.active && b.kind === 'mondo_chick'),
       },
       nowMs,
@@ -2826,11 +2905,11 @@ export class SwarmCanvasEngine {
     const readyEventsCount = scheduledEvents.filter((e) => e.unlocked && e.ready).length;
     const phase7EventsKey = `ms:${meteorShowerRemainingSec}/${meteorShowerCooldownSec}|gr:${gumdropRainRemainingSec}/${gumdropRainCooldownSec}|ac:${antChallengeSnap ? `${antChallengeSnap.wave}:${antChallengeSnap.score}:${antChallengeSnap.remainingSec}:${antChallengeSnap.mobsAlive}` : 'no'}|ap:${antPassCount}|re:${readyEventsCount}`;
 
-    const eventsKey = `${activeSproutSnap ? `${activeSproutSnap.tierId}:${activeSproutSnap.pollenRemaining}:${activeSproutSnap.remainingSec}` : 'no'}|hs:${honeystormRemainingSec}/${honeystormCooldownSec}|sb:${stickBugSnap ? `${stickBugSnap.hp}:${stickBugSnap.totalDamage}:${stickBugSnap.remainingSec}:${stickBugSnap.totemsAlive}` : `cd${stickBugCooldownSec}`}|mb:${magicBeanCount}|bl:${blenderKey}|rc:${roboKey}|cg:${cogs}|rp:${roboPassCount}|st:${stickerBonuses.stackedCount}/${stickerBonuses.totalOwnedCount}|${windKey}|${phase7EventsKey}`;
+    const eventsKey = `${activeSproutSnap ? `${activeSproutSnap.tierId}:${activeSproutSnap.pollenRemaining}:${activeSproutSnap.remainingSec}` : 'no'}|hs:${honeystormRemainingSec}/${honeystormCooldownSec}|sb:${stickBugSnap ? `${stickBugSnap.hp}:${stickBugSnap.totalDamage}:${stickBugSnap.remainingSec}:${stickBugSnap.totemsAlive}` : `cd${stickBugCooldownSec}`}|mb:${magicBeanCount}|bl:${blenderKey}:nb:${this.nearBlender ? 1 : 0}|rc:${roboKey}|cg:${cogs}|rp:${roboPassCount}|st:${stickerBonuses.stackedCount}/${stickerBonuses.totalOwnedCount}|${windKey}|${phase7EventsKey}`;
 
     const pColor = this.backpackPollenColors;
     const hotbarKey = hotbarSlots.map((id) => `${id}:${hotbarCounts[id]}`).join(',');
-    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${save.tickets}|${tool.id}|${save.guardId ?? 'noguard'}|${save.sprinklerId ?? 'none'}:${this.sprinklerCtrl.placedSprinklers.length}|${Math.round(this.mobBossCtrl.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|z:${this.userZoomScale.toFixed(2)}|sb:${this.selectedBeeUid ?? ''}|${buffKey}|${bannerKey}|${bossKey}|${rogueKey}|${hotbarKey}|${nearDispenser?.id ?? ''}:${nearDispenser?.remainingSec ?? 0}|${nectarKey}|${plantersKey}|${eventsKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}`;
+    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${save.tickets}|${tool.id}|${save.guardId ?? 'noguard'}|${save.sprinklerId ?? 'none'}:${this.sprinklerCtrl.placedSprinklers.length}|${Math.round(this.mobBossCtrl.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|z:${this.userZoomScale.toFixed(2)}|sb:${this.selectedBeeUid ?? ''}|${buffKey}|${bannerKey}|${bossKey}|${rogueKey}|${hotbarKey}|${nectarKey}|${plantersKey}|${eventsKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}`;
     if (key === this.lastHudKey) return;
     this.lastHudKey = key;
 
@@ -2869,7 +2948,6 @@ export class SwarmCanvasEngine {
       buffs: activeBuffs,
       hotbarSlots,
       hotbarCounts,
-      nearDispenser,
       converting: this.converting,
       banner: this.activeBanner,
       zoomScale: this.userZoomScale,
@@ -2890,6 +2968,7 @@ export class SwarmCanvasEngine {
       nectars,
       activePlantersCount,
       readyPlantersCount,
+      nearReadyPlanter: nearReadyPlanterSnap,
       activeSprout: activeSproutSnap,
       honeystormRemainingSec,
       honeystormCooldownSec,
@@ -2903,6 +2982,7 @@ export class SwarmCanvasEngine {
       totalOwnedStickersCount: stickerBonuses.totalOwnedCount,
       roboChallenge: roboSnap,
       nearWindShrine: nearWindShrineSnap,
+      nearBlender: this.nearBlender,
       activeFieldWinds,
       currentFieldWind,
       meteorShowerRemainingSec,
@@ -2916,6 +2996,7 @@ export class SwarmCanvasEngine {
   }
 
   private render() {
+    clearEntityInfoHotspots();
     const ctx = this.ctx;
     const w = this.width;
     const h = this.height;
@@ -2955,10 +3036,10 @@ export class SwarmCanvasEngine {
     const viewMaxY = camY + viewH + 80;
 
     if (
-      HIVE_PLAZA.hiveX >= viewMinX - 420 &&
-      HIVE_PLAZA.hiveX <= viewMaxX + 420 &&
-      HIVE_PLAZA.hiveY >= viewMinY - 360 &&
-      HIVE_PLAZA.hiveY <= viewMaxY + 360
+      HIVE_PLAZA.hiveX >= viewMinX - 450 &&
+      HIVE_PLAZA.hiveX <= viewMaxX + 450 &&
+      HIVE_PLAZA.hiveY >= viewMinY - 500 &&
+      HIVE_PLAZA.hiveY <= viewMaxY + 1300
     ) {
       drawBssHive(
         ctx,
@@ -2970,11 +3051,21 @@ export class SwarmCanvasEngine {
       );
     }
 
-    drawDispensers(ctx, save, this.nearDispenserId, viewMinX, viewMaxX, viewMinY, viewMaxY);
     drawWindShrine(
       ctx,
       save,
       this.nearWindShrine,
+      this.elapsedSec,
+      viewMinX,
+      viewMaxX,
+      viewMinY,
+      viewMaxY,
+    );
+
+    drawBlenderStation(
+      ctx,
+      save,
+      this.nearBlender,
       this.elapsedSec,
       viewMinX,
       viewMaxX,
@@ -3015,17 +3106,8 @@ export class SwarmCanvasEngine {
       viewMaxY,
     );
 
-    if (this.phase === 'playing' && !this.cannonFlight) {
+    if (this.phase === 'playing') {
       drawToolZoneIndicator(ctx, save, this.playerX, this.playerY, this.lookAngle);
-      drawBossTelegraphs(
-        ctx,
-        this.mobBossCtrl.telegraphs,
-        viewMinX,
-        viewMaxX,
-        viewMinY,
-        viewMaxY,
-      );
-    } else if (this.phase === 'playing') {
       drawBossTelegraphs(
         ctx,
         this.mobBossCtrl.telegraphs,
@@ -3066,6 +3148,16 @@ export class SwarmCanvasEngine {
           this.backpackPollenColors,
           this.playerAltitude,
         ),
+    );
+
+    drawLockedFieldOverlays(
+      ctx,
+      save,
+      viewMinX,
+      viewMaxX,
+      viewMinY,
+      viewMaxY,
+      this.elapsedSec,
     );
 
     drawFieldStingers(
@@ -3158,7 +3250,7 @@ export class SwarmCanvasEngine {
     );
 
     if (this.phase === 'playing') {
-      if (isBackpackFull(save) && !this.isInHiveZone()) {
+      if (isBackpackFull(save, this.buffs, this.elapsedSec) && !this.isInHiveZone()) {
         drawHiveReturnArrow(ctx, this.playerX, this.playerY, this.elapsedSec);
       }
       drawFloatingTexts(ctx, this.floatingTexts);

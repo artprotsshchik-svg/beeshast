@@ -297,25 +297,6 @@ class SoundEngine {
     });
   }
 
-  public playBeesmasChime() {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    [783.99, 987.77, 1174.66, 1567.98].forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      const t = now + idx * 0.05;
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.045, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.26);
-    });
-  }
-
   public playAntWave() {
     const ctx = this.ensureContext();
     if (!ctx) return;
@@ -333,53 +314,6 @@ class SoundEngine {
       osc.start(t);
       osc.stop(t + 0.15);
     });
-  }
-
-  public playCannonLaunch() {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const boom = ctx.createOscillator();
-    const boomGain = ctx.createGain();
-    boom.type = 'triangle';
-    boom.frequency.setValueAtTime(160, now);
-    boom.frequency.exponentialRampToValueAtTime(52, now + 0.24);
-    boomGain.gain.setValueAtTime(0.085, now);
-    boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-    boom.connect(boomGain);
-    boomGain.connect(ctx.destination);
-    boom.start(now);
-    boom.stop(now + 0.27);
-
-    const whoosh = ctx.createOscillator();
-    const whooshGain = ctx.createGain();
-    whoosh.type = 'sine';
-    whoosh.frequency.setValueAtTime(280, now + 0.04);
-    whoosh.frequency.exponentialRampToValueAtTime(740, now + 0.34);
-    whooshGain.gain.setValueAtTime(0.04, now + 0.04);
-    whooshGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-    whoosh.connect(whooshGain);
-    whooshGain.connect(ctx.destination);
-    whoosh.start(now + 0.04);
-    whoosh.stop(now + 0.37);
-  }
-
-  public playCannonLand() {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(210, now);
-    osc.frequency.exponentialRampToValueAtTime(95, now + 0.14);
-    gain.gain.setValueAtTime(0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.17);
   }
 }
 

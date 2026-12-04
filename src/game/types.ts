@@ -94,6 +94,7 @@ export interface OwnedBee {
   speciesId: BeeSpeciesId;
   level: number;
   xp?: number;
+  hiveSlot?: number;
   gifted?: boolean;
   mutation?: BeeMutation;
   radioactive?: boolean;
@@ -193,6 +194,7 @@ export interface ToolDef {
   shape: ToolZoneShape;
   cost: number;
   power: number;
+  layerBreak?: number;
   cooldown: number;
   range: number;
   arcDeg: number;
@@ -318,8 +320,7 @@ export type BuffId =
   | 'red_drive_boost'
   | 'blue_drive_boost'
   | 'white_drive_boost'
-  | 'glitched_drive_boost'
-  | 'beesmas_cheer';
+  | 'glitched_drive_boost';
 
 export interface BuffStackState {
   stacks: number;
@@ -340,9 +341,7 @@ export interface BuffHudEntry {
   color: string;
 }
 
-// ---- Phase 4: NPC Bears, Quests, Mobs, Bosses, Sprinklers, Hotbar, Dispensers ----
-export type BearId = 'black_bear' | 'brown_bear' | 'mother_bear' | 'panda_bear';
-
+// ---- Mobs, Bosses, Sprinklers, Hotbar ----
 export type MobKind =
   | 'ladybug'
   | 'rhino_beetle'
@@ -356,13 +355,12 @@ export type MobKind =
 
 export type BossKind =
   | 'king_beetle'
-  | 'tunnel_bear'
+  | 'tunnel_golem'
   | 'stump_snail'
   | 'commando_chick'
   | 'coconut_crab'
   | 'mondo_chick'
-  | 'vicious_bee'
-  | 'windy_bee';
+  | 'vicious_bee';
 
 export type SprinklerId =
   | 'basic_sprinkler'
@@ -432,52 +430,6 @@ export interface HotbarItemDef {
   ticketCost?: number;
 }
 
-export type DispenserId =
-  | 'honey_dispenser'
-  | 'treat_dispenser'
-  | 'field_booster'
-  | 'ticket_clock'
-  | 'glue_dispenser'
-  | 'coconut_dispenser'
-  | 'strawberry_dispenser'
-  | 'blueberry_dispenser'
-  | 'royal_jelly_dispenser'
-  | 'red_field_booster'
-  | 'blue_field_booster'
-  | 'mountain_field_booster';
-
-export interface DispenserDef {
-  id: DispenserId;
-  name: string;
-  shortName: string;
-  description: string;
-  cooldownSec: number;
-  x: number;
-  y: number;
-  color: string;
-  accentColor: string;
-}
-
-export type CannonId =
-  | 'yellow_cannon'
-  | 'blue_cannon'
-  | 'red_cannon'
-  | 'peak_cannon';
-
-export interface CannonDef {
-  id: CannonId;
-  name: string;
-  shortName: string;
-  description: string;
-  requiredBees: number;
-  x: number;
-  y: number;
-  targetFieldId: FieldId;
-  color: string;
-  accentColor: string;
-  interactRadius: number;
-}
-
 export interface MountainZoneTierDef {
   tierBees: 0 | 5 | 10 | 15 | 25 | 35;
   label: string;
@@ -488,9 +440,28 @@ export interface MountainZoneTierDef {
   fieldIds: FieldId[];
 }
 
+export interface MobLootEntry {
+  itemId: ItemId;
+  count: number;
+  chance: number;
+}
+
+export type EntityAttackStyle =
+  | 'lunge'
+  | 'web'
+  | 'venom'
+  | 'slash'
+  | 'charge'
+  | 'shock_ring'
+  | 'crystal'
+  | 'pincer'
+  | 'stinger_fan'
+  | 'meteor_slam';
+
 export interface MobDef {
   kind: MobKind;
   name: string;
+  attackStyle?: EntityAttackStyle;
   maxHp: number;
   damage: number;
   speed: number;
@@ -503,12 +474,16 @@ export interface MobDef {
   rewardTreats: number;
   ticketChance: number;
   berryDrop?: ConsumableItemId;
+  lootTable?: MobLootEntry[];
+  stickerPool?: StickerId[];
+  stickerChance?: number;
 }
 
 export interface BossDef {
   kind: BossKind;
   name: string;
   title: string;
+  attackStyle?: EntityAttackStyle;
   baseHp: number;
   damage: number;
   speed: number;
@@ -531,66 +506,6 @@ export interface BossDef {
   phase2Mult?: number;
 }
 
-export type QuestObjectiveType =
-  | 'field_pollen'
-  | 'color_pollen'
-  | 'convert_honey'
-  | 'defeat_mobs'
-  | 'defeat_boss'
-  | 'feed_treats'
-  | 'bee_count'
-  | 'total_pollen';
-
-export interface QuestObjective {
-  id: string;
-  type: QuestObjectiveType;
-  label: string;
-  target: number;
-  fieldId?: FieldId;
-  pollenColor?: PollenColor;
-  mobKind?: MobKind | 'any';
-  bossKind?: BossKind | 'any';
-}
-
-export interface QuestReward {
-  honey?: number;
-  treats?: number;
-  tickets?: number;
-  eggId?: EggId;
-  starTreats?: number;
-  items?: Partial<Record<ConsumableItemId, number>>;
-}
-
-export interface QuestDef {
-  id: string;
-  bearId: BearId;
-  title: string;
-  introDialogue: string;
-  progressDialogue: string;
-  completeDialogue: string;
-  objectives: QuestObjective[];
-  reward: QuestReward;
-}
-
-export interface BearDef {
-  id: BearId;
-  name: string;
-  role: string;
-  furColor: string;
-  snoutColor: string;
-  accentColor: string;
-  x: number;
-  y: number;
-  greeting: string;
-  repeatableAfterChain?: boolean;
-}
-
-export interface BearQuestProgress {
-  questIndex: number;
-  objectives: Record<string, number>;
-  completedCount: number;
-}
-
 export interface GameStats {
   totalPollen: number;
   pollenByColor: PollenByColor;
@@ -605,7 +520,6 @@ export interface GameStats {
   bearBossDefeats: number;
   mobsDefeated?: number;
   bossesDefeated?: number;
-  questsCompleted?: number;
   mobsByKind?: Partial<Record<MobKind, number>>;
   bossesByKind?: Partial<Record<BossKind, number>>;
   eggsHatched?: number;
@@ -978,7 +892,6 @@ export type ScheduledWorldEventId =
   | 'meteor_shower'
   | 'gumdrop_rain'
   | 'stick_bug'
-  | 'windy_bee'
   | 'mondo_chick';
 
 export interface ScheduledEventStatus {
@@ -999,7 +912,6 @@ export interface WorldEventsSaveState {
   lastHoneystormAtMs?: number;
   lastStickBugAtMs?: number;
   lastViciousAtMs?: number;
-  lastWindyAtMs?: number;
   bestStickBugDamage?: number;
   lastMeteorShowerAtMs?: number;
   lastGumdropRainAtMs?: number;
@@ -1008,8 +920,6 @@ export interface WorldEventsSaveState {
   lastFreeAntPassAtMs?: number;
   bestAntScore?: number;
   lastMemoryMatchAtMs?: Partial<Record<MemoryMatchTierId, number>>;
-  beesmasEnabled?: boolean;
-  lastBeesmasGiftAtMs?: number;
 }
 
 export type BeequipId =
@@ -1070,7 +980,6 @@ export type BadgeId =
   | 'blue'
   | 'red'
   | 'honey'
-  | 'quests'
   | 'battle'
   | 'hive';
 
@@ -1134,7 +1043,14 @@ export interface BeequipSaveEntry {
   rolls?: BeequipStatRoll[];
 }
 
-export type AmuletKind = 'star' | 'moon' | 'king_beetle' | 'stick_bug' | 'cog' | 'ant';
+export type AmuletKind =
+  | 'star'
+  | 'moon'
+  | 'king_beetle'
+  | 'stick_bug'
+  | 'cog'
+  | 'ant'
+  | 'shell';
 
 export interface AmuletBonuses {
   capacityBonus: number;
@@ -1205,6 +1121,24 @@ export interface AntAmuletTierDef {
   honeyCost: number;
   color: string;
   baseBonuses: Partial<AmuletBonuses>;
+}
+
+export interface ShellAmuletTierDef {
+  tier: 1 | 2 | 3 | 4 | 5;
+  name: string;
+  color: string;
+  baseBonuses: Partial<AmuletBonuses>;
+}
+
+export interface BossAmuletDropOffer {
+  bossKind: BossKind;
+  bossName: string;
+  bossLevel: number;
+  kind: AmuletKind;
+  candidate: EquippedAmuletEntry;
+  previous: EquippedAmuletEntry | null;
+  salvageHoney: number;
+  color: string;
 }
 
 export type DriveItemId = 'red_drive' | 'blue_drive' | 'white_drive' | 'glitched_drive';
@@ -1312,7 +1246,14 @@ export type StickerId =
   | 'traffic_light'
   | 'tiny_house'
   | 'rainbow_cloud'
-  | 'mythic_egg_sticker';
+  | 'mythic_egg_sticker'
+  | 'ladybug_spot'
+  | 'rhino_horn'
+  | 'spider_fang'
+  | 'mantis_blade'
+  | 'scorpion_tail'
+  | 'stump_shroom'
+  | 'crystal_shard';
 
 export type StickerRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
@@ -1327,6 +1268,7 @@ export interface StickerDef {
   accentColor: string;
   stackRewardHoney: number;
   stackRewardTickets: number;
+  ticketCost?: number;
   stackBonusLabel: string;
   stackBonus: Partial<{
     pollenBonus: number;
@@ -1422,8 +1364,6 @@ export interface GameSaveState {
   fieldId: FieldId;
   discoveredFields: FieldId[];
   seenFields: FieldId[];
-  bearQuests: Record<BearId, BearQuestProgress>;
-  dispenserLastClaim: Record<DispenserId, number>;
   fieldBoosterFieldId: FieldId | null;
   fieldBoosterExtraFieldId?: FieldId | null;
   fieldBoosterMult?: number;
@@ -1441,6 +1381,7 @@ export interface GameSaveState {
   stats: GameStats;
   muted: boolean;
   screenShake?: boolean;
+  clickToMove?: boolean;
 }
 
 export interface TabBadgeCounts {
@@ -1457,16 +1398,6 @@ export interface BannerMessage {
   text: string;
   subtext?: string;
   color: string;
-}
-
-export interface ActiveQuestTrackerEntry {
-  bearId: BearId;
-  bearName: string;
-  accentColor: string;
-  questTitle: string;
-  progressLabel: string;
-  ratio: number;
-  canComplete: boolean;
 }
 
 export interface HudSnapshot {
@@ -1501,12 +1432,6 @@ export interface HudSnapshot {
   hotbarSlots: HotbarAssignableId[];
   hotbarCounts: Record<HotbarAssignableId, number>;
   blenderQueue: BlenderJob | null;
-  nearDispenser: {
-    id: DispenserId;
-    name: string;
-    ready: boolean;
-    remainingSec: number;
-  } | null;
   converting: boolean;
   banner: BannerMessage | null;
   zoomScale: number;
@@ -1575,6 +1500,13 @@ export interface HudSnapshot {
     remainingSec: number;
     unlocked: boolean;
   } | null;
+  nearReadyPlanter?: {
+    slot: number;
+    name: string;
+    nectarName: string;
+    color: string;
+  } | null;
+  nearBlender?: boolean;
   activeFieldWinds?: Array<{
     fieldId: FieldId;
     fieldName: string;
@@ -1630,7 +1562,6 @@ export type MetaMilestoneId =
   | 'gifted_swarm_8'
   | 'field_explorer_10'
   | 'field_master_17'
-  | 'quest_helper_10'
   | 'boss_hunter_5'
   | 'nectar_keeper'
   | 'amulet_forger_4'
@@ -1711,4 +1642,11 @@ export interface AutoJellyResult {
   state: GameSaveState;
 }
 
+export interface EntityInfoInspect {
+  kind: MobKind | BossKind;
+  isBoss: boolean;
+  level: number;
+  screenX: number;
+  screenY: number;
+}
 

@@ -33,7 +33,7 @@ export const EggHatchModal: React.FC<EggHatchModalProps> = ({ result, onClose })
       }}
     >
       <div
-        className="w-full max-w-sm rounded-2xl sheet-shell p-6 text-center space-y-4 text-[#1E1813]"
+        className="w-full max-w-sm rounded-2xl sheet-shell p-6 text-center space-y-4 text-[#1A130C]"
         style={{ boxShadow: `inset 0 3px 0 ${accent}, 0 24px 56px rgba(15, 20, 14, 0.42)` }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -42,10 +42,10 @@ export const EggHatchModal: React.FC<EggHatchModalProps> = ({ result, onClose })
             <div className="inline-flex items-center justify-center animate-bounce">
               <EggSvgIcon eggId={result.eggId} className="w-24 h-24 drop-shadow-[0_6px_14px_rgba(245,158,11,0.38)]" />
             </div>
-            <div className="font-display font-extrabold text-xl text-[#1E1813] animate-pulse">
+            <div className="font-display font-extrabold text-xl text-[#1A130C] animate-pulse">
               Вылупление: {egg.name}...
             </div>
-            <div className="text-xs font-medium text-[#6B5E50]">
+            <div className="text-sm font-medium text-[#4A3E31]">
               Скорлупа трещит от медовой магии!
             </div>
           </div>
@@ -53,8 +53,8 @@ export const EggHatchModal: React.FC<EggHatchModalProps> = ({ result, onClose })
           <>
             <div className="flex flex-col items-center gap-2">
               {gifted && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-950 text-[11px] font-extrabold">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-100 border border-amber-400 text-[#78350F] text-xs font-extrabold">
+                  <Sparkles className="w-3.5 h-3.5 text-[#8A4200]" />
                   ОДАРЁННАЯ (GIFTED)!
                 </span>
               )}
@@ -63,25 +63,25 @@ export const EggHatchModal: React.FC<EggHatchModalProps> = ({ result, onClose })
                 gifted={gifted}
                 className="w-24 h-24"
               />
-              <div className="text-[11px] font-bold uppercase tracking-wider text-[#6B5E50]">
+              <div className="text-[13px] font-bold uppercase tracking-wider text-[#4A3E31]">
                 {sp.rarityLabel} · {sp.colorLabel}
               </div>
-              <h3 className="font-display font-extrabold text-2xl text-[#1E1813]">
+              <h3 className="font-display font-extrabold text-2xl text-[#1A130C]">
                 {sp.name}
               </h3>
             </div>
 
-            <p className="text-xs font-medium text-[#5F5246] leading-relaxed">
+            <p className="text-sm font-medium text-[#4A3E31] leading-relaxed">
               {sp.description}
             </p>
 
-            <div className="p-3.5 rounded-2xl sheet-card text-xs text-left space-y-1">
-              <div className="font-display font-bold text-[#9A5B13]">
+            <div className="p-3.5 rounded-2xl sheet-card text-sm text-left space-y-1.5">
+              <div className="font-display font-bold text-base text-[#8A4200]">
                 Жетоны: {sp.abilityName}
               </div>
-              <div className="text-[#1E1813] font-medium">{sp.abilityDesc}</div>
+              <div className="text-[#1A130C] font-medium leading-snug">{sp.abilityDesc}</div>
               {gifted && (
-                <div className="text-amber-700 font-bold pt-1">
+                <div className="text-[#8A4200] font-bold pt-1 text-[13px]">
                   ★ Бонус Gifted: {sp.giftedBonusDesc}
                 </div>
               )}
@@ -90,7 +90,7 @@ export const EggHatchModal: React.FC<EggHatchModalProps> = ({ result, onClose })
             <button
               type="button"
               onClick={onClose}
-              className="w-full py-2.5 rounded-xl bss-gloss bg-gradient-to-b from-[#4ADE80] to-[#16A34A] hover:brightness-105 active:translate-y-0.5 border border-[#14532D]/40 text-white shadow-[0_2px_8px_rgba(16,185,129,0.25)] font-display font-bold text-sm cursor-pointer transition-[transform,filter] duration-150"
+              className="w-full py-2.5 rounded-xl bss-gloss bg-gradient-to-b from-[#16A34A] to-[#15803D] hover:brightness-110 active:translate-y-0.5 border border-[#064E3B] text-white shadow-[0_2px_8px_rgba(21,128,61,0.3)] font-display font-bold text-sm cursor-pointer transition-[transform,filter] duration-150"
             >
               Отлично!
             </button>

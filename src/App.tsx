@@ -40,6 +40,7 @@ import {
   buyRoboPass,
   buySpecialShopItem,
   buyStarTreat,
+  buyStickerWithTickets,
   buyTreatsPack,
   buyWaxItem,
   claimBadgeReward,
@@ -69,6 +70,7 @@ import {
   getCurrentTool,
   getGatherCoefficient,
   getGumdropRainCooldownRemainingSec,
+  getHiveSlotMap,
   getHoneystormCooldownRemainingSec,
   getHotbarSlots,
   getItemCount,
@@ -89,7 +91,10 @@ import {
   LEGACY_SAVE_STORAGE_KEY_V6,
   LEGACY_SAVE_STORAGE_KEY_V7,
   LEGACY_SAVE_STORAGE_KEY_V8,
+  LEGACY_SAVE_STORAGE_KEY_V9,
   markAllUnlockedFieldsSeen,
+  moveBeeToHiveSlot,
+  resolveBossAmuletDrop,
   SAVE_STORAGE_KEY,
   serializeSaveState,
   speedUpBlenderWithTickets,
@@ -98,7 +103,6 @@ import {
   startMemoryMatchSession,
   swapHiveBees,
   swapHotbarSlots,
-  toggleBeesmasMode,
   transformBeeWithJelly,
   unequipBeequip,
   unlockOrPlaceDigitalBee,
@@ -112,10 +116,12 @@ import type {
   BeltId,
   BlenderRecipeId,
   BootsId,
+  BossAmuletDropOffer,
   ConsumableItemId,
   DriveItemId,
   EggHatchResult,
   EggId,
+  EntityInfoInspect,
   FieldId,
   GamePhase,
   GameSaveState,
@@ -136,7 +142,9 @@ import type {
   ToolId,
   WaxItemId,
 } from './game/types';
+import { AmuletDropModal } from './components/AmuletDropModal';
 import { BeeInspectorPanel } from './components/BeeInspectorPanel';
+import { BlenderModal } from './components/BlenderModal';
 import { EggHatchModal } from './components/EggHatchModal';
 import { HudOverlay, type WorkshopTab } from './components/HudOverlay';
 import { MemoryMatchModal } from './components/MemoryMatchModal';
@@ -153,6 +161,7 @@ function loadInitialState(): {
     return { save: createInitialSaveState(), hasSaved: false, offlineSummary: null };
   }
   const rawCurrent = window.localStorage.getItem(SAVE_STORAGE_KEY);
+  const rawV9 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V9);
   const rawV8 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V8);
   const rawV7 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V7);
   const rawV6 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V6);
@@ -160,6 +169,7 @@ function loadInitialState(): {
   const rawV4 = window.localStorage.getItem(LEGACY_SAVE_STORAGE_KEY_V4);
   const raw =
     rawCurrent ??
+    rawV9 ??
     rawV8 ??
     rawV7 ??
     rawV6 ??
@@ -191,6 +201,10 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<WorkshopTab | null>(null);
   const [openRoboSectionTrigger, setOpenRoboSectionTrigger] = useState(0);
   const [hatchResult, setHatchResult] = useState<EggHatchResult | null>(null);
+  const [pendingAmuletDrop, setPendingAmuletDrop] =
+    useState<BossAmuletDropOffer | null>(null);
+  const [showBlenderModal, setShowBlenderModal] = useState(false);
+  const showBlenderModalRef = useRef(false);
   const [memoryMatchSession, setMemoryMatchSession] = useState<{
     tierId: MemoryMatchTierId;
     cards: MemoryMatchCard[];
@@ -199,6 +213,10 @@ export default function App() {
   const selectedBeeUidRef = useRef<string | null>(null);
   const [swapSourceUid, setSwapSourceUid] = useState<string | null>(null);
   const [replaceSelectedSlot, setReplaceSelectedSlot] = useState(false);
+  const [inspectEntity, setInspectEntity] = useState<EntityInfoInspect | null>(null);
+  const inspectEntityRef = useRef<EntityInfoInspect | null>(null);
+  const [draggingAssignableItem, setDraggingAssignableItem] =
+    useState<HotbarAssignableId | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot>(() => {
     const s = initialRef.current.save;
@@ -243,7 +261,6 @@ export default function App() {
       buffs: [],
       hotbarSlots: getHotbarSlots(s),
       hotbarCounts,
-      nearDispenser: null,
       converting: false,
       banner: null,
       bossBar: null,
@@ -322,6 +339,14 @@ export default function App() {
   }, [selectedBeeUid]);
 
   useEffect(() => {
+    inspectEntityRef.current = inspectEntity;
+  }, [inspectEntity]);
+
+  useEffect(() => {
+    showBlenderModalRef.current = showBlenderModal;
+  }, [showBlenderModal]);
+
+  useEffect(() => {
     soundEngine.setMuted(save.muted);
     const timer = window.setTimeout(() => {
       try {
@@ -363,6 +388,17 @@ export default function App() {
         engineRef.current?.clearInputs();
         setActiveTab('map');
       },
+      onOpenBlender: () => {
+        engineRef.current?.clearInputs();
+        setShowBlenderModal(true);
+      },
+      onInspectEntity: (info) => {
+        setInspectEntity(info);
+      },
+      onBossAmuletDrop: (offer) => {
+        engineRef.current?.clearInputs();
+        setPendingAmuletDrop(offer);
+      },
     });
     engine.setPhase(phaseRef.current);
     engine.start();
@@ -392,6 +428,18 @@ export default function App() {
         return;
       }
 
+      if (e.code === 'Escape' && showBlenderModalRef.current) {
+        e.preventDefault();
+        setShowBlenderModal(false);
+        return;
+      }
+
+      if (e.code === 'Escape' && inspectEntityRef.current) {
+        e.preventDefault();
+        setInspectEntity(null);
+        return;
+      }
+
       if (e.code === 'Escape' && selectedBeeUidRef.current) {
         e.preventDefault();
         setSelectedBeeUid(null);
@@ -417,11 +465,7 @@ export default function App() {
       }
       if (e.code === 'KeyE') {
         e.preventDefault();
-        if (engineRef.current?.isInHiveZone()) {
-          engineRef.current.startConversion();
-        } else {
-          engineRef.current?.interactNearby();
-        }
+        engineRef.current?.interactNearby();
         return;
       }
 
@@ -633,6 +677,16 @@ export default function App() {
     setTimeout(() => engineRef.current?.syncBees(res.state), 0);
   };
 
+  const handleMoveBeeToHiveSlot = (beeUid: string, targetSlot: number) => {
+    const res = moveBeeToHiveSlot(saveRef.current, beeUid, targetSlot);
+    if (!res.ok) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    setSwapSourceUid(null);
+    soundEngine.playTokenPickup();
+    setTimeout(() => engineRef.current?.syncBees(res.state), 0);
+  };
+
   const handleFeedNeonberry = (beeUid: string) => {
     const res = feedNeonberryToBee(saveRef.current, beeUid);
     if (!res.ok) return;
@@ -826,12 +880,16 @@ export default function App() {
     });
   };
 
-  const handlePlantPlanter = (planterId: PlanterId) => {
-    engineRef.current?.plantPlanterOnCurrentField(planterId);
+  const handlePlantPlanter = (planterId: PlanterId, targetFieldId?: FieldId) => {
+    engineRef.current?.plantPlanterOnCurrentField(planterId, targetFieldId);
   };
 
   const handleHarvestPlanter = (slot: number) => {
     engineRef.current?.harvestPlanterAtSlot(slot);
+  };
+
+  const handleReclaimPlanter = (slot: number) => {
+    engineRef.current?.reclaimPlanterAtSlot(slot);
   };
 
   const handleStartBlenderCraft = (recipeId: BlenderRecipeId, count = 1) => {
@@ -1154,7 +1212,19 @@ export default function App() {
     setSave(res.state);
     soundEngine.playQuestComplete();
     engineRef.current?.announceBanner(
-      `Стикер «${res.sticker.name}» в стопке! (+1% пыльцы)`,
+      `Стикер «${res.sticker.name}» в стопке! (+0.7% пыльцы)`,
+      res.sticker.color,
+    );
+  };
+
+  const handleBuySticker = (stickerId: StickerId) => {
+    const res = buyStickerWithTickets(saveRef.current, stickerId);
+    if (!res.ok || !res.sticker) return;
+    saveRef.current = res.state;
+    setSave(res.state);
+    soundEngine.playSuccess();
+    engineRef.current?.announceBanner(
+      `Куплен стикер: «${res.sticker.name}»!`,
       res.sticker.color,
     );
   };
@@ -1213,9 +1283,35 @@ export default function App() {
     setActiveTab(null);
     setSelectedBeeUid(null);
     setSwapSourceUid(null);
+    setInspectEntity(null);
+    setPendingAmuletDrop(null);
+    setShowBlenderModal(false);
     engineRef.current?.syncBees(fresh);
     engineRef.current?.notifyLocationChanged();
     setPhase('playing');
+  };
+
+  const handleResolveBossAmuletDrop = (decision: 'equip' | 'keep_old') => {
+    const offer = pendingAmuletDrop;
+    if (!offer) return;
+    setPendingAmuletDrop(null);
+    updateSave((prev) => {
+      const res = resolveBossAmuletDrop(prev, offer, decision);
+      if (res.equipped) {
+        soundEngine.playSuccess();
+        engineRef.current?.announceBanner(
+          `Экипирован: ${offer.candidate.tierName}!`,
+          offer.color,
+        );
+      } else {
+        soundEngine.playTokenPickup();
+        engineRef.current?.announceBanner(
+          `Амулет оставлен · +${res.salvageHoney} мёда`,
+          '#FDE047',
+        );
+      }
+      return res.state;
+    });
   };
 
   return (
@@ -1273,6 +1369,10 @@ export default function App() {
           onUseHotbarSlot={(slot) => engineRef.current?.useHotbarSlot(slot)}
           onInteractNearby={() => engineRef.current?.interactNearby()}
           onSetZoomScale={(z) => engineRef.current?.setZoomScale(z)}
+          inspectEntity={inspectEntity}
+          onCloseInspectEntity={() => setInspectEntity(null)}
+          draggingAssignableItem={draggingAssignableItem}
+          onAssignHotbarSlot={handleAssignHotbarSlot}
         />
       )}
 
@@ -1300,6 +1400,8 @@ export default function App() {
           onBuyTreats={handleBuyTreats}
           onBuyStarTreat={handleBuyStarTreat}
           onSwapHiveBees={handleSwapHiveBees}
+          onMoveBeeToHiveSlot={handleMoveBeeToHiveSlot}
+          onDraggingAssignableChange={setDraggingAssignableItem}
           onBuyOrEquipTool={handleBuyOrEquipTool}
           onBuyOrEquipBackpack={handleBuyOrEquipBackpack}
           onBuyOrEquipSprinkler={handleBuyOrEquipSprinkler}
@@ -1313,6 +1415,7 @@ export default function App() {
           onBuyPlanter={handleBuyPlanter}
           onPlantPlanter={handlePlantPlanter}
           onHarvestPlanter={handleHarvestPlanter}
+          onReclaimPlanter={handleReclaimPlanter}
           onStartBlenderCraft={handleStartBlenderCraft}
           onCollectBlenderCraft={handleCollectBlenderCraft}
           onSpeedUpBlender={handleSpeedUpBlender}
@@ -1347,6 +1450,7 @@ export default function App() {
           onUnlockDigitalBee={handleUnlockDigitalBee}
           onEnhanceDigitalBee={handleEnhanceDigitalBee}
           onStackSticker={handleStackSticker}
+          onBuySticker={handleBuySticker}
           onClaimMetaMilestone={handleClaimMetaMilestone}
         />
       )}
@@ -1354,6 +1458,7 @@ export default function App() {
       {phase === 'playing' &&
         selectedBeeUid &&
         !hatchResult &&
+        !pendingAmuletDrop &&
         !memoryMatchSession && (
           <BeeInspectorPanel
             save={save}
@@ -1367,6 +1472,7 @@ export default function App() {
             }}
             onFeedBee={handleFeedBee}
             onGiveStarTreat={handleGiveStarTreat}
+            onHatchInventoryEgg={handleHatchInventoryEgg}
             onTransformBeeWithJelly={handleTransformBeeWithJelly}
             onAutoTransformBeeWithJelly={handleAutoTransformBeeWithJelly}
             onFeedNeonberry={handleFeedNeonberry}
@@ -1382,6 +1488,25 @@ export default function App() {
         <EggHatchModal
           result={hatchResult}
           onClose={() => setHatchResult(null)}
+        />
+      )}
+
+      {phase === 'playing' && pendingAmuletDrop && !hatchResult && (
+        <AmuletDropModal
+          offer={pendingAmuletDrop}
+          onEquipNew={() => handleResolveBossAmuletDrop('equip')}
+          onKeepOld={() => handleResolveBossAmuletDrop('keep_old')}
+        />
+      )}
+
+      {phase === 'playing' && showBlenderModal && (
+        <BlenderModal
+          save={save}
+          hudBlenderQueue={hud.blenderQueue}
+          onStartCraft={handleStartBlenderCraft}
+          onCollectCraft={handleCollectBlenderCraft}
+          onSpeedUpCraft={handleSpeedUpBlender}
+          onClose={() => setShowBlenderModal(false)}
         />
       )}
 
@@ -1402,6 +1527,7 @@ export default function App() {
             setActiveTab(null);
             setSelectedBeeUid(null);
             setSwapSourceUid(null);
+            setInspectEntity(null);
             setPhase('title');
           }}
           onReset={handleResetProgress}
@@ -1412,6 +1538,12 @@ export default function App() {
             updateSave((prev) => ({
               ...prev,
               screenShake: prev.screenShake === false,
+            }))
+          }
+          onToggleClickToMove={() =>
+            updateSave((prev) => ({
+              ...prev,
+              clickToMove: !prev.clickToMove,
             }))
           }
           onManualSave={handleManualSave}

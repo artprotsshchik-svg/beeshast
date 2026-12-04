@@ -1,7 +1,6 @@
 import {
   AMULET_KINDS,
   BACKPACK_BY_ID,
-  BEARS,
   BEE_SPECIES,
   BEEQUIP_BY_ID,
   BEEQUIP_STAT_LABEL,
@@ -10,7 +9,6 @@ import {
   BOOTS_BY_ID,
   BOSS_BY_ID,
   DEFAULT_HOTBAR_SLOTS,
-  DISPENSERS,
   FIELD_BY_ID,
   GUARD_BY_ID,
   HOTBAR_ASSIGNABLE_ITEMS,
@@ -33,8 +31,6 @@ import type {
   AmuletKind,
   AmuletSaveState,
   BackpackId,
-  BearId,
-  BearQuestProgress,
   BeeMutationKind,
   BeeSpeciesId,
   BeequipSaveEntry,
@@ -46,7 +42,6 @@ import type {
   BootsId,
   BossKind,
   ConsumableItemId,
-  DispenserId,
   EggId,
   FieldId,
   GameSaveState,
@@ -77,37 +72,20 @@ import {
   createInitialInventory,
   syncLegacyContainersFromInventory,
 } from './items';
-import { createInitialBearQuests } from './quests';
 import { clampNowMs } from './realtime';
 import { createInitialRoboChallengeState } from './roboChallenge';
 import { createInitialStickerState } from './stickers';
 import { createInitialWindShrineState } from './windShrine';
 
-export const SAVE_VERSION = 9;
-export const SAVE_STORAGE_KEY = 'roy_i_med_save_v9';
+export const SAVE_VERSION = 10;
+export const SAVE_STORAGE_KEY = 'roy_i_med_save_v10';
+export const LEGACY_SAVE_STORAGE_KEY_V9 = 'roy_i_med_save_v9';
 export const LEGACY_SAVE_STORAGE_KEY_V8 = 'roy_i_med_save_v8';
 export const LEGACY_SAVE_STORAGE_KEY_V7 = 'roy_i_med_save_v7';
 export const LEGACY_SAVE_STORAGE_KEY_V6 = 'roy_i_med_save_v6';
 export const LEGACY_SAVE_STORAGE_KEY_V5 = 'roy_i_med_save_v5';
 export const LEGACY_SAVE_STORAGE_KEY_V4 = 'roy_i_med_save_v4';
 export const LEGACY_SAVE_STORAGE_KEY_V3 = 'roy_i_med_save_v3';
-
-function createInitialDispenserClaims(): Record<DispenserId, number> {
-  return {
-    honey_dispenser: 0,
-    treat_dispenser: 0,
-    field_booster: 0,
-    ticket_clock: 0,
-    glue_dispenser: 0,
-    coconut_dispenser: 0,
-    strawberry_dispenser: 0,
-    blueberry_dispenser: 0,
-    royal_jelly_dispenser: 0,
-    red_field_booster: 0,
-    blue_field_booster: 0,
-    mountain_field_booster: 0,
-  };
-}
 
 export function createInitialSaveState(nowMs = 0): GameSaveState {
   return {
@@ -136,15 +114,13 @@ export function createInitialSaveState(nowMs = 0): GameSaveState {
     eggInventory: {},
     items: createInitialConsumableItems(),
     inventory: createInitialInventory(),
-    bees: [{ uid: 'bee-1', speciesId: 'basic', level: 1, xp: 0 }],
+    bees: [{ uid: 'bee-1', speciesId: 'basic', level: 1, xp: 0, hiveSlot: 0 }],
     purchasedEventBees: [],
     tabbyLoveStacks: 0,
     amulets: {},
     fieldId: 'dandelion',
     discoveredFields: ['dandelion'],
     seenFields: ['dandelion', 'sunflower', 'mushroom', 'blue_flower', 'clover'],
-    bearQuests: createInitialBearQuests(),
-    dispenserLastClaim: createInitialDispenserClaims(),
     fieldBoosterFieldId: null,
     fieldBoosterExtraFieldId: null,
     fieldBoosterMult: 2,
@@ -173,7 +149,6 @@ export function createInitialSaveState(nowMs = 0): GameSaveState {
       bearBossDefeats: 0,
       mobsDefeated: 0,
       bossesDefeated: 0,
-      questsCompleted: 0,
       mobsByKind: {},
       bossesByKind: {},
       eggsHatched: 0,
@@ -181,6 +156,7 @@ export function createInitialSaveState(nowMs = 0): GameSaveState {
     },
     muted: false,
     screenShake: true,
+    clickToMove: false,
   };
 }
 
@@ -226,8 +202,6 @@ interface LegacySaveLike {
   seenFields?: string[];
   biomeId?: string;
   seenBiomes?: string[];
-  bearQuests?: Partial<Record<BearId, BearQuestProgress>>;
-  dispenserLastClaim?: Partial<Record<DispenserId, number>>;
   fieldBoosterFieldId?: string | null;
   fieldBoosterExtraFieldId?: string | null;
   fieldBoosterMult?: number;
@@ -250,6 +224,7 @@ interface LegacySaveLike {
     speciesId?: BeeSpeciesId;
     level?: number;
     xp?: number;
+    hiveSlot?: number;
     tier?: number;
     gifted?: boolean;
     mutation?: { kind?: BeeMutationKind; valuePct?: number };
@@ -261,6 +236,7 @@ interface LegacySaveLike {
   };
   muted?: boolean;
   screenShake?: boolean;
+  clickToMove?: boolean;
 }
 
 function sanitizePlanters(raw: unknown): PlanterSaveEntry[] {
@@ -336,7 +312,6 @@ function sanitizeEvents(raw: unknown): WorldEventsSaveState {
       | 'lastHoneystormAtMs'
       | 'lastStickBugAtMs'
       | 'lastViciousAtMs'
-      | 'lastWindyAtMs'
       | 'bestStickBugDamage'
       | 'lastMeteorShowerAtMs'
       | 'lastGumdropRainAtMs'
@@ -344,14 +319,12 @@ function sanitizeEvents(raw: unknown): WorldEventsSaveState {
       | 'lastAntChallengeAtMs'
       | 'lastFreeAntPassAtMs'
       | 'bestAntScore'
-      | 'lastBeesmasGiftAtMs'
     >
   > = [
     'lastSproutAtMs',
     'lastHoneystormAtMs',
     'lastStickBugAtMs',
     'lastViciousAtMs',
-    'lastWindyAtMs',
     'bestStickBugDamage',
     'lastMeteorShowerAtMs',
     'lastGumdropRainAtMs',
@@ -359,16 +332,12 @@ function sanitizeEvents(raw: unknown): WorldEventsSaveState {
     'lastAntChallengeAtMs',
     'lastFreeAntPassAtMs',
     'bestAntScore',
-    'lastBeesmasGiftAtMs',
   ];
   for (const key of numKeys) {
     const val = src[key];
     if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
       out[key] = Math.floor(val);
     }
-  }
-  if (typeof src.beesmasEnabled === 'boolean') {
-    out.beesmasEnabled = src.beesmasEnabled;
   }
   if (src.lastMemoryMatchAtMs && typeof src.lastMemoryMatchAtMs === 'object') {
     const mm: NonNullable<WorldEventsSaveState['lastMemoryMatchAtMs']> = {};
@@ -839,7 +808,7 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       'ability',
     ]);
 
-    const bees: OwnedBee[] =
+    const rawBees =
       Array.isArray(parsed.bees) && parsed.bees.length > 0
         ? parsed.bees.slice(0, MAX_HIVE_SLOTS).map((b, idx) => {
             const sp: BeeSpeciesId =
@@ -860,11 +829,16 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
                     valuePct: Math.max(1, Math.min(50, Math.round(rawMut.valuePct))),
                   }
                 : undefined;
+            const cleanSlot =
+              b && typeof b.hiveSlot === 'number' && Number.isFinite(b.hiveSlot) && b.hiveSlot >= 0
+                ? Math.floor(b.hiveSlot)
+                : undefined;
             return {
               uid: b?.uid || `bee-m-${idx}`,
               speciesId: sp,
               level: clampedLvl,
               xp: b && typeof b.xp === 'number' && b.xp >= 0 ? b.xp : 0,
+              ...(cleanSlot !== undefined ? { hiveSlot: cleanSlot } : {}),
               ...(b?.gifted ? { gifted: true } : {}),
               ...(cleanMutation ? { mutation: cleanMutation } : {}),
               ...(b?.radioactive ? { radioactive: true } : {}),
@@ -878,8 +852,33 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
         : INITIAL_HIVE_SLOTS;
     const hiveSlots = Math.min(
       MAX_HIVE_SLOTS,
-      Math.max(INITIAL_HIVE_SLOTS, bees.length, rawSlots),
+      Math.max(INITIAL_HIVE_SLOTS, rawBees.length, rawSlots),
     );
+
+    const usedHiveSlots = new Set<number>();
+    const beesWithValidSlots: Array<OwnedBee | null> = rawBees.map((b) => {
+      if (
+        typeof b.hiveSlot === 'number' &&
+        b.hiveSlot >= 0 &&
+        b.hiveSlot < hiveSlots &&
+        !usedHiveSlots.has(b.hiveSlot)
+      ) {
+        usedHiveSlots.add(b.hiveSlot);
+        return b;
+      }
+      return null;
+    });
+    let nextFreeHiveSlot = 0;
+    const bees: OwnedBee[] = rawBees.map((b, idx) => {
+      const assigned = beesWithValidSlots[idx];
+      if (assigned) return assigned;
+      while (nextFreeHiveSlot < hiveSlots && usedHiveSlots.has(nextFreeHiveSlot)) {
+        nextFreeHiveSlot += 1;
+      }
+      const slot = Math.min(hiveSlots - 1, nextFreeHiveSlot);
+      usedHiveSlots.add(slot);
+      return { ...b, hiveSlot: slot };
+    });
 
     const fieldId: FieldId =
       parsed.fieldId && parsed.fieldId in FIELD_BY_ID
@@ -966,38 +965,6 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
     });
     const syncedInv = syncLegacyContainersFromInventory(base, mergedInventory);
 
-    const bearQuests = createInitialBearQuests();
-    if (parsed.bearQuests && typeof parsed.bearQuests === 'object') {
-      for (const bear of BEARS) {
-        const entry = parsed.bearQuests[bear.id];
-        if (entry && typeof entry.questIndex === 'number') {
-          const cleanObjectives: Record<string, number> = {};
-          if (entry.objectives && typeof entry.objectives === 'object') {
-            for (const [ok, ov] of Object.entries(entry.objectives)) {
-              if (typeof ov === 'number' && Number.isFinite(ov) && ov >= 0) {
-                cleanObjectives[ok] = ov;
-              }
-            }
-          }
-          bearQuests[bear.id] = {
-            questIndex: Math.max(0, entry.questIndex),
-            objectives: cleanObjectives,
-            completedCount: Math.max(0, entry.completedCount ?? 0),
-          };
-        }
-      }
-    }
-
-    const dispenserLastClaim = { ...base.dispenserLastClaim };
-    if (parsed.dispenserLastClaim && typeof parsed.dispenserLastClaim === 'object') {
-      for (const disp of DISPENSERS) {
-        const v = parsed.dispenserLastClaim[disp.id];
-        if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
-          dispenserLastClaim[disp.id] = v;
-        }
-      }
-    }
-
     const fieldBoosterFieldId: FieldId | null =
       parsed.fieldBoosterFieldId && parsed.fieldBoosterFieldId in FIELD_BY_ID
         ? (parsed.fieldBoosterFieldId as FieldId)
@@ -1048,8 +1015,6 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
       fieldId,
       discoveredFields,
       seenFields,
-      bearQuests,
-      dispenserLastClaim,
       fieldBoosterFieldId,
       fieldBoosterExtraFieldId,
       fieldBoosterMult,
@@ -1078,14 +1043,26 @@ export function deserializeSaveState(raw: string | null): GameSaveState {
         bearBossDefeats: parsed.stats?.bearBossDefeats ?? 0,
         mobsDefeated: parsed.stats?.mobsDefeated ?? 0,
         bossesDefeated: parsed.stats?.bossesDefeated ?? parsed.stats?.bearBossDefeats ?? 0,
-        questsCompleted: parsed.stats?.questsCompleted ?? 0,
         mobsByKind: sanitizeKillCounts<MobKind>(parsed.stats?.mobsByKind, MOBS),
-        bossesByKind: sanitizeKillCounts<BossKind>(parsed.stats?.bossesByKind, BOSS_BY_ID),
+        bossesByKind: (() => {
+          const rawBossKills = (parsed.stats?.bossesByKind ?? {}) as Record<string, unknown>;
+          const mappedKills: Record<string, unknown> = { ...rawBossKills };
+          if (typeof rawBossKills.tunnel_bear === 'number' && Number.isFinite(rawBossKills.tunnel_bear)) {
+            const existingGolem =
+              typeof mappedKills.tunnel_golem === 'number' && Number.isFinite(mappedKills.tunnel_golem)
+                ? mappedKills.tunnel_golem
+                : 0;
+            mappedKills.tunnel_golem = existingGolem + Math.max(0, Math.floor(rawBossKills.tunnel_bear));
+            delete mappedKills.tunnel_bear;
+          }
+          return sanitizeKillCounts<BossKind>(mappedKills, BOSS_BY_ID);
+        })(),
         eggsHatched: parsed.stats?.eggsHatched ?? 0,
         treatsFed: parsed.stats?.treatsFed ?? 0,
       },
       muted: Boolean(parsed.muted),
       screenShake: parsed.screenShake !== false,
+      clickToMove: Boolean(parsed.clickToMove),
     };
   } catch {
     return base;

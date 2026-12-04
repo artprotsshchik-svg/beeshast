@@ -241,6 +241,43 @@ export function isPlanterReady(entry: PlanterSaveEntry): boolean {
   return entry.progressSec >= entry.durationSec && entry.durationSec > 0;
 }
 
+export function getPlanterFieldBonusMult(
+  state: GameSaveState | undefined,
+  fieldId: FieldId,
+): number {
+  const entry = state?.planters?.find((p) => p.fieldId === fieldId);
+  if (!entry) return 1.0;
+  const def = PLANTER_BY_ID[entry.planterId as PlanterId];
+  const field = FIELD_BY_ID[fieldId];
+  let mult = isPlanterReady(entry) ? 1.18 : 1.1;
+  if (def?.bonusColor && field?.dominantColor === def.bonusColor) {
+    mult += 0.06;
+  }
+  return Math.round(mult * 100) / 100;
+}
+
+export function reclaimPlanter(
+  state: GameSaveState,
+  slot: number,
+): { ok: boolean; state: GameSaveState; message: string } {
+  const planters = state.planters ?? [];
+  const entry = planters.find((p) => p.slot === slot);
+  if (!entry) {
+    return { ok: false, state, message: 'Плантатор не найден' };
+  }
+  const def = PLANTER_BY_ID[entry.planterId as PlanterId];
+  return {
+    ok: true,
+    state: {
+      ...state,
+      planters: planters.filter((p) => p.slot !== slot),
+    },
+    message: def?.consumable
+      ? `${def.name} убран с поля`
+      : `${def?.name ?? 'Плантатор'} возвращён в инвентарь`,
+  };
+}
+
 export interface HarvestPlanterResult {
   ok: boolean;
   state: GameSaveState;
@@ -333,6 +370,9 @@ export function harvestPlanter(
 
   if (lootMult >= 1.4 && rng >= 0.65) {
     addDrop('field_dice', 1);
+  }
+  if (def?.bonusColor && field?.dominantColor === def.bonusColor && rng < 0.5) {
+    addDrop('bitterberry', 1);
   }
 
   const prevNectars = state.nectars ?? {};

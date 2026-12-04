@@ -1,9 +1,16 @@
 import {
+  BEE_BASE_ATTACK_COOLDOWN,
+  BEE_BASE_SPEED,
+  BEE_CONVERT_SPEED_MULT,
   BEE_SPECIES,
   BEEQUIP_BY_ID,
+  BOSS_BY_ID,
+  FIELD_BY_ID,
   FIELD_GATES,
   FIELDS,
+  MOBS,
   POLLEN_COLOR_META,
+  ROBO_MOBS,
 } from '../catalog';
 import {
   addColoredPollenBatch,
@@ -13,20 +20,21 @@ import {
   getBeeFlowerColorMultiplier,
   getBeePowerMultiplier,
   getColorPollenBuffMultiplier,
+  getConvertRatePerSec,
   getCritStats,
+  getEffectiveBeeSlot,
   getEquippedBeequipForBee,
   getFieldWindBonus,
   getGatherCoefficient,
   getGiftedBonuses,
   getSwarmAttackMultiplier,
-  recordQuestProgress,
+  isFieldGateOpen,
 } from '../logic';
 import { soundEngine } from '../audio';
 import { getHiveCellWorldPosition } from '../render/characters';
 import type { BeeActor, FlowerEntity } from '../render/types';
-import { getConvertRatePerSec } from '../logic';
 import type { BeequipId, FieldDef, GameSaveState, PollenByColor } from '../types';
-import type { EngineRuntimeContext } from './EngineContext';
+import type { EngineRuntimeContext, WorldCombatTarget } from './EngineContext';
 
 export class BeeSwarmController {
   public beeActors: BeeActor[] = [];
@@ -72,7 +80,7 @@ export class BeeSwarmController {
         existing.mutationKind = owned.mutation?.kind;
         existing.radioactive = owned.radioactive;
         existing.beequipColor = bqColor;
-        existing.slotIndex = idx;
+        existing.slotIndex = getEffectiveBeeSlot(owned, idx);
         return existing;
       }
       const angle = (idx / Math.max(1, save.bees.length)) * Math.PI * 2;
@@ -100,11 +108,16 @@ export class BeeSwarmController {
         chainRemaining: 0,
         staticCharge: 0,
         divePhase: 0,
-        attackTimer: 0.4 + Math.random() * 0.6,
-        slotIndex: idx,
+        attackTimer: BEE_BASE_ATTACK_COOLDOWN * (0.5 + Math.random() * 0.6),
+        slotIndex: getEffectiveBeeSlot(owned, idx),
         convertPhase: 'to_player',
         convertPollenCarry: 0,
         convertWaitTimer: 0,
+        combatTargetKey: null,
+        combatOvershootX: 0,
+        combatOvershootY: 0,
+        combatOvershootTimer: 0,
+        combatDashPhase: 0,
       };
     });
     this.beeActors = nextActors;
@@ -175,6 +188,66 @@ export class BeeSwarmController {
     const mobs = ctx.getMobs();
     const bosses = ctx.getBosses();
     const roboMobs = ctx.getRoboMobs();
+    const combatTargets: WorldCombatTarget[] = [];
+
+    if (phase === 'playing' && !converting) {
+      for (const boss of bosses) {
+        if (!boss.active || boss.hp <= 0) continue;
+        const bDef = BOSS_BY_ID[boss.kind];
+        if (
+          (bDef.spawnMode ?? 'fixed') === 'fixed' &&
+          !isFieldGateOpen(save, bDef.requiredBees ?? 0)
+        ) {
+          continue;
+        }
+        if (Math.hypot(boss.x - pos.x, boss.y - pos.y) <= 440) {
+          combatTargets.push({
+            key: `boss:${boss.kind}`,
+            x: boss.x,
+            y: boss.y,
+            speed: bDef.speed * (boss.phase === 2 ? 1.15 : 1.0),
+            hitRadius: 40,
+            isBoss: true,
+            applyDamage: (dmg) => ctx.damageBoss(boss, dmg),
+          });
+        }
+      }
+      for (const wt of ctx.getWorldCombatTargets()) {
+        if (Math.hypot(wt.x - pos.x, wt.y - pos.y) <= 400) {
+          combatTargets.push(wt);
+        }
+      }
+      for (const rm of roboMobs) {
+        if (rm.hp <= 0) continue;
+        if (Math.hypot(rm.x - pos.x, rm.y - pos.y) <= 370) {
+          const rDef = ROBO_MOBS[rm.kind];
+          combatTargets.push({
+            key: `robo:${rm.id}`,
+            x: rm.x,
+            y: rm.y,
+            speed: rDef.speed,
+            hitRadius: 30,
+            applyDamage: (dmg) => ctx.damageRoboMob(rm, dmg),
+          });
+        }
+      }
+      for (const mob of mobs) {
+        if (mob.hp <= 0) continue;
+        const mField = FIELD_BY_ID[mob.fieldId];
+        if (mField && !isFieldGateOpen(save, mField.requiredBees)) continue;
+        if (Math.hypot(mob.x - pos.x, mob.y - pos.y) <= 350) {
+          const mDef = MOBS[mob.kind];
+          combatTargets.push({
+            key: `mob:${mob.id}`,
+            x: mob.x,
+            y: mob.y,
+            speed: mDef.speed,
+            hitRadius: 30,
+            applyDamage: (dmg) => ctx.damageMob(mob, dmg),
+          });
+        }
+      }
+    }
 
     for (let i = 0; i < this.beeActors.length; i++) {
       const bee = this.beeActors[i];
@@ -196,76 +269,6 @@ export class BeeSwarmController {
       const mutAbilityMult =
         owned?.mutation?.kind === 'ability' ? 1 + owned.mutation.valuePct / 100 : 1;
 
-      if (phase === 'playing' && bee.attackTimer <= 0) {
-        const beePowerMult = owned ? getBeePowerMultiplier(owned, save) : 1;
-        const attackMult = getSwarmAttackMultiplier(buffs, save.bees, elapsedSec, save);
-        const braveMult =
-          bee.speciesId === 'brave' ? 2.0 : bee.speciesId === 'vicious' ? 1.75 : 1.0;
-        const beeDmg = Math.max(
-          5,
-          species.gatherAmount *
-            0.65 *
-            beePowerMult *
-            attackMult *
-            braveMult *
-            mutAttackMult *
-            bqMult.attackMult,
-        );
-        let attacked = false;
-        for (const boss of bosses) {
-          if (
-            boss.active &&
-            boss.hp > 0 &&
-            Math.hypot(boss.x - pos.x, boss.y - pos.y) <= 320 &&
-            Math.hypot(boss.x - bee.x, boss.y - bee.y) <= 280
-          ) {
-            bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
-            ctx.damageBoss(boss, beeDmg);
-            attacked = true;
-            break;
-          }
-        }
-        if (!attacked && ctx.tryAttackWorldEventTarget(pos.x, pos.y, bee.x, bee.y, beeDmg)) {
-          bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
-          attacked = true;
-        }
-        if (
-          !attacked &&
-          Math.hypot(bee.x - pos.x, bee.y - pos.y) <= 280 &&
-          ctx.tryAwakenStingerNear(bee.x, bee.y, 44)
-        ) {
-          bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
-          attacked = true;
-        }
-        if (!attacked) {
-          for (const rm of roboMobs) {
-            if (
-              rm.hp > 0 &&
-              Math.hypot(rm.x - pos.x, rm.y - pos.y) <= 280 &&
-              Math.hypot(rm.x - bee.x, rm.y - bee.y) <= 260
-            ) {
-              bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
-              ctx.damageRoboMob(rm, beeDmg);
-              attacked = true;
-              break;
-            }
-          }
-        }
-        if (!attacked) {
-          for (const mob of mobs) {
-            if (
-              mob.hp > 0 &&
-              Math.hypot(mob.x - pos.x, mob.y - pos.y) <= 260 &&
-              Math.hypot(mob.x - bee.x, mob.y - bee.y) <= 240
-            ) {
-              bee.attackTimer = 0.85 / (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
-              ctx.damageMob(mob, beeDmg);
-              break;
-            }
-          }
-        }
-      }
-
       if (bee.gifted && Math.random() < dt * 2.4) {
         ctx.spawnParticles(bee.x, bee.y - bee.altitude, '#FDE047', 1, 35);
       }
@@ -279,12 +282,106 @@ export class BeeSwarmController {
       }
 
       const moveSpeed =
-        225 *
+        BEE_BASE_SPEED *
         species.gatherSpeed *
         hasteMult *
         commanderBoost *
         mutEnergyMult *
         bqMult.speedMult;
+
+      if ((bee.combatOvershootTimer ?? 0) > 0 && phase === 'playing' && !converting) {
+        bee.combatOvershootTimer = Math.max(0, (bee.combatOvershootTimer ?? 0) - dt);
+        bee.combatDashPhase = Math.max(0, (bee.combatDashPhase ?? 0) - dt * 5);
+        bee.vx = bee.combatOvershootX ?? bee.vx;
+        bee.vy = bee.combatOvershootY ?? bee.vy;
+        bee.x += bee.vx * dt;
+        bee.y += bee.vy * dt;
+        continue;
+      }
+      bee.combatDashPhase = Math.max(0, (bee.combatDashPhase ?? 0) - dt * 4.5);
+
+      if (phase === 'playing' && !converting && combatTargets.length > 0) {
+        let ct = combatTargets[0];
+        let bestDist = Math.hypot(ct.x - bee.x, ct.y - bee.y) * (ct.isBoss ? 0.85 : 1);
+        for (let tIdx = 1; tIdx < combatTargets.length; tIdx++) {
+          const cand = combatTargets[tIdx];
+          const score = Math.hypot(cand.x - bee.x, cand.y - bee.y) * (cand.isBoss ? 0.85 : 1);
+          if (score < bestDist) {
+            bestDist = score;
+            ct = cand;
+          }
+        }
+        const combatSpeed = Math.max(moveSpeed * 1.15, ct.speed * 1.1 + moveSpeed * 0.85);
+        const enemyDistFromPlayer = Math.hypot(ct.x - pos.x, ct.y - pos.y);
+
+        if (bee.attackTimer <= 0) {
+          bee.combatTargetKey = ct.key;
+          bee.targetFlowerKey = null;
+          bee.state = 'patrol';
+          bee.combatDashPhase = 1.0;
+          bee.altitude += (15 - bee.altitude) * Math.min(1, dt * 12);
+
+          const dx = ct.x - bee.x;
+          const dy = ct.y - bee.y;
+          const dist = Math.hypot(dx, dy);
+          const ux = dist > 0.5 ? dx / dist : bee.vx >= 0 ? 1 : -1;
+          const uy = dist > 0.5 ? dy / dist : 0;
+          const prevX = bee.x;
+          const prevY = bee.y;
+          const step = Math.min(dist, combatSpeed * dt);
+          bee.vx = ux * combatSpeed;
+          bee.vy = uy * combatSpeed;
+          bee.x += ux * step;
+          bee.y += uy * step;
+
+          if (Math.hypot(ct.x - bee.x, ct.y - bee.y) <= ct.hitRadius) {
+            const beePowerMult = owned ? getBeePowerMultiplier(owned, save) : 1;
+            const attackMult = getSwarmAttackMultiplier(buffs, save.bees, elapsedSec, save);
+            const braveMult =
+              bee.speciesId === 'brave' ? 2.0 : bee.speciesId === 'vicious' ? 1.75 : 1.0;
+            const beeDmg = Math.max(
+              5,
+              species.gatherAmount *
+                0.65 *
+                beePowerMult *
+                attackMult *
+                braveMult *
+                mutAttackMult *
+                bqMult.attackMult,
+            );
+            ct.applyDamage(beeDmg);
+            ctx.spawnShockwave(ct.x, ct.y - 8, ct.isBoss ? 52 : 36, species.accentColor);
+            ctx.spawnParticles(ct.x, ct.y - 12, species.accentColor, 4, 150);
+            ctx.spawnLightning(
+              [
+                { x: prevX - ux * 16, y: prevY - bee.altitude - uy * 16 },
+                { x: ct.x + ux * 18, y: ct.y - 10 + uy * 18 },
+              ],
+              species.accentColor,
+            );
+            bee.attackTimer =
+              BEE_BASE_ATTACK_COOLDOWN /
+              (species.gatherSpeed * mutEnergyMult * bqMult.speedMult);
+            bee.combatOvershootTimer = 0.13;
+            bee.combatOvershootX = ux * combatSpeed;
+            bee.combatOvershootY = uy * combatSpeed;
+            bee.combatDashPhase = 1.0;
+          }
+          continue;
+        } else if (!onField || enemyDistFromPlayer <= 230) {
+          bee.combatTargetKey = ct.key;
+          bee.targetFlowerKey = null;
+          bee.state = 'patrol';
+          bee.altitude += (22 - bee.altitude) * Math.min(1, dt * 8);
+          const orbitR = ct.isBoss ? 78 : 56;
+          const orbX = ct.x + Math.cos(bee.orbitAngle * 2.1 + i) * orbitR;
+          const orbY = ct.y + Math.sin(bee.orbitAngle * 2.1 + i) * (orbitR * 0.72);
+          this.steerBeeBySpecies(bee, orbX, orbY, combatSpeed * 0.78, dt);
+          continue;
+        }
+      } else {
+        bee.combatTargetKey = null;
+      }
 
       if (converting) {
         bee.targetFlowerKey = null;
@@ -294,17 +391,19 @@ export class BeeSwarmController {
           4,
           (totalConvertRate / Math.max(1, save.bees.length)) * 0.72 * bqMult.convertMult,
         );
+        const convertFlightSpeed = moveSpeed * BEE_CONVERT_SPEED_MULT;
         if (!bee.convertPhase || bee.convertPhase === 'to_player') {
           const px = pos.x + Math.cos(i * 1.9) * 18;
           const py = pos.y - 16 + Math.sin(i * 1.9) * 12;
-          this.steerBeeBySpecies(bee, px, py, moveSpeed * 1.15, dt);
+          this.steerBeeBySpecies(bee, px, py, convertFlightSpeed, dt);
           if (Math.hypot(px - bee.x, py - bee.y) <= 22) {
             bee.convertPollenCarry = carryBatch;
             bee.convertPhase = 'to_hive';
           }
         } else {
-          const cellPos = getHiveCellWorldPosition(bee.slotIndex ?? i);
-          this.steerBeeBySpecies(bee, cellPos.x, cellPos.y, moveSpeed * 1.18, dt);
+          const targetSlot = owned ? getEffectiveBeeSlot(owned, i) : (bee.slotIndex ?? i);
+          const cellPos = getHiveCellWorldPosition(targetSlot);
+          this.steerBeeBySpecies(bee, cellPos.x, cellPos.y, convertFlightSpeed, dt);
           if (Math.hypot(cellPos.x - bee.x, cellPos.y - bee.y) <= 18) {
             ctx.onBeeConvertedAtHive(bee, bee.convertPollenCarry ?? carryBatch, cellPos);
             bee.convertPollenCarry = 0;
@@ -421,7 +520,7 @@ export class BeeSwarmController {
             bee.divePhase = 0;
           } else if (horizDist < 24) {
             bee.state = 'harvesting';
-            bee.harvestTimer = 0.52 / (species.gatherSpeed * hasteMult * commanderBoost);
+            bee.harvestTimer = 1.15 / (species.gatherSpeed * hasteMult * commanderBoost);
           }
         }
       } else if (bee.state === 'dive') {
@@ -446,7 +545,7 @@ export class BeeSwarmController {
           const bombBonus = 1 + gifted.bombPollenBonus;
           const baseSplash =
             species.gatherAmount *
-            0.85 *
+            0.68 *
             beePowerMult *
             bqMult.gatherMult *
             coeff *
@@ -475,15 +574,11 @@ export class BeeSwarmController {
                 const fieldBoost = ctx.getFieldBoostMultiplier(save, f.fieldId);
                 const redBombBonus =
                   f.pollenColor === 'red' ? 1 + gifted.redBombPollenBonus : 1;
-                const take = Math.min(
-                  f.pollen,
+                const take = ctx.harvestFlower(
+                  f,
                   baseSplash * colorMatch * colorBuff * fieldBoost * redBombBonus,
+                  2,
                 );
-                f.pollen -= take;
-                f.bounce = 1.0;
-                if (f.pollen <= 0.5) {
-                  ctx.markFlowerHarvested(f, f.regrowDuration);
-                }
                 beeBatch[f.pollenColor] += take;
                 splashHits++;
               }
@@ -557,6 +652,7 @@ export class BeeSwarmController {
               : 1;
 
           const want =
+            0.72 *
             species.gatherAmount *
             beePowerMult *
             bqMult.gatherMult *
@@ -568,12 +664,7 @@ export class BeeSwarmController {
             blueAbilityMult *
             critMult;
 
-          const taken = Math.min(target.pollen, want);
-          target.pollen -= taken;
-          target.bounce = 0.85;
-          if (target.pollen <= 0.5) {
-            ctx.markFlowerHarvested(target, target.regrowDuration);
-          }
+          const taken = ctx.harvestFlower(target, want, 1);
           const windInstant = getFieldWindBonus(save, flowerField.id).instantConvertBonus;
           if (windInstant > 0) {
             const instant = taken * windInstant;
@@ -622,15 +713,11 @@ export class BeeSwarmController {
                   ) {
                     return true;
                   }
-                  const extra = Math.min(
-                    f.pollen,
+                  const extra = ctx.harvestFlower(
+                    f,
                     want * (0.75 + gifted.shockedChainBonus),
+                    2,
                   );
-                  f.pollen -= extra;
-                  f.bounce = 0.9;
-                  if (f.pollen <= 0.5) {
-                    ctx.markFlowerHarvested(f, f.regrowDuration);
-                  }
                   beeBatch[f.pollenColor] += extra;
                   chainHits++;
                   chainPts.push({ x: f.x, y: f.y - 10 });
@@ -706,15 +793,11 @@ export class BeeSwarmController {
           },
         );
         if (sparkTarget) {
-          const take = Math.min(
-            sparkTarget.pollen,
+          const take = ctx.harvestFlower(
+            sparkTarget,
             15 * coeff * activeField.pollenMult,
+            2,
           );
-          sparkTarget.pollen -= take;
-          sparkTarget.bounce = 0.9;
-          if (sparkTarget.pollen <= 0.5) {
-            ctx.markFlowerHarvested(sparkTarget, sparkTarget.regrowDuration);
-          }
           ctx.spawnLightning(
             [
               { x: pos.x, y: pos.y - 12 },
@@ -745,14 +828,11 @@ export class BeeSwarmController {
       ctx.setSaveState((prev) => {
         let next = prev;
         if (totalBeePollen > 0) {
-          const res = addColoredPollenBatch(next, beeBatch);
+          const res = addColoredPollenBatch(next, beeBatch, ctx.getBuffs(), ctx.getElapsedSec());
           addedPollen = res.added;
           addedByColor = res.addedByColor;
           filledNow = res.isFull;
-          next = recordQuestProgress(res.state, {
-            fieldId: activeField.id,
-            pollenByColor: res.addedByColor,
-          });
+          next = res.state;
         }
         if (directHoneyFromBees > 0) {
           next = addDirectHoney(next, directHoneyFromBees);
@@ -806,12 +886,7 @@ export class BeeSwarmController {
 
     for (const f of candidates) {
       points.push({ x: f.x, y: f.y });
-      const take = Math.min(f.pollen, hitAmount);
-      f.pollen -= take;
-      f.bounce = 1.0;
-      if (f.pollen <= 0.5) {
-        ctx.markFlowerHarvested(f, f.regrowDuration);
-      }
+      const take = ctx.harvestFlower(f, hitAmount, 2);
       batch[f.pollenColor] += take;
       ctx.spawnShockwave(f.x, f.y, 64, '#FB923C');
       ctx.spawnParticles(f.x, f.y, '#FB923C', 3, 130);
@@ -826,20 +901,16 @@ export class BeeSwarmController {
     let added = 0;
     let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
     ctx.setSaveState((prev) => {
-      const res = addColoredPollenBatch(prev, batch);
+      const res = addColoredPollenBatch(prev, batch, ctx.getBuffs(), ctx.getElapsedSec());
       added = res.added;
       addedByColor = res.addedByColor;
-      const withStats = {
+      return {
         ...res.state,
         stats: {
           ...res.state.stats,
           synergiesTriggered: (res.state.stats.synergiesTriggered ?? 0) + 1,
         },
       };
-      return recordQuestProgress(withStats, {
-        fieldId: activeField.id,
-        pollenByColor: res.addedByColor,
-      });
     });
 
     if (added > 0) {
@@ -905,6 +976,17 @@ export class BeeSwarmController {
     const anchorY =
       bee.speciesId === 'basic' && bee.chainRemaining > 0 ? bee.y : pos.y;
 
+    const peerPositions: Array<{ x: number; y: number }> = [];
+    for (let i = 0; i < this.beeActors.length; i++) {
+      const other = this.beeActors[i];
+      if (other.uid === bee.uid || !other.targetFlowerKey) continue;
+      const otherFlower = ctx.getActiveFlowerByKey(other.targetFlowerKey);
+      if (otherFlower) {
+        peerPositions.push({ x: otherFlower.x, y: otherFlower.y });
+      }
+    }
+    const spreadRadiusSq = 74 * 74;
+
     ctx.forEachFlowerInBox(
       anchorX - maxR,
       anchorX + maxR,
@@ -914,13 +996,27 @@ export class BeeSwarmController {
         if (f.pollen <= 0.5 || !ctx.isFlowerAccessible(f, save)) return true;
         const pdx = f.x - pos.x;
         const pdy = f.y - pos.y;
-        if (pdx * pdx + pdy * pdy > maxDistSq) return true;
+        const playerDistSq = pdx * pdx + pdy * pdy;
+        if (playerDistSq > maxDistSq) return true;
         const dx = f.x - bee.x;
         const dy = f.y - bee.y;
         let score = dx * dx + dy * dy;
 
+        if (playerDistSq < 46 * 46) {
+          score *= 2.4;
+        }
+
         if (claimedFlowers.has(f.key)) {
-          score *= 4.5;
+          score *= 18;
+        } else {
+          for (let p = 0; p < peerPositions.length; p++) {
+            const ox = f.x - peerPositions[p].x;
+            const oy = f.y - peerPositions[p].y;
+            if (ox * ox + oy * oy < spreadRadiusSq) {
+              score *= 12;
+              break;
+            }
+          }
         }
         if (species.color !== 'neutral' && f.pollenColor === species.color) {
           score *= 0.62;

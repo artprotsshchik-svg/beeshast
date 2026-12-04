@@ -695,36 +695,39 @@ export const ToolSvgIcon: React.FC<{
 
 export const CircularBuffBadge: React.FC<{
   label: string;
+  shortDesc?: string;
   stacks: number;
   sec: number;
   maxSec: number;
   color: string;
   icon: React.ReactNode;
-}> = ({ label, stacks, sec, maxSec, color, icon }) => {
-  const r = 15;
+}> = ({ label, shortDesc, stacks, sec, maxSec, color, icon }) => {
+  const r = 16;
   const circ = 2 * Math.PI * r;
   const ratio = Math.max(0, Math.min(1, sec / Math.max(0.1, maxSec)));
   const offset = circ * (1 - ratio);
+  const remSec = Math.max(1, Math.ceil(sec));
 
   return (
-    <div
-      className="animate-buff-in flex items-center gap-1.5 bg-gradient-to-b from-[#FFFDF7] to-[#FEF3C7] border-[2.5px] rounded-2xl px-2 py-1 shadow-[0_3px_0_rgba(45,27,14,0.28)]"
-      style={{ borderColor: color }}
-      title={`${label} ×${stacks}`}
-    >
-      <div className="relative w-8 h-8 flex items-center justify-center shrink-0">
-        <svg viewBox="0 0 38 38" className="w-8 h-8 -rotate-90" aria-hidden="true">
+    <div className="relative group pointer-events-auto">
+      <div
+        tabIndex={0}
+        aria-label={`${label} ×${stacks} (${remSec}с)${shortDesc ? ` — ${shortDesc}` : ''}`}
+        title={`${label}${stacks > 1 ? ` ×${stacks}` : ''} (${remSec}с)${shortDesc ? ` — ${shortDesc}` : ''}`}
+        className="animate-buff-in relative w-10 h-10 rounded-full flex items-center justify-center cursor-help outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-[0_2px_7px_rgba(0,0,0,0.5)]"
+      >
+        <svg viewBox="0 0 40 40" className="w-10 h-10 -rotate-90" aria-hidden="true">
           <circle
-            cx="19"
-            cy="19"
+            cx="20"
+            cy="20"
             r={r}
-            fill="#3B2313"
-            stroke="rgba(255, 255, 255, 0.25)"
+            fill="#1D1916"
+            stroke="rgba(255, 255, 255, 0.22)"
             strokeWidth="3.5"
           />
           <circle
-            cx="19"
-            cy="19"
+            cx="20"
+            cy="20"
             r={r}
             fill="none"
             stroke={color}
@@ -734,15 +737,38 @@ export const CircularBuffBadge: React.FC<{
             strokeDashoffset={offset}
           />
         </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
+        <div className="absolute inset-0 flex items-center justify-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
           {icon}
         </div>
-        <span className="absolute -top-1 -right-1 px-1 rounded-full bg-amber-300 text-[#2D1B0E] border-[1.5px] border-[#2D1B0E] font-num font-extrabold text-[10px] leading-tight shadow-xs">
-          ×{stacks}
+        {stacks > 1 && (
+          <span className="absolute -top-1 -right-1 z-20 px-1 min-w-[17px] h-[16px] flex items-center justify-center rounded-full bg-[#191512] text-[#FDE047] border border-amber-300/70 font-num font-extrabold text-[10px] leading-none shadow-xs">
+            ×{stacks}
+          </span>
+        )}
+        <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 z-20 px-1 rounded-full bg-[#191512]/95 border border-white/25 text-white font-num font-bold text-[9px] leading-tight whitespace-nowrap shadow-xs">
+          {remSec}с
         </span>
       </div>
-      <div className="pr-1 font-num font-extrabold text-xs text-[#3B2313] leading-none">
-        {sec.toFixed(0)}с
+
+      {/* Hover / Focus Popover Tooltip */}
+      <div
+        role="tooltip"
+        className="pointer-events-none opacity-0 translate-y-0.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-[opacity,transform] duration-120 absolute top-full left-0 mt-1.5 z-40 w-52 p-2.5 rounded-xl bg-[#191512]/96 border border-white/15 shadow-[0_10px_24px_rgba(0,0,0,0.55)] text-left"
+        style={{ borderTopColor: color, borderTopWidth: '2.5px' }}
+      >
+        <div className="flex items-center justify-between gap-2 text-xs font-display font-bold leading-tight">
+          <span className="truncate" style={{ color }}>
+            {label}
+          </span>
+          <span className="font-num text-amber-200 shrink-0">
+            {stacks > 1 ? `×${stacks} · ` : ''}{remSec}с
+          </span>
+        </div>
+        {shortDesc && (
+          <div className="text-[11px] font-medium text-slate-200 leading-snug mt-1">
+            {shortDesc}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -877,39 +903,51 @@ export const BadgeMedalSvgIcon: React.FC<{
   tier: number;
   className?: string;
 }> = ({ color, tier, className = 'w-9 h-9' }) => {
-  const rimColor =
+  const gradId = React.useId();
+  const [rimStart, rimEnd, starFill] =
     tier >= 5
-      ? '#38BDF8'
+      ? ['#38BDF8', '#A855F7', '#F0ABFC']
       : tier === 4
-        ? '#67E8F9'
+        ? ['#67E8F9', '#0284C7', '#E0F2FE']
         : tier === 3
-          ? '#FACC15'
+          ? ['#FEF08A', '#D97706', '#FFFBEB']
           : tier === 2
-            ? '#E2E8F0'
+            ? ['#F8FAFC', '#94A3B8', '#FFFFFF']
             : tier === 1
-              ? '#D97706'
-              : '#94A3B8';
+              ? ['#F59E0B', '#92400E', '#FEF3C7']
+              : ['#CBD5E1', '#64748B', '#E2E8F0'];
   return (
     <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor={rimStart} />
+          <stop offset="100%" stopColor={rimEnd} />
+        </linearGradient>
+      </defs>
       <polygon
-        points="18,3 29.5,9.5 29.5,24.5 18,31 6.5,24.5 6.5,9.5"
-        fill={rimColor}
+        points="18,2.5 30,9.2 30,24.8 18,31.5 6,24.8 6,9.2"
+        fill={`url(#${gradId})`}
         stroke={OUTLINE}
-        strokeWidth="2"
+        strokeWidth="2.1"
         strokeLinejoin="round"
       />
       <polygon
-        points="18,6.8 26,11.4 26,22.6 18,27.2 10,22.6 10,11.4"
+        points="18,6.6 26.2,11.2 26.2,22.8 18,27.4 9.8,22.8 9.8,11.2"
         fill={color}
         stroke={OUTLINE}
-        strokeWidth="1.3"
+        strokeWidth="1.4"
         strokeLinejoin="round"
       />
+      <polygon
+        points="18,7.8 25,11.8 25,15.5 18,12 11,15.5 11,11.8"
+        fill="#FFFFFF"
+        opacity="0.28"
+      />
       <path
-        d="M18 10.5L20 14.7L24.6 15.3L21.2 18.5L22 23L18 20.8L14 23L14.8 18.5L11.4 15.3L16 14.7Z"
-        fill="#FEF9C3"
+        d="M18 10.2L20.1 14.7L25 15.4L21.4 18.8L22.3 23.6L18 21.2L13.7 23.6L14.6 18.8L11 15.4L15.9 14.7Z"
+        fill={starFill}
         stroke={OUTLINE}
-        strokeWidth="1.1"
+        strokeWidth="1.2"
         strokeLinejoin="round"
       />
     </svg>
@@ -1211,28 +1249,6 @@ export const GuardSvgIcon: React.FC<{
   );
 };
 
-export const ScienceBearAvatarIcon: React.FC<{ className?: string }> = ({
-  className = 'w-11 h-11',
-}) => (
-  <div
-    className={`rounded-2xl overflow-hidden border-[1.5px] border-[#7DD3FC] bg-gradient-to-b from-[#F0F9FF] to-[#E0F2FE] flex items-center justify-center shrink-0 shadow-xs ${className}`}
-  >
-    <svg viewBox="0 0 40 40" className="w-[90%] h-[90%]" aria-hidden="true">
-      <circle cx="11" cy="12" r="5" fill="#B45309" stroke={OUTLINE} strokeWidth="1.8" />
-      <circle cx="29" cy="12" r="5" fill="#B45309" stroke={OUTLINE} strokeWidth="1.8" />
-      <rect x="8" y="11" width="24" height="22" rx="9" fill="#D97706" stroke={OUTLINE} strokeWidth="2" />
-      <circle cx="14.5" cy="19.5" r="4" fill="#E0F2FE" stroke={OUTLINE} strokeWidth="1.5" />
-      <circle cx="25.5" cy="19.5" r="4" fill="#E0F2FE" stroke={OUTLINE} strokeWidth="1.5" />
-      <line x1="18.5" y1="19.5" x2="21.5" y2="19.5" stroke={OUTLINE} strokeWidth="1.6" />
-      <circle cx="14.5" cy="19.5" r="1.4" fill="#111827" />
-      <circle cx="25.5" cy="19.5" r="1.4" fill="#111827" />
-      <ellipse cx="20" cy="26.5" rx="6" ry="4.2" fill="#FDE68A" stroke={OUTLINE} strokeWidth="1.3" />
-      <ellipse cx="20" cy="25" rx="2.1" ry="1.4" fill="#111827" />
-      <path d="M12 33H28" stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round" />
-    </svg>
-  </div>
-);
-
 export const CogIcon: React.FC<{ className?: string }> = ({
   className = 'w-5 h-5',
 }) => (
@@ -1248,27 +1264,6 @@ export const CogIcon: React.FC<{ className?: string }> = ({
   </svg>
 );
 
-export const RoboBearAvatarIcon: React.FC<{ className?: string }> = ({
-  className = 'w-11 h-11',
-}) => (
-  <div
-    className={`rounded-2xl overflow-hidden border-[1.5px] border-[#22D3EE]/70 bg-gradient-to-b from-[#0F172A] to-[#1E293B] flex items-center justify-center shrink-0 shadow-xs ${className}`}
-  >
-    <svg viewBox="0 0 40 40" className="w-[90%] h-[90%]" aria-hidden="true">
-      <line x1="20" y1="9" x2="20" y2="3.5" stroke="#22D3EE" strokeWidth="2" strokeLinecap="round" />
-      <circle cx="20" cy="3" r="2" fill="#FACC15" />
-      <circle cx="10.5" cy="12" r="4.5" fill="#475569" stroke="#22D3EE" strokeWidth="1.5" />
-      <circle cx="29.5" cy="12" r="4.5" fill="#475569" stroke="#22D3EE" strokeWidth="1.5" />
-      <rect x="8" y="10" width="24" height="23" rx="6" fill="#64748B" stroke="#0F172A" strokeWidth="2" />
-      <rect x="11" y="15" width="18" height="7" rx="2.5" fill="#0F172A" stroke="#22D3EE" strokeWidth="1.2" />
-      <circle cx="15.5" cy="18.5" r="2" fill="#22D3EE" />
-      <circle cx="24.5" cy="18.5" r="2" fill="#22D3EE" />
-      <rect x="14" y="25" width="12" height="5" rx="2" fill="#CBD5E1" stroke="#0F172A" strokeWidth="1.2" />
-      <line x1="16" y1="27.5" x2="24" y2="27.5" stroke="#0F172A" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  </div>
-);
-
 export const StickerSvgIcon: React.FC<{
   stickerId: StickerId;
   className?: string;
@@ -1279,7 +1274,7 @@ export const StickerSvgIcon: React.FC<{
 
   return (
     <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
-      <rect x="3" y="3" width="34" height="34" rx="9" fill="#FFFFFF" stroke={col} strokeWidth="2.4" />
+      <rect x="3" y="3" width="34" height="34" rx="9" fill="#F4EBDA" stroke={col} strokeWidth="2.4" />
       {stickerId === 'simple_sun' && (
         <>
           <circle cx="20" cy="20" r="7.5" fill={col} stroke={OUTLINE} strokeWidth="1.6" />
@@ -1318,6 +1313,25 @@ export const StickerSvgIcon: React.FC<{
           strokeWidth="1.8"
         />
       )}
+      {stickerId === 'ladybug_spot' && (
+        <>
+          <circle cx="20" cy="21" r="9.5" fill={col} stroke={OUTLINE} strokeWidth="1.8" />
+          <path d="M12 16C14 11.5 26 11.5 28 16Z" fill={acc} stroke={OUTLINE} strokeWidth="1.4" />
+          <line x1="20" y1="16" x2="20" y2="30.5" stroke={OUTLINE} strokeWidth="1.6" />
+          <circle cx="15.5" cy="20" r="2.1" fill={acc} />
+          <circle cx="24.5" cy="20" r="2.1" fill={acc} />
+          <circle cx="16.5" cy="25.5" r="1.8" fill={acc} />
+          <circle cx="23.5" cy="25.5" r="1.8" fill={acc} />
+        </>
+      )}
+      {stickerId === 'rhino_horn' && (
+        <>
+          <ellipse cx="20" cy="24" rx="8.5" ry="6.5" fill={col} stroke={OUTLINE} strokeWidth="1.8" />
+          <path d="M17 18.5L20 7.5L23 18.5Z" fill={acc} stroke={OUTLINE} strokeWidth="1.6" strokeLinejoin="round" />
+          <circle cx="16.5" cy="21.5" r="1.3" fill="#FEF08A" />
+          <circle cx="23.5" cy="21.5" r="1.3" fill="#FEF08A" />
+        </>
+      )}
       {stickerId === 'cobalt_star' && (
         <path
           d="M20 7L23.5 15L32 16L25.5 22L27.2 31L20 26.8L12.8 31L14.5 22L8 16L16.5 15Z"
@@ -1350,6 +1364,20 @@ export const StickerSvgIcon: React.FC<{
           <rect x="17.5" y="23" width="5" height="8" rx="1" fill="#92400E" />
         </>
       )}
+      {stickerId === 'spider_fang' && (
+        <>
+          <path d="M12 12C15 10 19 14 17 28L12 22Z" fill="#EFE4CE" stroke={OUTLINE} strokeWidth="1.7" strokeLinejoin="round" />
+          <path d="M28 12C25 10 21 14 23 28L28 22Z" fill="#EFE4CE" stroke={OUTLINE} strokeWidth="1.7" strokeLinejoin="round" />
+          <circle cx="16.5" cy="28" r="2.2" fill={acc} />
+          <circle cx="23.5" cy="28" r="2.2" fill={acc} />
+        </>
+      )}
+      {stickerId === 'mantis_blade' && (
+        <>
+          <path d="M11 28C11 16 19 9 30 10C26 16 20 19 16 29Z" fill={col} stroke={OUTLINE} strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M15 24L25 13" stroke={acc} strokeWidth="2" strokeLinecap="round" />
+        </>
+      )}
       {stickerId === 'cog_gear' && (
         <>
           <circle cx="20" cy="20" r="10" fill={col} stroke={OUTLINE} strokeWidth="2" />
@@ -1368,6 +1396,22 @@ export const StickerSvgIcon: React.FC<{
         <>
           <path d="M12 27C9 27 7 24.5 7 21.5C7 18.8 9 16.5 11.8 16.2C13 12.5 16.5 10 20.5 10C25 10 28.8 13.2 29.4 17.5C31.5 18 33 20 33 22.3C33 25 30.8 27 28 27H12Z" fill={acc} stroke={OUTLINE} strokeWidth="1.7" />
           <path d="M13 24H27" stroke={col} strokeWidth="2.5" strokeLinecap="round" />
+        </>
+      )}
+      {stickerId === 'scorpion_tail' && (
+        <>
+          <path d="M14 29C10 22 14 12 23 12C27 12 28 16 25 18" fill="none" stroke={col} strokeWidth="5.2" strokeLinecap="round" />
+          <path d="M14 29C10 22 14 12 23 12C27 12 28 16 25 18" fill="none" stroke={OUTLINE} strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="25" cy="17.5" r="4" fill={acc} stroke={OUTLINE} strokeWidth="1.5" />
+        </>
+      )}
+      {stickerId === 'stump_shroom' && (
+        <>
+          <rect x="16.5" y="19" width="7" height="11" rx="2.5" fill="#EDE0C9" stroke={OUTLINE} strokeWidth="1.7" />
+          <path d="M9.5 20C9.5 12 14 9 20 9C26 9 30.5 12 30.5 20Z" fill="#EF4444" stroke={OUTLINE} strokeWidth="1.8" />
+          <circle cx="15.5" cy="15" r="2" fill="#F4EBDA" />
+          <circle cx="22.5" cy="13.5" r="1.8" fill="#F4EBDA" />
+          <circle cx="25" cy="17.5" r="1.5" fill="#F4EBDA" />
         </>
       )}
       {stickerId === 'glitch_cube' && (
@@ -1397,6 +1441,12 @@ export const StickerSvgIcon: React.FC<{
           />
           <circle cx="17" cy="21" r="2.2" fill={acc} />
           <circle cx="23" cy="24" r="2.5" fill={acc} />
+        </>
+      )}
+      {stickerId === 'crystal_shard' && (
+        <>
+          <polygon points="20,6 28,16 24,31 16,31 12,16" fill={col} stroke={OUTLINE} strokeWidth="1.8" strokeLinejoin="round" />
+          <polygon points="20,8 25,16 20,29 15,16" fill={acc} opacity="0.65" />
         </>
       )}
     </svg>

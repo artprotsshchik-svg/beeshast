@@ -19,12 +19,15 @@ import {
   getBackpackCapacity,
   getCurrentTool,
   getEquippedBeequipForBee,
+  getHiveSlotMap,
 } from '../logic';
 import { HIVE_ZONE_RADIUS, THEME } from '../theme';
 import type {
   ActiveBuffs,
   BeequipId,
+  BossKind,
   GameSaveState,
+  MobKind,
   PollenByColor,
   ToolDef,
 } from '../types';
@@ -38,6 +41,25 @@ import type {
 } from './types';
 
 const INK = '#23170F';
+
+export interface EntityInfoHotspot {
+  x: number;
+  y: number;
+  r: number;
+  kind: MobKind | BossKind;
+  isBoss: boolean;
+  level: number;
+}
+
+let frameEntityHotspots: EntityInfoHotspot[] = [];
+
+export function clearEntityInfoHotspots() {
+  frameEntityHotspots = [];
+}
+
+export function getEntityInfoHotspots(): ReadonlyArray<EntityInfoHotspot> {
+  return frameEntityHotspots;
+}
 
 function fillStrokeRoundRect(
   ctx: CanvasRenderingContext2D,
@@ -804,6 +826,24 @@ export function drawBee(
   const facing = bee.vx >= -5 ? 1 : -1;
   const flap = Math.sin(bee.wingPhase) * 4.2;
 
+  if ((bee.combatDashPhase ?? 0) > 0.08) {
+    const vMag = Math.hypot(bee.vx, bee.vy) || 1;
+    const ux = bee.vx / vMag;
+    const uy = bee.vy / vMag;
+    ctx.save();
+    ctx.strokeStyle = species.accentColor;
+    ctx.globalAlpha = Math.min(0.85, bee.combatDashPhase ?? 0);
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(bee.x - ux * 10, bee.y - alt - uy * 10);
+    ctx.lineTo(bee.x - ux * 38, bee.y - alt - uy * 38);
+    ctx.moveTo(bee.x - ux * 8 - uy * 6, bee.y - alt - uy * 8 + ux * 6);
+    ctx.lineTo(bee.x - ux * 28 - uy * 6, bee.y - alt - uy * 28 + ux * 6);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.save();
   ctx.translate(bee.x, bee.y - alt);
   ctx.scale(facing * scale, scale);
@@ -1173,17 +1213,24 @@ export function drawBee(
   ctx.restore();
 }
 
+const WORLD_HIVE_COLS = 5;
+const WORLD_HIVE_CELL_X = 64;
+const WORLD_HIVE_CELL_Y = 54;
+const WORLD_HIVE_HEX_R = 32;
+
 export function getHiveCellWorldPosition(slotIndex: number): { x: number; y: number } {
   const hx = HIVE_PLAZA.hiveX;
-  const hyBase = HIVE_PLAZA.hiveY + 62;
-  const cols = 5;
-  const cellX = 36;
-  const cellY = 16.5;
-  const col = slotIndex % cols;
-  const row = Math.floor(slotIndex / cols);
+  const hyBase = HIVE_PLAZA.hiveY + 155;
+  const col = slotIndex % WORLD_HIVE_COLS;
+  const row = Math.floor(slotIndex / WORLD_HIVE_COLS);
+  const stagger = (row & 1) === 1 ? WORLD_HIVE_CELL_X * 0.5 : 0;
   return {
-    x: hx - (cols - 1) * (cellX * 0.5) + col * cellX,
-    y: hyBase - 13 - row * cellY,
+    x:
+      hx -
+      (WORLD_HIVE_COLS - 0.5) * (WORLD_HIVE_CELL_X * 0.5) +
+      col * WORLD_HIVE_CELL_X +
+      stagger,
+    y: hyBase - 46 - row * WORLD_HIVE_CELL_Y,
   };
 }
 
@@ -1216,7 +1263,7 @@ export function drawBssHive(
   ctx.stroke();
 
   if (inZone || converting) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.strokeStyle = 'rgba(245, 236, 216, 0.6)';
     ctx.lineWidth = 2;
     ctx.setLineDash([10, 8]);
     ctx.beginPath();
@@ -1246,64 +1293,67 @@ export function drawBssHive(
   ctx.fillStyle = inZone ? THEME.world.hivePadActiveText : THEME.world.hivePadIdleText;
   ctx.fillText(padText, HIVE_PLAZA.padX, HIVE_PLAZA.padY + 4);
 
-  // Grand 5x10 Honeycomb Hive Wall with 2.5D Outlines, Wooden Buttresses & Honey Drips
+  // Compact 5-column Honeycomb Hive Wall with oversized clickable slots
   const hx = HIVE_PLAZA.hiveX;
-  const hyBase = HIVE_PLAZA.hiveY + 62;
-  const cols = 5;
-  const rows = 10;
-  const cellX = 36;
-  const cellY = 16.5;
-  const hexR = 9.4;
-  const panelW = cols * cellX + 44;
-  const panelH = rows * cellY + 34;
+  const hyBase = HIVE_PLAZA.hiveY + 155;
+  const unlockedSlots = Math.max(10, Math.min(MAX_HIVE_SLOTS, save.hiveSlots));
+  const maxRows = Math.ceil(MAX_HIVE_SLOTS / WORLD_HIVE_COLS);
+  const visibleRows = Math.min(
+    maxRows,
+    Math.max(4, Math.ceil((unlockedSlots + WORLD_HIVE_COLS) / WORLD_HIVE_COLS)),
+  );
+  const visibleSlots = Math.min(MAX_HIVE_SLOTS, visibleRows * WORLD_HIVE_COLS);
+  const hexR = WORLD_HIVE_HEX_R;
+  const panelW = WORLD_HIVE_COLS * WORLD_HIVE_CELL_X + 68;
+  const panelH = visibleRows * WORLD_HIVE_CELL_Y + 68;
 
   ctx.fillStyle = THEME.world.hiveShadow;
   ctx.beginPath();
-  ctx.ellipse(hx, hyBase + 10, panelW * 0.58, 16, 0, 0, Math.PI * 2);
+  ctx.ellipse(hx, hyBase + 14, panelW * 0.56, 22, 0, 0, Math.PI * 2);
   ctx.fill();
 
   // Side timber support buttresses with dark outline
-  fillStrokeRoundRect(ctx, hx - panelW * 0.5 - 12, hyBase - 46, 16, 52, 5, '#92400E', INK, 2);
-  fillStrokeRoundRect(ctx, hx + panelW * 0.5 - 4, hyBase - 46, 16, 52, 5, '#92400E', INK, 2);
+  fillStrokeRoundRect(ctx, hx - panelW * 0.5 - 14, hyBase - 78, 20, 84, 6, '#92400E', INK, 2.2);
+  fillStrokeRoundRect(ctx, hx + panelW * 0.5 - 6, hyBase - 78, 20, 84, 6, '#92400E', INK, 2.2);
 
   // Outer amber frame + bevel
-  fillStrokeRoundRect(ctx, hx - panelW * 0.5, hyBase - panelH, panelW, panelH, 16, THEME.world.hiveFrameOuter, INK, 2.4);
+  fillStrokeRoundRect(ctx, hx - panelW * 0.5, hyBase - panelH, panelW, panelH, 18, THEME.world.hiveFrameOuter, INK, 2.6);
   ctx.fillStyle = THEME.world.hiveFrameBevel;
   ctx.beginPath();
-  ctx.roundRect(hx - panelW * 0.5 + 4, hyBase - panelH + 4, panelW - 8, panelH - 12, 13);
+  ctx.roundRect(hx - panelW * 0.5 + 5, hyBase - panelH + 5, panelW - 10, panelH - 14, 14);
   ctx.fill();
 
   // Warm honeycomb interior backplate
-  fillStrokeRoundRect(ctx, hx - panelW * 0.5 + 10, hyBase - panelH + 12, panelW - 20, panelH - 20, 10, THEME.world.hiveBackplate, '#713F12', 1.6);
+  fillStrokeRoundRect(ctx, hx - panelW * 0.5 + 12, hyBase - panelH + 14, panelW - 24, panelH - 24, 11, THEME.world.hiveBackplate, '#713F12', 2);
 
   // Gabled Hive Roof Cap with golden honey drips
-  fillStrokeRoundRect(ctx, hx - panelW * 0.5 - 11, hyBase - panelH - 11, panelW + 22, 18, 8, THEME.world.hiveRoof, INK, 2.2);
-  for (const dripX of [-82, -36, 18, 72]) {
+  fillStrokeRoundRect(ctx, hx - panelW * 0.5 - 14, hyBase - panelH - 14, panelW + 28, 22, 9, THEME.world.hiveRoof, INK, 2.4);
+  for (const dripX of [-155, -105, -55, -5, 45, 95, 145]) {
     fillStrokeRoundRect(
       ctx,
       hx + dripX,
       hyBase - panelH + 4,
-      8.5,
-      11 + ((dripX & 3) * 2),
+      12,
+      14 + ((Math.abs(dripX) & 3) * 3),
       4,
       '#FEF08A',
       '#B45309',
-      1.3,
+      1.5,
     );
   }
 
-  const unlockedSlots = Math.max(5, Math.min(MAX_HIVE_SLOTS, save.hiveSlots));
-  for (let idx = 0; idx < MAX_HIVE_SLOTS; idx++) {
+  const slotMap = getHiveSlotMap(save.bees, MAX_HIVE_SLOTS);
+  for (let idx = 0; idx < visibleSlots; idx++) {
     const { x: cx, y: cy } = getHiveCellWorldPosition(idx);
     const isUnlocked = idx < unlockedSlots;
-    const owned = isUnlocked ? save.bees[idx] : undefined;
+    const owned = isUnlocked ? slotMap[idx] : null;
     const sp = owned ? BEE_SPECIES[owned.speciesId] : null;
     const isSelected = Boolean(owned && selectedBeeUid && owned.uid === selectedBeeUid);
 
     if (owned && owned.gifted) {
-      ctx.fillStyle = 'rgba(254, 240, 138, 0.44)';
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.46)';
       ctx.beginPath();
-      ctx.arc(cx, cy, hexR + 3.4, 0, Math.PI * 2);
+      ctx.arc(cx, cy, hexR + 5, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1321,7 +1371,7 @@ export function drawBssHive(
           : isUnlocked
             ? THEME.world.hiveEmptyHighlight
             : 'rgba(202, 138, 4, 0.35)';
-    ctx.lineWidth = isSelected ? 2.8 : owned?.gifted ? 2.1 : 1.5;
+    ctx.lineWidth = isSelected ? 4 : owned?.gifted ? 3 : 2.2;
     ctx.beginPath();
     for (let a = 0; a < 6; a++) {
       const ang = (a / 6) * Math.PI * 2 + Math.PI / 6;
@@ -1335,37 +1385,34 @@ export function drawBssHive(
     ctx.stroke();
 
     if (owned && sp) {
-      // Cute miniature BSS bee portrait inside the honeycomb slot
-      fillStrokeRoundRect(ctx, cx - 6.6, cy - 4.6, 13.2, 9.2, 3, sp.bodyColor, INK, 1.1);
+      // Large crisp BSS bee portrait inside the enlarged honeycomb slot
+      fillStrokeRoundRect(ctx, cx - 17, cy - 13.5, 34, 22, 6.5, sp.bodyColor, INK, 2.0);
       ctx.fillStyle = sp.stripeColor;
-      ctx.fillRect(cx - 4.8, cy - 3.9, 2.5, 7.8);
-      ctx.fillRect(cx - 1.2, cy - 3.9, 2.1, 7.8);
-      // Mini wings puff
-      fillStrokeEllipse(ctx, cx - 1, cy - 5.8, 3.6, 1.9, -0.2, sp.wingTint, INK, 0.8);
-      // Mini eyes
+      ctx.fillRect(cx - 12, cy - 11.8, 6, 18.5);
+      ctx.fillRect(cx - 2.5, cy - 11.8, 5.2, 18.5);
+      fillStrokeEllipse(ctx, cx - 3, cy - 16.5, 9.5, 4.8, -0.2, sp.wingTint, INK, 1.4);
       ctx.fillStyle = owned.speciesId === 'vicious' ? '#38BDF8' : '#0F172A';
       ctx.beginPath();
-      ctx.arc(cx + 2.4, cy - 1.1, 1.05, 0, Math.PI * 2);
-      ctx.arc(cx + 4.8, cy - 1.1, 1.0, 0, Math.PI * 2);
+      ctx.arc(cx + 6.5, cy - 4, 2.4, 0, Math.PI * 2);
+      ctx.arc(cx + 12.2, cy - 4, 2.2, 0, Math.PI * 2);
       ctx.fill();
 
-      // Outlined level number at lower corner of cell
-      ctx.font = '900 7.8px "Rubik", sans-serif';
+      ctx.font = '900 13.5px "Rubik", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.4;
-      ctx.strokeText(`${owned.level}`, cx, cy + 4.4);
+      ctx.lineWidth = 3.6;
+      ctx.strokeText(`${owned.level}`, cx, cy + 14.5);
       ctx.fillStyle = '#FEF9C3';
-      ctx.fillText(`${owned.level}`, cx, cy + 4.4);
+      ctx.fillText(`${owned.level}`, cx, cy + 14.5);
 
       if (owned.gifted) {
-        fillStrokeCircle(ctx, cx + hexR * 0.56, cy - hexR * 0.52, 2.4, THEME.world.hiveGiftedBorder, INK, 0.8);
+        fillStrokeCircle(ctx, cx + hexR * 0.56, cy - hexR * 0.52, 5.0, THEME.world.hiveGiftedBorder, INK, 1.3);
       }
       if (owned.mutation) {
         ctx.fillStyle = BEE_MUTATION_META[owned.mutation.kind].color;
         ctx.beginPath();
-        ctx.arc(cx - hexR * 0.56, cy - hexR * 0.52, 2.2, 0, Math.PI * 2);
+        ctx.arc(cx - hexR * 0.56, cy - hexR * 0.52, 4.5, 0, Math.PI * 2);
         ctx.fill();
       }
       const bq = getEquippedBeequipForBee(save, owned.uid);
@@ -1374,14 +1421,24 @@ export function drawBssHive(
         if (bqDef) {
           ctx.fillStyle = bqDef.color;
           ctx.beginPath();
-          ctx.arc(cx - hexR * 0.56, cy + hexR * 0.5, 2.2, 0, Math.PI * 2);
+          ctx.arc(cx - hexR * 0.56, cy + hexR * 0.5, 4.5, 0, Math.PI * 2);
           ctx.fill();
         }
       }
-    } else if (!isUnlocked) {
-      ctx.fillStyle = 'rgba(255, 251, 235, 0.28)';
+    } else if (isUnlocked) {
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(cx, cy, 2, 0, Math.PI * 2);
+      ctx.moveTo(cx - 7, cy);
+      ctx.lineTo(cx + 7, cy);
+      ctx.moveTo(cx, cy - 7);
+      ctx.lineTo(cx, cy + 7);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(245, 236, 216, 0.35)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -1452,6 +1509,18 @@ export function drawMobs(
           ctx.fill();
         }
       }
+      ctx.strokeStyle = `rgba(244, 63, 94, ${0.45 + progress * 0.45})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 24 + progress * 6, 10 + progress * 3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      fillStrokeCircle(ctx, 0, -40, 8.5, '#EF4444', INK, 1.5);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 11px "Rubik", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, -39.5);
       ctx.restore();
     }
 
@@ -1689,6 +1758,34 @@ export function drawMobs(
       ctx.fill();
     }
 
+    const mobLevel = mob.level ?? 1;
+    const mobTitle = mobLevel > 1 ? `${def.name} (Ур.${mobLevel})` : def.name;
+    const mobLabelY = mob.hp < mob.maxHp ? -46 : -34;
+    ctx.font = '800 10.5px "Rubik", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const mobNameW = ctx.measureText(mobTitle).width;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.strokeText(mobTitle, -8, mobLabelY);
+    ctx.fillStyle = '#F5ECD8';
+    ctx.fillText(mobTitle, -8, mobLabelY);
+
+    const infoLocalX = mobNameW * 0.5 + 5;
+    const infoLocalY = mobLabelY;
+    fillStrokeCircle(ctx, infoLocalX, infoLocalY, 8.5, '#F5ECD8', INK, 1.5);
+    ctx.fillStyle = '#1E160F';
+    ctx.font = '900 10px "Rubik", sans-serif';
+    ctx.fillText('i', infoLocalX, infoLocalY + 0.5);
+    frameEntityHotspots.push({
+      x: mob.x + infoLocalX,
+      y: mob.y + infoLocalY,
+      r: 10,
+      kind: mob.kind,
+      isBoss: false,
+      level: mobLevel,
+    });
+
     ctx.restore();
   }
   ctx.restore();
@@ -1721,14 +1818,28 @@ export function drawBosses(
 
     // Imposing Boss lair ring (+ Phase 2 crimson outer ring)
     ctx.fillStyle = THEME.characters.bossLairBg;
-    ctx.strokeStyle = boss.phase === 2 ? THEME.characters.bossPhase2Ring : def.accentColor;
-    ctx.lineWidth = boss.phase === 2 ? 4.4 : 3.2;
+    ctx.strokeStyle =
+      boss.aiState === 'telegraph'
+        ? '#EF4444'
+        : boss.phase === 2
+          ? THEME.characters.bossPhase2Ring
+          : def.accentColor;
+    ctx.lineWidth = boss.aiState === 'telegraph' || boss.phase === 2 ? 4.4 : 3.2;
     ctx.beginPath();
     ctx.ellipse(0, 38, 60, 23, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    if (boss.kind === 'tunnel_bear') {
+    if (boss.aiState === 'telegraph' && boss.windupTimer && boss.windupTimer > 0) {
+      fillStrokeCircle(ctx, 0, -90, 10.5, '#EF4444', INK, 1.8);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 13px "Rubik", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, -89.5);
+    }
+
+    if (boss.kind === 'tunnel_golem') {
       ctx.fillStyle = THEME.characters.tunnelArch;
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.4;
@@ -1922,11 +2033,9 @@ export function drawBosses(
 
       fillStrokeCircle(ctx, -10.5, -5, 4, THEME.characters.mobEyeDark, INK, 1.3);
       fillStrokeCircle(ctx, 10.5, -5, 4, THEME.characters.mobEyeDark, INK, 1.3);
-    } else if (boss.kind === 'vicious_bee' || boss.kind === 'windy_bee') {
-      const isWindy = boss.kind === 'windy_bee';
-      const wFill = isWindy ? THEME.characters.windySwirl : 'rgba(244, 63, 94, 0.52)';
-      fillStrokeEllipse(ctx, -13, -27, 21, 11.5, -0.35, wFill, INK, 1.8);
-      fillStrokeEllipse(ctx, 13, -27, 21, 11.5, 0.35, wFill, INK, 1.8);
+    } else if (boss.kind === 'vicious_bee') {
+      fillStrokeEllipse(ctx, -13, -27, 21, 11.5, -0.35, 'rgba(244, 63, 94, 0.52)', INK, 1.8);
+      fillStrokeEllipse(ctx, 13, -27, 21, 11.5, 0.35, 'rgba(244, 63, 94, 0.52)', INK, 1.8);
 
       fillStrokeRoundRect(ctx, -31, -20, 62, 40, 15, bodyFill, INK, 2.2);
 
@@ -1934,48 +2043,76 @@ export function drawBosses(
       ctx.fillRect(-18, -18, 9, 36);
       ctx.fillRect(0, -18, 9, 36);
 
-      if (!isWindy) {
-        ctx.fillStyle = THEME.characters.viciousSpike;
+      ctx.fillStyle = THEME.characters.viciousSpike;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-31, -6);
+      ctx.lineTo(-49, 0);
+      ctx.lineTo(-31, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      fillStrokeCircle(ctx, 15, -5.5, 4, THEME.characters.mobEyeDark, INK, 1.3);
+      fillStrokeCircle(ctx, 23, -5.5, 3.6, THEME.characters.mobEyeDark, INK, 1.3);
+    } else {
+      // Tunnel Golem (Туннельный голем): Faceted Slate Armor + Cyan Crystal Shards + Rune Core
+      // Floating shoulder crystal shards
+      for (const side of [-1, 1] as const) {
+        ctx.fillStyle = boss.phase === 2 ? '#F43F5E' : '#38BDF8';
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.moveTo(-31, -6);
-        ctx.lineTo(-49, 0);
-        ctx.lineTo(-31, 6);
+        ctx.moveTo(side * 24, -18);
+        ctx.lineTo(side * 44, -44);
+        ctx.lineTo(side * 48, -14);
+        ctx.lineTo(side * 30, -2);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-      } else {
-        ctx.strokeStyle = 'rgba(224, 242, 254, 0.88)';
-        ctx.lineWidth = 3.8;
-        ctx.beginPath();
-        ctx.ellipse(0, 23, 36, 9.5, 0, 0, Math.PI * 2);
-        ctx.stroke();
       }
-
-      fillStrokeCircle(ctx, 15, -5.5, 4, isWindy ? '#38BDF8' : THEME.characters.mobEyeDark, INK, 1.3);
-      fillStrokeCircle(ctx, 23, -5.5, 3.6, isWindy ? '#38BDF8' : THEME.characters.mobEyeDark, INK, 1.3);
-    } else {
-      // Tunnel Bear
-      fillStrokeCircle(ctx, -23, -42, 12, bodyFill, INK, 2);
-      fillStrokeCircle(ctx, 23, -42, 12, bodyFill, INK, 2);
-      fillStrokeRoundRect(ctx, -33, -25, 66, 60, 24, bodyFill, INK, 2.2);
-      fillStrokeRoundRect(ctx, -25, -45, 50, 44, 19, bodyFill, INK, 2.2);
-      fillStrokeEllipse(ctx, 0, -16, 13.5, 9.5, 0, THEME.characters.tunnelBearSnout, INK, 1.6);
-      fillStrokeCircle(ctx, -9, -28, 4.2, THEME.characters.tunnelBearEyes, INK, 1.2);
-      fillStrokeCircle(ctx, 9, -28, 4.2, THEME.characters.tunnelBearEyes, INK, 1.2);
+      // Heavy stone/slate torso & gauntlets
+      fillStrokeRoundRect(ctx, -40, 2, 16, 30, 6, '#1E293B', INK, 2);
+      fillStrokeRoundRect(ctx, 24, 2, 16, 30, 6, '#1E293B', INK, 2);
+      fillStrokeRoundRect(ctx, -30, -20, 60, 52, 12, bodyFill, INK, 2.2);
+      // Glowing chest rune core
+      fillStrokeCircle(ctx, 0, 5, 11.5, '#0F172A', '#38BDF8', 2);
+      fillStrokeCircle(ctx, 0, 5, 6.2, boss.phase === 2 ? '#FB7185' : '#7DD3FC', '#E0F2FE', 1);
+      // Faceted stone helm + glowing visor eyes
+      fillStrokeRoundRect(ctx, -22, -46, 44, 30, 9, bodyFill, INK, 2.2);
+      fillStrokeRoundRect(ctx, -15, -36, 30, 9, 4, '#0F172A', '#38BDF8', 1.4);
+      fillStrokeCircle(ctx, -7, -31.5, 3, boss.phase === 2 ? '#F43F5E' : '#38BDF8', INK, 0.9);
+      fillStrokeCircle(ctx, 7, -31.5, 3, boss.phase === 2 ? '#F43F5E' : '#38BDF8', INK, 0.9);
     }
 
     ctx.restore();
 
     ctx.font = '900 12px "Rubik", sans-serif';
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     ctx.strokeStyle = THEME.characters.bearNameStroke;
     ctx.lineWidth = 3.6;
     const label = `${def.name} (Ур. ${boss.level}${boss.phase === 2 ? ' · Ф2' : ''})`;
-    ctx.strokeText(label, 0, -70);
+    const labelW = ctx.measureText(label).width;
+    ctx.strokeText(label, -9, -70);
     ctx.fillStyle = boss.phase === 2 ? '#FCA5A5' : def.accentColor;
-    ctx.fillText(label, 0, -70);
+    ctx.fillText(label, -9, -70);
+
+    const bossInfoX = labelW * 0.5 + 5;
+    const bossInfoY = -70;
+    fillStrokeCircle(ctx, bossInfoX, bossInfoY, 9.5, '#F5ECD8', INK, 1.6);
+    ctx.fillStyle = '#1E160F';
+    ctx.font = '900 11px "Rubik", sans-serif';
+    ctx.fillText('i', bossInfoX, bossInfoY + 0.5);
+    frameEntityHotspots.push({
+      x: boss.x + bossInfoX,
+      y: boss.y + bossInfoY,
+      r: 11,
+      kind: boss.kind,
+      isBoss: true,
+      level: boss.level,
+    });
 
     ctx.restore();
   }

@@ -1043,11 +1043,4 @@ export const BUFF_META: Record<
     maxStacks: 1,
     durationSec: 75,
   },
-  beesmas_cheer: {
-    label: 'Праздник Beesmas',
-    shortDesc: '+20% всей пыльцы и +30% скорости конвертации',
-    color: '#EF4444',
-    maxStacks: 1,
-    durationSec: 180,
-  },
 };

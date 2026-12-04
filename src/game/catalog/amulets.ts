@@ -3,6 +3,7 @@ import type {
   AntAmuletTierDef,
   CogAmuletTierDef,
   KingBeetleAmuletTierDef,
+  ShellAmuletTierDef,
   StarAmuletTierDef,
   StickBugAmuletTierDef,
 } from '../types';
@@ -71,12 +72,22 @@ export const AMULET_META: Record<AmuletKind, AmuletCatalogMeta> = {
     color: '#DC2626',
     accentColor: '#FCA5A5',
   },
+  shell: {
+    kind: 'shell',
+    name: 'Панцирный амулет босса',
+    shortName: 'Панцирный',
+    description:
+      'Выпадает за победы над боссами пасеки (Улитка, Краб, Голем, Мондо, Командир). Даёт броню, вместимость и конвертацию.',
+    color: '#10B981',
+    accentColor: '#A3E635',
+  },
 };
 
 export const AMULET_KINDS: AmuletKind[] = [
   'star',
   'moon',
   'king_beetle',
+  'shell',
   'stick_bug',
   'cog',
   'ant',
@@ -459,6 +470,68 @@ export const ANT_AMULET_TIERS: AntAmuletTierDef[] = [
       redPollenBonus: 0.34,
       bluePollenBonus: 0.26,
       convertBonus: 0.25,
+    },
+  },
+];
+
+export const SHELL_AMULET_TIERS: ShellAmuletTierDef[] = [
+  {
+    tier: 1,
+    name: 'Бронзовый панцирный амулет',
+    color: '#D97706',
+    baseBonuses: {
+      defenseBonus: 0.05,
+      capacityBonus: 0.08,
+      convertBonus: 0.1,
+    },
+  },
+  {
+    tier: 2,
+    name: 'Серебряный панцирный амулет',
+    color: '#94A3B8',
+    baseBonuses: {
+      defenseBonus: 0.08,
+      capacityBonus: 0.15,
+      convertBonus: 0.18,
+      pollenBonus: 0.06,
+    },
+  },
+  {
+    tier: 3,
+    name: 'Золотой панцирный амулет',
+    color: '#FACC15',
+    baseBonuses: {
+      defenseBonus: 0.11,
+      capacityBonus: 0.24,
+      convertBonus: 0.28,
+      pollenBonus: 0.12,
+      attackBonus: 0.08,
+    },
+  },
+  {
+    tier: 4,
+    name: 'Алмазный панцирный амулет',
+    color: '#38BDF8',
+    baseBonuses: {
+      defenseBonus: 0.14,
+      capacityBonus: 0.36,
+      convertBonus: 0.4,
+      pollenBonus: 0.18,
+      attackBonus: 0.14,
+      instantConvertRatio: 0.04,
+    },
+  },
+  {
+    tier: 5,
+    name: 'Высший панцирный амулет',
+    color: '#10B981',
+    baseBonuses: {
+      defenseBonus: 0.18,
+      capacityBonus: 0.52,
+      convertBonus: 0.55,
+      pollenBonus: 0.26,
+      attackBonus: 0.22,
+      instantConvertRatio: 0.07,
     },
   },
 ];

@@ -50,8 +50,6 @@ function getCoreMilestoneMetric(
     case 'field_explorer_10':
     case 'field_master_17':
       return (state.discoveredFields ?? []).length;
-    case 'quest_helper_10':
-      return Math.floor(state.stats.questsCompleted ?? 0);
     case 'boss_hunter_5':
       return Math.floor(state.stats.bossesDefeated ?? 0);
     case 'nectar_keeper':

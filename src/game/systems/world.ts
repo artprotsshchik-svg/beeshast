@@ -1,12 +1,9 @@
 import {
-  DISPENSER_BY_ID,
   FIELD_BY_ID,
   FIELDS,
   MOUNTAIN_ZONE_TIERS,
 } from '../catalog';
 import type {
-  ConsumableItemId,
-  DispenserId,
   FieldDef,
   FieldId,
   FlowerSpecialType,
@@ -14,9 +11,6 @@ import type {
   MountainZoneTierDef,
   PollenColor,
 } from '../types';
-import { formatNum } from './format';
-import { addInventoryItem } from './items';
-import { clampNowMs, getRemainingSeconds } from './realtime';
 
 export function getField(fieldId: FieldId): FieldDef {
   return FIELDS.find((f) => f.id === fieldId) ?? FIELDS[0];
@@ -125,189 +119,6 @@ export function sampleFlowerSpecialType(
   if (rng < goldenChance + buffChance + richChance) return 'rich';
   return 'normal';
 }
-
-export function getDispenserStatus(
-  state: GameSaveState,
-  dispenserId: DispenserId,
-  nowMs = Date.now(),
-): { ready: boolean; remainingSec: number } {
-  const def = DISPENSER_BY_ID[dispenserId];
-  const lastMs = state.dispenserLastClaim?.[dispenserId] ?? 0;
-  if (!def || lastMs <= 0) {
-    return { ready: true, remainingSec: 0 };
-  }
-  const remainingSec = getRemainingSeconds(lastMs, def.cooldownSec, nowMs);
-  return { ready: remainingSec <= 0, remainingSec };
-}
-
-export function claimDispenser(
-  state: GameSaveState,
-  dispenserId: DispenserId,
-  nowMs = Date.now(),
-  rng = Math.random(),
-): {
-  ok: boolean;
-  remainingSec: number;
-  rewardText: string;
-  boostedFieldId?: FieldId;
-  grantHaste?: boolean;
-  state: GameSaveState;
-} {
-  const safeNowMs = clampNowMs(nowMs, 0);
-  const status = getDispenserStatus(state, dispenserId, safeNowMs);
-  if (!status.ready) {
-    return {
-      ok: false,
-      remainingSec: status.remainingSec,
-      rewardText: '',
-      state,
-    };
-  }
-
-  let next: GameSaveState = {
-    ...state,
-    dispenserLastClaim: {
-      ...state.dispenserLastClaim,
-      [dispenserId]: safeNowMs,
-    },
-  };
-
-  if (dispenserId === 'honey_dispenser') {
-    const amount = Math.round(150 + state.bees.length * 75 + state.stats.totalHoney * 0.03);
-    next = {
-      ...next,
-      honey: next.honey + amount,
-      stats: {
-        ...next.stats,
-        totalHoney: next.stats.totalHoney + amount,
-        runHoney: (next.stats.runHoney ?? 0) + amount,
-      },
-    };
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: `+${formatNum(amount)} мёда`,
-      state: next,
-    };
-  }
-
-  if (dispenserId === 'treat_dispenser') {
-    const treatsAdd = 5 + state.bees.length * 2;
-    const berryKeys: ConsumableItemId[] = ['strawberry', 'blueberry', 'pineapple'];
-    const berry = berryKeys[Math.floor(rng * berryKeys.length) % berryKeys.length];
-    next = addInventoryItem(next, 'treat', treatsAdd);
-    next = addInventoryItem(next, berry, 2);
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: `+${treatsAdd} угощений и +2 ягоды`,
-      state: next,
-    };
-  }
-
-
-  if (dispenserId === 'glue_dispenser') {
-    const glueAdd = 1 + Math.floor(state.bees.length / 15);
-    const gumAdd = 3 + Math.floor(state.bees.length / 3);
-    next = addInventoryItem(next, 'glue', glueAdd);
-    next = addInventoryItem(next, 'gumdrops', gumAdd);
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: `+${glueAdd} Клея и +${gumAdd} Жвачных конфет!`,
-      state: next,
-    };
-  }
-
-  if (dispenserId === 'royal_jelly_dispenser') {
-    const rjAdd = 1 + Math.floor(state.bees.length / 18);
-    const honeyAdd = Math.round(120 + state.bees.length * 45);
-    next = addInventoryItem(next, 'royal_jelly', rjAdd);
-    next = {
-      ...next,
-      honey: next.honey + honeyAdd,
-      stats: {
-        ...next.stats,
-        totalHoney: next.stats.totalHoney + honeyAdd,
-        runHoney: (next.stats.runHoney ?? 0) + honeyAdd,
-      },
-    };
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: `+${rjAdd} Королевского желе и +${formatNum(honeyAdd)} мёда!`,
-      state: next,
-    };
-  }
-
-  if (dispenserId === 'strawberry_dispenser') {
-    const berryAdd = 4 + Math.floor(state.bees.length / 3);
-    const bonusExtract = state.bees.length >= 10 || rng < 0.35;
-    next = addInventoryItem(next, 'strawberry', berryAdd);
-    if (bonusExtract) {
-      next = addInventoryItem(next, 'red_extract', 1);
-    }
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: bonusExtract
-        ? `+${berryAdd} Клубники и +1 Красный экстракт!`
-        : `+${berryAdd} Клубники!`,
-      state: next,
-    };
-  }
-
-  if (dispenserId === 'blueberry_dispenser') {
-    const berryAdd = 4 + Math.floor(state.bees.length / 3);
-    const bonusExtract = state.bees.length >= 10 || rng < 0.35;
-    next = addInventoryItem(next, 'blueberry', berryAdd);
-    if (bonusExtract) {
-      next = addInventoryItem(next, 'blue_extract', 1);
-    }
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: bonusExtract
-        ? `+${berryAdd} Черники и +1 Синий экстракт!`
-        : `+${berryAdd} Черники!`,
-      state: next,
-    };
-  }
-
-  if (dispenserId === 'coconut_dispenser') {
-    const honeyAdd = Math.round(500 + state.bees.length * 140 + state.stats.totalHoney * 0.02);
-    next = addInventoryItem(next, 'tropical_drink', 1);
-    next = {
-      ...next,
-      honey: next.honey + honeyAdd,
-      stats: {
-        ...next.stats,
-        totalHoney: next.stats.totalHoney + honeyAdd,
-        runHoney: (next.stats.runHoney ?? 0) + honeyAdd,
-      },
-    };
-    return {
-      ok: true,
-      remainingSec: 0,
-      rewardText: `+1 Тропический напиток и +${formatNum(honeyAdd)} мёда!`,
-      state: next,
-    };
-  }
-
-  const ticketsAdd = 2 + Math.floor(state.bees.length / 6);
-  next = {
-    ...next,
-    tickets: next.tickets + ticketsAdd,
-  };
-  return {
-    ok: true,
-    remainingSec: 0,
-    rewardText: `+${ticketsAdd} билетов и Ускорение!`,
-    grantHaste: true,
-    state: next,
-  };
-}
-
 
 export function canTeleportToField(
   state: GameSaveState,

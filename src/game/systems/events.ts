@@ -1,5 +1,4 @@
 import {
-  BEESMAS_GIFT_COOLDOWN_SEC,
   BEE_SPECIES,
   FIELDS,
   GUMDROP_RAIN_COOLDOWN_SEC,
@@ -15,7 +14,6 @@ import {
   STICK_BUG_BASE_HP,
   STICK_BUG_COOLDOWN_SEC,
   STICK_BUG_REQUIRED_BEES,
-  WINDY_WILD_SCHEDULER_SEC,
 } from '../catalog';
 import type {
   FieldDef,
@@ -522,149 +520,6 @@ export function computeGumdropDropReward(
   };
 }
 
-export function isBeesmasSeason(nowMs = Date.now()): boolean {
-  const d = new Date(nowMs);
-  const month = d.getUTCMonth(); // 0 = Jan, 11 = Dec
-  return month === 11 || month === 0;
-}
-
-export function isBeesmasActive(state: GameSaveState, nowMs = Date.now()): boolean {
-  if (typeof state.events?.beesmasEnabled === 'boolean') {
-    return state.events.beesmasEnabled;
-  }
-  return isBeesmasSeason(nowMs);
-}
-
-export function toggleBeesmasMode(
-  state: GameSaveState,
-  enabled?: boolean,
-  nowMs = Date.now(),
-): GameSaveState {
-  const current = isBeesmasActive(state, nowMs);
-  const nextEnabled = typeof enabled === 'boolean' ? enabled : !current;
-  return {
-    ...state,
-    events: {
-      ...(state.events ?? {}),
-      beesmasEnabled: nextEnabled,
-    },
-  };
-}
-
-export function getBeesmasGiftCooldownRemainingSec(
-  state: GameSaveState,
-  nowMs = Date.now(),
-): number {
-  return getRemainingSeconds(
-    state.events?.lastBeesmasGiftAtMs,
-    BEESMAS_GIFT_COOLDOWN_SEC,
-    nowMs,
-  );
-}
-
-export function canClaimBeesmasGift(
-  state: GameSaveState,
-  nowMs = Date.now(),
-): { ok: boolean; reason?: 'inactive' | 'cooldown'; remainingSec: number } {
-  const remainingSec = getBeesmasGiftCooldownRemainingSec(state, nowMs);
-  if (!isBeesmasActive(state, nowMs)) {
-    return { ok: false, reason: 'inactive', remainingSec };
-  }
-  if (!isCooldownReady(state.events?.lastBeesmasGiftAtMs, BEESMAS_GIFT_COOLDOWN_SEC, nowMs)) {
-    return { ok: false, reason: 'cooldown', remainingSec };
-  }
-  return { ok: true, remainingSec: 0 };
-}
-
-export interface BeesmasGiftSummary {
-  honey: number;
-  treats: number;
-  tickets: number;
-  giftedFestiveBee: boolean;
-  items: Array<{ itemId: ItemId; count: number }>;
-}
-
-export function claimBeesmasGiftSave(
-  state: GameSaveState,
-  nowMs = Date.now(),
-  rng = Math.random(),
-): {
-  ok: boolean;
-  reason?: 'inactive' | 'cooldown';
-  state: GameSaveState;
-  summary?: BeesmasGiftSummary;
-} {
-  const check = canClaimBeesmasGift(state, nowMs);
-  if (!check.ok) {
-    return { ok: false, reason: check.reason, state };
-  }
-  const safeRng = Math.max(0, Math.min(0.999999, rng));
-  const scale = 1 + Math.max(0, state.bees.length - 1) * 0.12;
-  const honey = Math.round(450 * scale);
-  const treats = Math.max(6, Math.round(8 + state.bees.length * 0.5));
-  const tickets = 5;
-
-  const hasFestive =
-    state.bees.some((b) => b.speciesId === 'festive') ||
-    (state.purchasedEventBees ?? []).includes('festive');
-  const canPlaceFestive = !hasFestive && state.bees.length < state.hiveSlots;
-
-  const items: Array<{ itemId: ItemId; count: number }> = [
-    { itemId: 'magic_bean', count: 1 },
-    { itemId: safeRng > 0.72 ? 'diamond_egg' : 'gold_egg', count: 1 },
-  ];
-  if (!canPlaceFestive) {
-    items.push({ itemId: hasFestive ? 'star_jelly' : 'royal_jelly', count: 1 });
-  }
-
-  let next = addDirectHoney(state, honey);
-  next = addInventoryItem(next, 'treat', treats);
-  for (const drop of items) {
-    next = addInventoryItem(next, drop.itemId, drop.count);
-  }
-
-  const nextBees = canPlaceFestive
-    ? [
-        ...next.bees,
-        {
-          uid: `bee-festive-${Math.floor(clampNowMs(nowMs, 0) / 1000)}`,
-          speciesId: 'festive' as const,
-          level: 1,
-          xp: 0,
-        },
-      ]
-    : next.bees;
-
-  const nextPurchasedEvent =
-    canPlaceFestive && !(next.purchasedEventBees ?? []).includes('festive')
-      ? [...(next.purchasedEventBees ?? []), 'festive' as const]
-      : next.purchasedEventBees;
-
-  const stamp = clampNowMs(nowMs, next.lastSavedAtMs ?? 0);
-  next = {
-    ...next,
-    tickets: next.tickets + tickets,
-    bees: nextBees,
-    purchasedEventBees: nextPurchasedEvent,
-    events: {
-      ...(next.events ?? {}),
-      lastBeesmasGiftAtMs: stamp,
-    },
-  };
-
-  return {
-    ok: true,
-    state: next,
-    summary: {
-      honey,
-      treats,
-      tickets,
-      giftedFestiveBee: canPlaceFestive,
-      items,
-    },
-  };
-}
-
 export interface ActiveWorldEventFlags {
   sproutActive?: boolean;
   sproutRemainingSec?: number;
@@ -672,7 +527,6 @@ export interface ActiveWorldEventFlags {
   meteorShowerRemainingSec?: number;
   gumdropRainRemainingSec?: number;
   stickBugRemainingSec?: number;
-  windyBeeActive?: boolean;
   mondoChickActive?: boolean;
 }
 
@@ -691,11 +545,6 @@ export function getScheduledEventsStatus(
   const meteorRem = getMeteorShowerCooldownRemainingSec(state, nowMs);
   const gumdropRem = getGumdropRainCooldownRemainingSec(state, nowMs);
   const stickRem = getStickBugCooldownRemainingSec(state, nowMs);
-  const windyRem = getRemainingSeconds(
-    state.events?.lastWindyAtMs,
-    WINDY_WILD_SCHEDULER_SEC,
-    nowMs,
-  );
   const mondoRem = getRemainingSeconds(
     state.events?.lastMondoAtMs,
     MONDO_CHICK_SCHEDULER_SEC,
@@ -774,18 +623,6 @@ export function getScheduledEventsStatus(
       activeRemainingSec: activeFlags.stickBugRemainingSec ?? 0,
       intervalSec: STICK_BUG_COOLDOWN_SEC,
       color: '#84CC16',
-    },
-    {
-      id: 'windy_bee',
-      name: 'Дикая Ветреная пчела',
-      unlocked: beesCount >= 15,
-      unlockHint: 'От 15 пчёл',
-      active: Boolean(activeFlags.windyBeeActive),
-      ready: beesCount >= 15 && !activeFlags.windyBeeActive && windyRem <= 0,
-      remainingCooldownSec: windyRem,
-      activeRemainingSec: 0,
-      intervalSec: WINDY_WILD_SCHEDULER_SEC,
-      color: '#7DD3FC',
     },
     {
       id: 'mondo_chick',

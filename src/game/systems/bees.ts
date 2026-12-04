@@ -38,7 +38,6 @@ import type {
   SynergyDef,
 } from '../types';
 import { addInventoryItem, consumeInventoryItem, getItemCount } from './items';
-import { recordQuestProgress } from './quests';
 
 export function getGiftedBonuses(bees: OwnedBee[]): GiftedBonuses {
   const unique = new Set<BeeSpeciesId>();
@@ -241,10 +240,108 @@ export function getBeeFlowerColorMultiplier(
   return beeColor === flowerColor ? 1.5 : 1.0;
 }
 
+export function getEffectiveBeeSlot(bee: OwnedBee, fallbackIndex = 0): number {
+  if (
+    typeof bee.hiveSlot === 'number' &&
+    Number.isFinite(bee.hiveSlot) &&
+    bee.hiveSlot >= 0 &&
+    bee.hiveSlot < MAX_HIVE_SLOTS
+  ) {
+    return Math.floor(bee.hiveSlot);
+  }
+  return Math.max(0, Math.min(MAX_HIVE_SLOTS - 1, Math.floor(fallbackIndex)));
+}
+
+export function getHiveSlotMap(
+  bees: OwnedBee[],
+  totalSlots = MAX_HIVE_SLOTS,
+): Array<OwnedBee | null> {
+  const limit = Math.max(1, Math.min(MAX_HIVE_SLOTS, Math.floor(totalSlots)));
+  const grid: Array<OwnedBee | null> = Array(limit).fill(null);
+  const unassigned: OwnedBee[] = [];
+
+  bees.forEach((b) => {
+    const candidate =
+      typeof b.hiveSlot === 'number' &&
+      Number.isFinite(b.hiveSlot) &&
+      b.hiveSlot >= 0 &&
+      b.hiveSlot < limit
+        ? Math.floor(b.hiveSlot)
+        : -1;
+    if (candidate >= 0 && grid[candidate] === null) {
+      grid[candidate] = b;
+    } else {
+      unassigned.push(b);
+    }
+  });
+
+  let cursor = 0;
+  for (const b of unassigned) {
+    while (cursor < limit && grid[cursor] !== null) {
+      cursor += 1;
+    }
+    if (cursor < limit) {
+      grid[cursor] = b;
+      cursor += 1;
+    }
+  }
+  return grid;
+}
+
+export function getFirstEmptyHiveSlot(
+  bees: OwnedBee[],
+  hiveSlots: number,
+): number | null {
+  const limit = Math.max(1, Math.min(MAX_HIVE_SLOTS, Math.floor(hiveSlots)));
+  const map = getHiveSlotMap(bees, limit);
+  const idx = map.findIndex((cell) => cell === null);
+  return idx >= 0 ? idx : null;
+}
+
+export function moveBeeToHiveSlot(
+  state: GameSaveState,
+  beeUid: string,
+  targetSlot: number,
+): { ok: boolean; swapped?: boolean; state: GameSaveState } {
+  const cleanSlot = Math.floor(targetSlot);
+  if (!Number.isFinite(cleanSlot) || cleanSlot < 0 || cleanSlot >= state.hiveSlots) {
+    return { ok: false, state };
+  }
+  const slotMap = getHiveSlotMap(state.bees, state.hiveSlots);
+  const currentSlot = slotMap.findIndex((b) => b?.uid === beeUid);
+  if (currentSlot < 0 || currentSlot === cleanSlot) {
+    return { ok: false, state };
+  }
+  const movingBee = slotMap[currentSlot];
+  if (!movingBee) return { ok: false, state };
+  const occupant = slotMap[cleanSlot];
+
+  const nextBees = state.bees.map((b, idx) => {
+    const resolvedSlot = slotMap.findIndex((entry) => entry?.uid === b.uid);
+    const baseSlot = resolvedSlot >= 0 ? resolvedSlot : getEffectiveBeeSlot(b, idx);
+    if (b.uid === movingBee.uid) {
+      return { ...b, hiveSlot: cleanSlot };
+    }
+    if (occupant && b.uid === occupant.uid) {
+      return { ...b, hiveSlot: currentSlot };
+    }
+    return b.hiveSlot === baseSlot ? b : { ...b, hiveSlot: baseSlot };
+  });
+
+  return {
+    ok: true,
+    swapped: Boolean(occupant),
+    state: {
+      ...state,
+      bees: nextBees,
+    },
+  };
+}
+
 export function getHiveSlotCost(currentSlots: number): number {
   if (currentSlots >= MAX_HIVE_SLOTS) return Infinity;
   const bought = Math.max(0, currentSlots - INITIAL_HIVE_SLOTS);
-  return Math.round(140 * Math.pow(1.26, bought));
+  return Math.round(180 * Math.pow(1.135, bought));
 }
 
 export function buyHiveSlot(
@@ -384,11 +481,19 @@ export function buyOrPlaceEventBee(
   }
 
   const nowMs = options?.nowMs ?? Date.now();
+  const replacedIdx = validReplace
+    ? nextState.bees.findIndex((b) => b.uid === replaceUid)
+    : -1;
+  const targetSlot =
+    replacedIdx >= 0
+      ? getEffectiveBeeSlot(nextState.bees[replacedIdx], replacedIdx)
+      : (getFirstEmptyHiveSlot(nextState.bees, nextState.hiveSlots) ?? nextState.bees.length);
   const newBee: OwnedBee = {
     uid: `bee-ev-${nowMs}-${nextState.bees.length + 1}-${speciesId}`,
     speciesId,
     level: 1,
     xp: 0,
+    hiveSlot: targetSlot,
   };
 
   const nextBees = validReplace
@@ -440,16 +545,22 @@ export function buyAndHatchEgg(
   }
 
   const rolled = rollBeeFromEgg(eggId, rngRarity, rngSpecies, rngGifted);
+  const replacedIdx = replaceUid ? state.bees.findIndex((b) => b.uid === replaceUid) : -1;
+  const targetSlot =
+    replacedIdx >= 0
+      ? getEffectiveBeeSlot(state.bees[replacedIdx], replacedIdx)
+      : (getFirstEmptyHiveSlot(state.bees, state.hiveSlots) ?? state.bees.length);
   const newBee: OwnedBee = {
     uid: `bee-${nowMs}-${state.bees.length + 1}-${rolled.species.id}-${Math.floor(rngSpecies * 1000)}`,
     speciesId: rolled.species.id,
     level: 1,
     xp: 0,
+    hiveSlot: targetSlot,
     ...(rolled.gifted ? { gifted: true } : {}),
   };
 
   const nextBees =
-    replaceUid && state.bees.some((b) => b.uid === replaceUid)
+    replacedIdx >= 0
       ? state.bees.map((b) => (b.uid === replaceUid ? newBee : b))
       : [...state.bees, newBee];
 
@@ -501,16 +612,25 @@ export function hatchInventoryEgg(
   }
 
   const rolled = rollBeeFromEgg(eggId, rngRarity, rngSpecies, rngGifted);
+  const replacedIdx = replaceUid
+    ? consumed.state.bees.findIndex((b) => b.uid === replaceUid)
+    : -1;
+  const targetSlot =
+    replacedIdx >= 0
+      ? getEffectiveBeeSlot(consumed.state.bees[replacedIdx], replacedIdx)
+      : (getFirstEmptyHiveSlot(consumed.state.bees, consumed.state.hiveSlots) ??
+        consumed.state.bees.length);
   const newBee: OwnedBee = {
     uid: `bee-${nowMs}-${consumed.state.bees.length + 1}-${rolled.species.id}-${Math.floor(rngSpecies * 1000)}`,
     speciesId: rolled.species.id,
     level: 1,
     xp: 0,
+    hiveSlot: targetSlot,
     ...(rolled.gifted ? { gifted: true } : {}),
   };
 
   const nextBees =
-    replaceUid && consumed.state.bees.some((b) => b.uid === replaceUid)
+    replacedIdx >= 0
       ? consumed.state.bees.map((b) => (b.uid === replaceUid ? newBee : b))
       : [...consumed.state.bees, newBee];
 
@@ -645,7 +765,7 @@ export function feedBeeTreats(
     ok: true,
     treatsUsed: spent,
     levelsGained: curLevel - target.level,
-    state: recordQuestProgress(nextState, { treatsFed: spent }),
+    state: nextState,
   };
 }
 
@@ -761,13 +881,14 @@ export function transformBeeWithJelly(
     becameGifted,
     state: {
       ...consumed.state,
-      bees: consumed.state.bees.map((b) => {
+      bees: consumed.state.bees.map((b, idx) => {
         if (b.uid !== beeUid) return b;
         const nextBee: OwnedBee = {
           uid: b.uid,
           speciesId: newSpecies.id,
           level: b.level,
           xp: b.xp ?? 0,
+          hiveSlot: getEffectiveBeeSlot(b, idx),
           ...(b.mutation ? { mutation: b.mutation } : {}),
           ...(b.radioactive ? { radioactive: true } : {}),
           ...(becameGifted ? { gifted: true } : {}),

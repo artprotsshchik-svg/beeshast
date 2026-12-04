@@ -6,7 +6,6 @@ import {
   getFieldAt,
   getGatherCoefficient,
   isFieldGateOpen,
-  recordQuestProgress,
 } from '../logic';
 import { soundEngine } from '../audio';
 import type { FieldId, GameSaveState, PlacedSprinkler, PollenByColor } from '../types';
@@ -141,12 +140,7 @@ export class SprinklerController {
             field.pollenMult *
             colorBuff *
             fieldBoost;
-          const take = Math.min(f.pollen, want);
-          f.pollen -= take;
-          f.bounce = 0.75;
-          if (f.pollen <= 0.5) {
-            ctx.markFlowerHarvested(f, f.regrowDuration);
-          }
+          const take = ctx.harvestFlower(f, want, 1);
           batch[f.pollenColor] += take;
           hits++;
         }
@@ -158,13 +152,10 @@ export class SprinklerController {
         let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
         let added = 0;
         ctx.setSaveState((prev) => {
-          const res = addColoredPollenBatch(prev, batch);
+          const res = addColoredPollenBatch(prev, batch, ctx.getBuffs(), ctx.getElapsedSec());
           added = res.added;
           addedByColor = res.addedByColor;
-          return recordQuestProgress(res.state, {
-            fieldId: field.id,
-            pollenByColor: res.addedByColor,
-          });
+          return res.state;
         });
         if (added > 0) {
           ctx.addBackpackColors(addedByColor);

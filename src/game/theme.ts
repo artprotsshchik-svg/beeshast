@@ -265,7 +265,6 @@ export const THEME = {
     coconutMeat: '#FFFBEB',
     mondoCrown: '#FDE047',
     viciousSpike: '#F43F5E',
-    windySwirl: '#E0F2FE',
     beeGiftedAuraStroke: 'rgba(253, 224, 71, 0.85)',
     beeGiftedAuraFill: 'rgba(253, 224, 71, 0.2)',
     beeRoyalAura: 'rgba(34, 211, 238, 0.28)',
@@ -320,7 +319,5 @@ export const THEME = {
     meteorGlow: '#F5D0FE',
     meteorRing: 'rgba(192, 132, 252, 0.85)',
     gumdropPalette: ['#F472B6', '#4ADE80', '#38BDF8', '#FACC15', '#C084FC'] as const,
-    beesmasSnow: 'rgba(255, 255, 255, 0.78)',
-    beesmasTint: 'rgba(186, 230, 253, 0.08)',
   },
 } as const;

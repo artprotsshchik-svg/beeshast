@@ -120,18 +120,18 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
         </div>
 
         {/* Status bar */}
-        <div className="px-5 py-2.5 bg-[#FAF8F4] border-b border-[#EFEAE0] flex flex-wrap items-center justify-between gap-2 text-xs font-display font-bold text-[#5F5246]">
+        <div className="px-5 py-2.5 bg-[#F7EFE0] border-b border-[#BFA882] flex flex-wrap items-center justify-between gap-2 text-[13px] font-display font-bold text-[#4A3E31]">
           <span className="font-num">
             Попыток осталось:{' '}
             <span
               className={
-                triesLeft <= 2 ? 'text-rose-600 font-extrabold' : 'text-emerald-700 font-extrabold'
+                triesLeft <= 2 ? 'text-[#B91C1C] font-extrabold' : 'text-[#046C4E] font-extrabold'
               }
             >
               {triesLeft}/{tier.maxTries}
             </span>
           </span>
-          <span className="font-num text-[#1E1813]">
+          <span className="font-num text-[#1A130C]">
             Найдено пар: {matchedRewards.length}/{tier.pairsCount}
           </span>
         </div>
@@ -152,7 +152,7 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
                     isMatched
                       ? 'bg-[#ECFDF5] border-emerald-400 shadow-[0_2px_6px_rgba(16,185,129,0.16)]'
                       : isFlipped
-                        ? 'bg-white border-[#D6CBB8] shadow-[0_2px_6px_rgba(30,24,19,0.06)]'
+                        ? 'bg-[#F5ECD8] border-[#CBB796] shadow-[0_2px_6px_rgba(30,24,19,0.06)]'
                         : 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] border-amber-500 hover:brightness-105 shadow-[0_2px_6px_rgba(245,158,11,0.28)] active:translate-y-0.5'
                   }`}
                 >
@@ -162,7 +162,7 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
                         className="w-3.5 h-3.5 rounded-full border border-black/15 mb-1 shrink-0"
                         style={{ backgroundColor: card.reward.color }}
                       />
-                      <span className="text-[10px] sm:text-[11px] font-display font-bold text-[#1E1813] leading-tight line-clamp-2">
+                      <span className="text-xs sm:text-[13px] font-display font-bold text-[#1A130C] leading-tight line-clamp-2">
                         {card.reward.label}
                       </span>
                     </>
@@ -176,12 +176,12 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
 
           {/* Collected Rewards */}
           <div className="mt-4 p-3.5 rounded-2xl sheet-card">
-            <div className="text-xs font-display font-bold text-[#1E1813] flex items-center gap-1.5 mb-2">
-              <Gift className="w-4 h-4 text-amber-500" />
+            <div className="text-[13px] font-display font-bold text-[#1A130C] flex items-center gap-1.5 mb-2">
+              <Gift className="w-4 h-4 text-[#8A4200]" />
               <span>Добытые призы ({matchedRewards.length})</span>
             </div>
             {matchedRewards.length === 0 ? (
-              <div className="text-[11px] font-medium text-[#6B5E50]">
+              <div className="text-[13px] font-medium text-[#4A3E31]">
                 Открывайте по 2 одинаковые карточки, чтобы забрать предметы и билеты.
               </div>
             ) : (
@@ -189,8 +189,8 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
                 {matchedRewards.map((r, idx) => (
                   <span
                     key={`${r.itemId}-${idx}`}
-                    className="px-2 py-0.5 rounded-lg border text-[11px] font-display font-bold text-[#1E1813] bg-[#FAF8F4]"
-                    style={{ borderColor: `${r.color}88` }}
+                    className="px-2.5 py-0.5 rounded-lg border text-xs font-display font-bold text-[#1A130C] bg-[#FAF6ED]"
+                    style={{ borderColor: r.color }}
                   >
                     +{r.label}
                   </span>
@@ -203,10 +203,10 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
             <button
               type="button"
               onClick={finalizeAndClose}
-              className={`px-4 py-2 rounded-xl font-display font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-[transform,filter,background-color] duration-150 ${
+              className={`px-4 py-2 rounded-xl font-display font-bold text-[13px] inline-flex items-center gap-1.5 cursor-pointer transition-[transform,filter,background-color] duration-150 ${
                 gameOver
-                  ? 'bss-gloss bg-gradient-to-b from-[#4ADE80] to-[#16A34A] hover:brightness-105 border border-[#14532D]/40 text-white shadow-[0_2px_8px_rgba(16,185,129,0.25)] active:translate-y-0.5'
-                  : 'bg-white hover:bg-[#EFEAE0] text-[#1E1813] border border-[#D9CEB9]'
+                  ? 'bss-gloss bg-gradient-to-b from-[#16A34A] to-[#15803D] hover:brightness-105 border border-[#064E3B] text-white shadow-[0_2px_8px_rgba(4,108,78,0.28)] active:translate-y-0.5'
+                  : 'bg-[#F7EFE0] hover:bg-[#EADCC4] text-[#1A130C] border border-[#BFA882]'
               }`}
             >
               <Check className="w-4 h-4" />

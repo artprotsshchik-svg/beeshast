@@ -1,6 +1,4 @@
 import type {
-  DispenserDef,
-  DispenserId,
   FieldDef,
   FieldId,
   MountainZoneTierDef,
@@ -459,106 +457,6 @@ export const FIELD_BY_ID: Record<FieldId, FieldDef> = FIELDS.reduce(
   },
   {} as Record<FieldId, FieldDef>,
 );
-
-export const DISPENSERS: DispenserDef[] = [
-  {
-    id: 'honey_dispenser',
-    name: 'Медовый диспенсер',
-    shortName: 'Мёд/час',
-    description: 'Выдаёт бесплатную порцию мёда раз в 60 минут.',
-    cooldownSec: 3600,
-    x: -225,
-    y: -255,
-    color: '#F59E0B',
-    accentColor: '#FEF08A',
-  },
-  {
-    id: 'treat_dispenser',
-    name: 'Раздатчик угощений',
-    shortName: 'Угощения',
-    description: 'Выдаёт угощения и ягоды для роя раз в 30 минут.',
-    cooldownSec: 1800,
-    x: 225,
-    y: -255,
-    color: '#34D399',
-    accentColor: '#A7F3D0',
-  },
-  {
-    id: 'ticket_clock',
-    name: 'Часы богатства',
-    shortName: 'Билеты',
-    description: 'Выдаёт билеты и ускорение раз в 60 минут.',
-    cooldownSec: 3600,
-    x: -225,
-    y: 105,
-    color: '#C084FC',
-    accentColor: '#F3E8FF',
-  },
-  {
-    id: 'glue_dispenser',
-    name: 'Раздатчик клея',
-    shortName: 'Клей',
-    description: 'Выдаёт Клей и Жвачные конфеты (зависит от значков, раз в 60 мин).',
-    cooldownSec: 3600, // BSS-approx
-    x: -475,
-    y: -110,
-    color: '#EC4899',
-    accentColor: '#FBCFE8',
-  },
-  {
-    id: 'royal_jelly_dispenser',
-    name: 'Раздатчик желе',
-    shortName: 'Желе',
-    description: 'Выдаёт Королевское желе и мёд раз в 60 минут.',
-    cooldownSec: 3600, // BSS-approx
-    x: 475,
-    y: -110,
-    color: '#9333EA',
-    accentColor: '#E9D5FF',
-  },
-  {
-    id: 'strawberry_dispenser',
-    name: 'Клубничный раздатчик',
-    shortName: 'Клубника',
-    description: 'Выдаёт Клубнику (и бонусный Красный экстракт) у Клубничного поля.',
-    cooldownSec: 2700, // BSS-approx
-    x: -2140,
-    y: -350,
-    color: '#F43F5E',
-    accentColor: '#FFE4E6',
-  },
-  {
-    id: 'blueberry_dispenser',
-    name: 'Черничный раздатчик',
-    shortName: 'Черника',
-    description: 'Выдаёт Чернику (и бонусный Синий экстракт) у Поля Синих цветов.',
-    cooldownSec: 2700, // BSS-approx
-    x: 780,
-    y: -640,
-    color: '#2563EB',
-    accentColor: '#DBEAFE',
-  },
-  {
-    id: 'coconut_dispenser',
-    name: 'Кокосовый раздатчик',
-    shortName: 'Кокосы',
-    description: 'Выдаёт Тропический напиток и кокосовый мёд у Кокосового поля.',
-    cooldownSec: 3600, // BSS-approx
-    x: -1780,
-    y: 2220,
-    color: '#D97706',
-    accentColor: '#FEF3C7',
-  },
-];
-
-export const DISPENSER_BY_ID: Record<DispenserId, DispenserDef> = DISPENSERS.reduce(
-  (acc, item) => {
-    acc[item.id] = item;
-    return acc;
-  },
-  {} as Record<DispenserId, DispenserDef>,
-);
-
 
 export const MOUNTAIN_ZONE_TIERS: MountainZoneTierDef[] = [
   {

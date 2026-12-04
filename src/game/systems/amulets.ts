@@ -7,6 +7,7 @@ import {
   KING_BEETLE_AMULET_TIERS,
   MOON_AMULET_CHARM_COST,
   MOON_AMULET_MAX_SCALE_ROLLS,
+  SHELL_AMULET_TIERS,
   STAR_AMULET_TIERS,
   STICK_BUG_AMULET_TIERS,
 } from '../catalog';
@@ -14,6 +15,9 @@ import type {
   AmuletBonuses,
   AmuletKind,
   AntAmuletTierDef,
+  BossAmuletDropOffer,
+  BossDef,
+  BossKind,
   CogAmuletTierDef,
   EquippedAmuletEntry,
   GameSaveState,
@@ -488,7 +492,7 @@ export function formatAmuletBonusesSummary(bonuses: Partial<AmuletBonuses>): str
   if (bonuses.redPollenBonus) parts.push(`+${Math.round(bonuses.redPollenBonus * 100)}% красной`);
   if (bonuses.convertBonus) parts.push(`+${Math.round(bonuses.convertBonus * 100)}% конверт.`);
   if (bonuses.attackBonus) parts.push(`+${Math.round(bonuses.attackBonus * 100)}% атаки`);
-  if (bonuses.defenseBonus) parts.push(`+${Math.round(bonuses.defenseBonus * 100)}% защиты`);
+  if (bonuses.defenseBonus) parts.push(`+${Math.round(bonuses.defenseBonus * 100)}% брони`);
   if (bonuses.speedBonus) parts.push(`+${Math.round(bonuses.speedBonus * 100)}% скорости`);
   if (bonuses.critChanceBonus) parts.push(`+${Math.round(bonuses.critChanceBonus * 100)}% крит`);
   if (bonuses.critPowerBonus) parts.push(`+${Math.round(bonuses.critPowerBonus * 100)}% крит-силы`);
@@ -496,6 +500,176 @@ export function formatAmuletBonusesSummary(bonuses: Partial<AmuletBonuses>): str
     parts.push(`+${Math.round(bonuses.instantConvertRatio * 100)}% мгн. мёд`);
   }
   return parts.join(' · ') || 'Нет активных бонусов';
+}
+
+const BOSS_SHELL_BASE_TIER: Partial<Record<BossKind, number>> = {
+  commando_chick: 1,
+  tunnel_golem: 2,
+  vicious_bee: 2,
+  stump_snail: 3,
+  coconut_crab: 4,
+  mondo_chick: 5,
+};
+
+function roundStat(v: number): number {
+  return Math.round(v * 100) / 100;
+}
+
+export function rollBossAmuletDrop(
+  state: GameSaveState,
+  boss: BossDef,
+  bossLevel = 1,
+  rngColor = Math.random(),
+  rngPerk = Math.random(),
+  rngDrop = Math.random(),
+): BossAmuletDropOffer | null {
+  const safeLevel = Math.max(1, Math.floor(bossLevel));
+  const rCol = clampUnitRng(rngColor);
+  const rPerk = clampUnitRng(rngPerk);
+  const rDrop = clampUnitRng(rngDrop);
+
+  if (boss.kind === 'king_beetle') {
+    const kills = state.stats.bossesByKind?.king_beetle ?? 1;
+    let tierDef = KING_BEETLE_AMULET_TIERS[0];
+    const targetTier = Math.max(
+      kills >= 10 ? 4 : kills >= 6 ? 3 : kills >= 3 ? 2 : 1,
+      Math.min(4, Math.ceil(safeLevel / 3)),
+    );
+    for (const def of KING_BEETLE_AMULET_TIERS) {
+      if (def.tier <= targetTier) tierDef = def;
+    }
+
+    const colorKey =
+      rCol < 0.34 ? 'whitePollenBonus' : rCol < 0.67 ? 'bluePollenBonus' : 'redPollenBonus';
+    const colorVal = roundStat(0.08 + tierDef.tier * 0.04 + rPerk * 0.04);
+    const levelDefBonus = Math.min(0.05, (safeLevel - 1) * 0.01);
+    const bonuses: Partial<AmuletBonuses> = {
+      ...tierDef.baseBonuses,
+      defenseBonus: roundStat((tierDef.baseBonuses.defenseBonus ?? 0.05) + levelDefBonus),
+      [colorKey]: colorVal,
+    };
+    if (rPerk >= 0.5) {
+      bonuses.attackBonus = roundStat((bonuses.attackBonus ?? 0) + 0.04 + safeLevel * 0.01);
+    } else {
+      bonuses.convertBonus = roundStat((bonuses.convertBonus ?? 0) + 0.05 + safeLevel * 0.01);
+    }
+
+    const previous = state.amulets?.king_beetle ?? null;
+    const candidate: EquippedAmuletEntry = {
+      kind: 'king_beetle',
+      tier: tierDef.tier,
+      tierName: tierDef.name,
+      rolls: (previous?.rolls ?? 0) + 1,
+      bonuses,
+    };
+
+    return {
+      bossKind: boss.kind,
+      bossName: boss.name,
+      bossLevel: safeLevel,
+      kind: 'king_beetle',
+      candidate,
+      previous,
+      salvageHoney: Math.max(250, Math.round(boss.rewardHoney * 0.65 * (1 + (safeLevel - 1) * 0.12))),
+      color: tierDef.color,
+    };
+  }
+
+  const baseRank = BOSS_SHELL_BASE_TIER[boss.kind];
+  if (!baseRank) return null;
+  if (boss.kind === 'vicious_bee' && rDrop >= 0.45) {
+    return null;
+  }
+
+  const tierIdx = Math.max(
+    1,
+    Math.min(5, baseRank + Math.floor((safeLevel - 1) / 4)),
+  );
+  const tierDef = SHELL_AMULET_TIERS[tierIdx - 1] ?? SHELL_AMULET_TIERS[0];
+  const colorKey =
+    rCol < 0.34 ? 'whitePollenBonus' : rCol < 0.67 ? 'bluePollenBonus' : 'redPollenBonus';
+  const colorVal = roundStat(0.06 + tierDef.tier * 0.04);
+  const armorRoll = roundStat(
+    (tierDef.baseBonuses.defenseBonus ?? 0.05) +
+      Math.min(0.04, (safeLevel - 1) * 0.008) +
+      (rPerk > 0.65 ? 0.02 : 0),
+  );
+
+  const bonuses: Partial<AmuletBonuses> = {
+    ...tierDef.baseBonuses,
+    defenseBonus: armorRoll,
+    [colorKey]: colorVal,
+  };
+  if (rPerk < 0.34) {
+    bonuses.speedBonus = roundStat(0.03 + tierDef.tier * 0.015);
+  } else if (rPerk < 0.68) {
+    bonuses.critChanceBonus = roundStat(0.02 + tierDef.tier * 0.01);
+  } else {
+    bonuses.pollenBonus = roundStat((bonuses.pollenBonus ?? 0) + 0.04 + tierDef.tier * 0.01);
+  }
+
+  const previous = state.amulets?.shell ?? null;
+  const candidate: EquippedAmuletEntry = {
+    kind: 'shell',
+    tier: tierDef.tier,
+    tierName: tierDef.name,
+    rolls: (previous?.rolls ?? 0) + 1,
+    bonuses,
+  };
+
+  return {
+    bossKind: boss.kind,
+    bossName: boss.name,
+    bossLevel: safeLevel,
+    kind: 'shell',
+    candidate,
+    previous,
+    salvageHoney: Math.max(300, Math.round(boss.rewardHoney * 0.6 * (1 + (safeLevel - 1) * 0.12))),
+    color: tierDef.color,
+  };
+}
+
+export function resolveBossAmuletDrop(
+  state: GameSaveState,
+  offer: BossAmuletDropOffer,
+  decision: 'equip' | 'keep_old',
+): {
+  equipped: boolean;
+  salvageHoney: number;
+  state: GameSaveState;
+} {
+  if (decision === 'equip') {
+    return {
+      equipped: true,
+      salvageHoney: 0,
+      state: {
+        ...state,
+        amulets: {
+          ...(state.amulets ?? {}),
+          [offer.kind]: offer.candidate,
+        },
+        stats: {
+          ...state.stats,
+          upgradesBought: state.stats.upgradesBought + 1,
+        },
+      },
+    };
+  }
+
+  const honeyGain = Math.max(0, Math.round(offer.salvageHoney));
+  return {
+    equipped: false,
+    salvageHoney: honeyGain,
+    state: {
+      ...state,
+      honey: state.honey + honeyGain,
+      stats: {
+        ...state.stats,
+        totalHoney: state.stats.totalHoney + honeyGain,
+        runHoney: (state.stats.runHoney ?? 0) + honeyGain,
+      },
+    },
+  };
 }
 
 export function getEquippedAmuletsCount(state: GameSaveState | undefined): number {

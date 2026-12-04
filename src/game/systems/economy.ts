@@ -13,6 +13,7 @@ import {
   MASKS,
   MAX_BEE_LEVEL,
   MAX_HIVE_SLOTS,
+  PLAYER_SWING_YIELD_MULT,
   SPRINKLER_BY_ID,
   SPRINKLERS,
   TOOL_BY_ID,
@@ -59,7 +60,6 @@ import { isBlenderReady } from './crafting';
 import { getItemCount } from './items';
 import { getClaimableMetaMilestonesCount, getMasteryRankSummary } from './meta';
 import { getNectarBonuses } from './planters';
-import { recordQuestProgress } from './quests';
 import { getDigitalDriveBonuses, getRoboActiveRunBonuses } from './roboChallenge';
 import { getStickerStackBonuses } from './stickers';
 import { getFieldWindBonus } from './windShrine';
@@ -266,7 +266,6 @@ export function getColorPollenBuffMultiplier(
   const whiteDriveStacks =
     color === 'white' ? getActiveBuffStacks(buffs, 'white_drive_boost', nowSec) : 0;
   const glitchedDriveStacks = getActiveBuffStacks(buffs, 'glitched_drive_boost', nowSec);
-  const beesmasStacks = getActiveBuffStacks(buffs, 'beesmas_cheer', nowSec);
 
   const markMult = 1 + markStacks * 0.3 * (1 + gifted.markPowerBonus);
   const blueBoostBonus = color === 'blue' ? 1 + gifted.blueAbilityPollenBonus : 1;
@@ -285,8 +284,7 @@ export function getColorPollenBuffMultiplier(
     (redDriveStacks > 0 ? 0.4 : 0) +
     (blueDriveStacks > 0 ? 0.4 : 0) +
     (whiteDriveStacks > 0 ? 0.4 : 0) +
-    (glitchedDriveStacks > 0 ? 0.35 : 0) +
-    (beesmasStacks > 0 ? 0.2 : 0);
+    (glitchedDriveStacks > 0 ? 0.35 : 0);
   const inspireMult = inspireStacks > 0 ? Math.pow(2, Math.min(2, inspireStacks)) : 1;
   return markMult * boostMult * berryMult * seedMult * craftBoostMult * inspireMult * gearMult;
 }
@@ -409,8 +407,12 @@ export function getBackpackCapacity(
   );
 }
 
-export function isBackpackFull(state: GameSaveState): boolean {
-  return state.pollen >= getBackpackCapacity(state);
+export function isBackpackFull(
+  state: GameSaveState,
+  buffs?: ActiveBuffs,
+  nowSec = 0,
+): boolean {
+  return state.pollen >= getBackpackCapacity(state, buffs, nowSec);
 }
 
 export function buyOrEquipBackpack(
@@ -635,6 +637,14 @@ export function getGatherCoefficient(state: GameSaveState): number {
   return Math.round(BASE_GATHER_COEFF * toolFactor * giftedSwarmBonus * gearBonus * 100) / 100;
 }
 
+export function computeToolSwingPower(
+  toolPower: number,
+  gatherCoeff: number,
+  fieldPollenMult: number,
+): number {
+  return toolPower * gatherCoeff * fieldPollenMult * PLAYER_SWING_YIELD_MULT;
+}
+
 export function getSprinkler(id: SprinklerId | null): SprinklerDef | null {
   if (!id) return null;
   return SPRINKLER_BY_ID[id] ?? null;
@@ -828,7 +838,6 @@ export function getConvertRatePerSec(
   const festiveStacks = getActiveBuffStacks(buffs, 'festive_blessing', nowSec);
   const smoothieStacks = getActiveBuffStacks(buffs, 'super_smoothie_boost', nowSec);
   const whiteDriveStacks = getActiveBuffStacks(buffs, 'white_drive_boost', nowSec);
-  const beesmasStacks = getActiveBuffStacks(buffs, 'beesmas_cheer', nowSec);
   const markRateMult =
     1 +
     honeyMarkStacks * 0.35 * (1 + gifted.markPowerBonus) +
@@ -836,8 +845,7 @@ export function getConvertRatePerSec(
     (enzymesStacks > 0 ? 0.25 : 0) +
     (festiveStacks > 0 ? 1.0 : 0) +
     (smoothieStacks > 0 ? 0.4 : 0) +
-    (whiteDriveStacks > 0 ? 0.25 : 0) +
-    (beesmasStacks > 0 ? 0.3 : 0);
+    (whiteDriveStacks > 0 ? 0.25 : 0);
   const gearConvertMult =
     1 +
     getEquipmentBonuses(state).convertBonus +
@@ -945,8 +953,10 @@ export function addPollen(
   state: GameSaveState,
   rawPollen: number,
   color: PollenColor = 'white',
+  buffs?: ActiveBuffs,
+  nowSec = 0,
 ): { state: GameSaveState; added: number; overflow: number; isFull: boolean } {
-  const capacity = getBackpackCapacity(state);
+  const capacity = getBackpackCapacity(state, buffs, nowSec);
   const cleanRaw = Math.max(0, rawPollen);
   const spaceLeft = Math.max(0, capacity - state.pollen);
   if (cleanRaw <= 0 || spaceLeft <= 0) {
@@ -983,6 +993,8 @@ export function addPollen(
 export function addColoredPollenBatch(
   state: GameSaveState,
   batch: Partial<PollenByColor>,
+  buffs?: ActiveBuffs,
+  nowSec = 0,
 ): {
   state: GameSaveState;
   added: number;
@@ -993,7 +1005,7 @@ export function addColoredPollenBatch(
   const b = Math.max(0, batch.blue ?? 0);
   const r = Math.max(0, batch.red ?? 0);
   const rawTotal = w + b + r;
-  const capacity = getBackpackCapacity(state);
+  const capacity = getBackpackCapacity(state, buffs, nowSec);
   const spaceLeft = Math.max(0, capacity - state.pollen);
 
   if (rawTotal <= 0 || spaceLeft <= 0) {
@@ -1075,7 +1087,7 @@ export function convertPollenAmount(
     },
   };
   return {
-    state: recordQuestProgress(nextState, { convertedHoney: honeyGained }),
+    state: nextState,
     honeyGained,
     pollenUsed: usable,
   };

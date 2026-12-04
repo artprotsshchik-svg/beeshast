@@ -133,6 +133,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'small_sector',
     cost: 0,
     power: 12,
+    layerBreak: 1,
     cooldown: 0.54,
     range: 112,
     arcDeg: 96,
@@ -147,6 +148,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'wide_sector',
     cost: 450,
     power: 20,
+    layerBreak: 1,
     cooldown: 0.5,
     range: 145,
     arcDeg: 156,
@@ -161,6 +163,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'narrow_fast',
     cost: 2200,
     power: 28,
+    layerBreak: 1,
     cooldown: 0.25,
     range: 152,
     arcDeg: 54,
@@ -176,6 +179,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'pulse_ring',
     cost: 5500, // BSS-approx
     power: 36,
+    layerBreak: 2,
     cooldown: 0.42,
     range: 160,
     arcDeg: 360,
@@ -190,6 +194,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'magnet_circle',
     cost: 9500,
     power: 44,
+    layerBreak: 2,
     cooldown: 0.44,
     range: 165,
     arcDeg: 360,
@@ -205,6 +210,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'magnet_circle',
     cost: 22000, // BSS-approx
     power: 62,
+    layerBreak: 2,
     cooldown: 0.39,
     range: 185,
     arcDeg: 360,
@@ -219,6 +225,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'long_cone',
     cost: 42000,
     power: 82,
+    layerBreak: 2,
     cooldown: 0.36,
     range: 230,
     arcDeg: 66,
@@ -234,6 +241,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'wide_sector',
     cost: 65000, // BSS-approx
     power: 108,
+    layerBreak: 2,
     cooldown: 0.34,
     range: 188,
     arcDeg: 162,
@@ -249,6 +257,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'long_cone',
     cost: 120000, // BSS-approx
     power: 136,
+    layerBreak: 2,
     cooldown: 0.32,
     range: 238,
     arcDeg: 76,
@@ -264,6 +273,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'scythe_arc',
     cost: 120000, // BSS-approx
     power: 142,
+    layerBreak: 2,
     cooldown: 0.31,
     range: 210,
     arcDeg: 144,
@@ -278,6 +288,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'super_sector',
     cost: 195000,
     power: 170,
+    layerBreak: 2,
     cooldown: 0.3,
     range: 198,
     arcDeg: 166,
@@ -293,6 +304,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'pulse_ring',
     cost: 650000, // BSS-approx
     power: 265,
+    layerBreak: 2,
     cooldown: 0.28,
     range: 208,
     arcDeg: 360,
@@ -308,6 +320,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'petal_wave',
     cost: 2400000, // BSS-approx
     power: 430,
+    layerBreak: 3,
     cooldown: 0.25,
     range: 230,
     arcDeg: 176,
@@ -323,6 +336,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'long_cone',
     cost: 9500000, // BSS-approx
     power: 720,
+    layerBreak: 3,
     cooldown: 0.23,
     range: 275,
     arcDeg: 90,
@@ -338,6 +352,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'scythe_arc',
     cost: 9500000, // BSS-approx
     power: 740,
+    layerBreak: 3,
     cooldown: 0.23,
     range: 248,
     arcDeg: 162,
@@ -353,6 +368,7 @@ export const TOOLS: ToolDef[] = [
     shape: 'super_sector',
     cost: 25000000, // BSS-approx
     power: 1180,
+    layerBreak: 4,
     cooldown: 0.21,
     range: 262,
     arcDeg: 200,

@@ -1,5 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { hash2D } from './random';
+import {
+  BEE_BASE_ATTACK_COOLDOWN,
+  BEE_BASE_SPEED,
+  BEE_CONVERT_SPEED_MULT,
+  BLENDER_STATION_POS,
+  HIVE_PLAZA,
+  PLAYER_BASE_SPEED,
+  PLAYER_SWING_YIELD_MULT,
+} from './catalog';
 import type { GameSaveState } from './types';
 import {
   addColoredPollenBatch,
@@ -37,6 +47,7 @@ import {
   buyRoboRunUpgrade,
   buySpecialShopItem,
   buyStarTreat,
+  buyStickerWithTickets,
   buyTreatsPack,
   buyWaxItem,
   canCraftRecipe,
@@ -49,9 +60,6 @@ import {
   canStartStickBug,
   canTeleportToField,
   claimBadgeReward,
-  claimBearQuest,
-  claimBeesmasGiftSave,
-  claimDispenser,
   claimFreeAntPass,
   claimFreeRoboPass,
   clampNowMs,
@@ -60,7 +68,9 @@ import {
   computeBossRewards,
   computeBossStrikeDamage,
   computeGumdropDropReward,
+  computeLeadAimTarget,
   computeMeteorDropReward,
+  computeToolSwingPower,
   computeOfflineElapsedSeconds,
   computeOfflineSummary,
   computeSproutPollenTarget,
@@ -71,6 +81,7 @@ import {
   consumeInventoryItem,
   convertPollenAmount,
   craftBlenderRecipe,
+  craftRecipe,
   createInitialActiveBuffs,
   createInitialSaveState,
   createMemoryMatchBoard,
@@ -87,7 +98,6 @@ import {
   forgeOrRerollCogAmulet,
   getActiveBuffStacks,
   getActiveEquipmentSets,
-  getActiveQuestTrackers,
   getActiveSynergies,
   getAmuletBonuses,
   getAntAmuletEligibleTier,
@@ -96,15 +106,14 @@ import {
   getBackpackCapacity,
   getBadgeBonuses,
   getBadgeViews,
-  getBearQuestView,
   getBeeBeequipMultipliers,
   getBeeFlowerColorMultiplier,
   getBeeMutationSummary,
   getBeePowerMultiplier,
   getBeequipHiveBonuses,
-  getBeesmasGiftCooldownRemainingSec,
   getBlenderSpeedMultiplier,
   getBlenderSpeedupTicketCost,
+  getBossDynamicLevel,
   getBossPhase,
   getBuffHudEntries,
   getClaimableBadgesCount,
@@ -115,7 +124,6 @@ import {
   getCritStats,
   getCurrentSprinkler,
   getDigitalDriveBonuses,
-  getDispenserStatus,
   getEggPrice,
   getElapsedSeconds,
   getEquipmentBonuses,
@@ -129,15 +137,19 @@ import {
   getItemCount,
   getMasteryRankSummary,
   getMetaMilestoneViews,
+  getMobLevel,
   getMountainZoneSummary,
   getNectarBonuses,
   getNectarHudEntries,
+  getPlanterFieldBonusMult,
   getPlanterOwnedCount,
   getPlayerStatSummary,
+  getProgressPower,
   getRemainingSeconds,
   getRoboActiveRunBonuses,
   getRoboPassFreeCooldownRemainingSec,
   getScaledBossMaxHp,
+  getScaledMobStats,
   getScheduledEventsStatus,
   getStickBugCooldownRemainingSec,
   getStickerCount,
@@ -153,8 +165,6 @@ import {
   isBackpackFull,
   getCollectionProgress,
   getClaimableMetaMilestonesCount,
-  isBeesmasActive,
-  isBeesmasSeason,
   isBlenderReady,
   isCooldownReady,
   isFieldGateOpen,
@@ -165,15 +175,18 @@ import {
   isRoboRoundObjectiveMet,
   isStickerStacked,
   markAllUnlockedFieldsSeen,
+  moveBeeToHiveSlot,
   pickFlowerPollenColor,
   pickRogueField,
   pickSproutField,
   plantPlanter,
-  recordQuestProgress,
+  reclaimPlanter,
   recordRoboRunMobKill,
   recordRoboRunPollen,
   rerollRoboRunUpgrades,
+  resolveBossAmuletDrop,
   rollBeeFromEgg,
+  rollBossAmuletDrop,
   rollSproutTier,
   rollStickerDrop,
   SAVE_VERSION,
@@ -194,7 +207,6 @@ import {
   swapHiveBees,
   swapHotbarSlots,
   syncUnlockedBadges,
-  toggleBeesmasMode,
   transformBeeWithJelly,
   unequipBeequip,
   unlockOrPlaceDigitalBee,
@@ -216,7 +228,6 @@ import {
   BEE_SPECIES,
   BEE_SPECIES_LIST,
   BEEQUIPS,
-  BEESMAS_GIFT_COOLDOWN_SEC,
   BELTS,
   BLENDER_RECIPES,
   BOOTS,
@@ -225,7 +236,6 @@ import {
   COG_AMULET_TIERS,
   DEFAULT_HOTBAR_SLOTS,
   DIGITAL_BEE_UNLOCK_REQUIREMENT,
-  DISPENSERS,
   EGGS,
   EQUIPMENT_SETS,
   FIELD_BY_ID,
@@ -270,6 +280,8 @@ import {
   STICK_BUG_COOLDOWN_SEC,
   STICK_BUG_REQUIRED_BEES,
   STICKERS,
+  STICKER_BY_ID,
+  getStickerTicketPrice,
   TOOLS,
   WAX_SHOP_OFFERS,
   WORLD_HALF_SIZE,
@@ -407,7 +419,7 @@ test('catalog includes 18 regular bee species across 5 rarities plus event bees 
   assert.equal(getBeeFlowerColorMultiplier(BEE_SPECIES.basic.color, 'red'), 1.0);
 });
 
-test('5 egg types roll rarities by probability, scale price, and respect 5..50 hive slots', () => {
+test('5 egg types roll rarities by probability, scale price, and respect 10..100 hive slots', () => {
   assert.equal(EGGS.length, 5);
   assert.equal(rollBeeFromEgg('mythic_egg', 0.5, 0.2, 0.99).species.rarity, 'mythic');
   assert.equal(rollBeeFromEgg('diamond_egg', 0.5, 0.1, 0.99).species.rarity, 'legendary');
@@ -416,36 +428,38 @@ test('5 egg types roll rarities by probability, scale price, and respect 5..50 h
 
   let s = { ...createInitialSaveState(), honey: 1_000_000 };
   assert.equal(s.hiveSlots, INITIAL_HIVE_SLOTS);
+  assert.equal(INITIAL_HIVE_SLOTS, 10);
   const p1 = getEggPrice(s, 'basic_egg');
 
-  // Fill remaining 4 starter slots (total 5 bees)
-  for (let i = 0; i < 4; i++) {
+  // Fill remaining 9 starter slots (total 10 bees)
+  for (let i = 0; i < INITIAL_HIVE_SLOTS - 1; i++) {
     const res = buyAndHatchEgg(s, 'basic_egg', undefined, 0.2, 0.0, 0.99);
     assert.equal(res.ok, true);
     assert.ok(res.hatchResult);
     s = res.state;
   }
-  assert.equal(s.bees.length, 5);
+  assert.equal(s.bees.length, 10);
   assert.ok(getEggPrice(s, 'basic_egg') > p1);
 
-  // 6th bee blocked until buying a hive slot
+  // 11th bee blocked until buying a hive slot
   const blocked = buyAndHatchEgg(s, 'basic_egg');
   assert.equal(blocked.ok, false);
   assert.equal(blocked.reason, 'hive_full');
 
-  // Buy a hive slot and hatch 6th bee
+  // Buy a hive slot and hatch 11th bee
   const slotCost = getHiveSlotCost(s.hiveSlots);
   assert.ok(slotCost > 0);
   const slotRes = buyHiveSlot(s);
   assert.equal(slotRes.ok, true);
-  assert.equal(slotRes.state.hiveSlots, 6);
+  assert.equal(slotRes.state.hiveSlots, 11);
   s = slotRes.state;
 
-  const res6 = buyAndHatchEgg(s, 'silver_egg', undefined, 0.1, 0.2, 0.99);
-  assert.equal(res6.ok, true);
-  assert.equal(res6.state.bees.length, 6);
+  const res11 = buyAndHatchEgg(s, 'silver_egg', undefined, 0.1, 0.2, 0.99);
+  assert.equal(res11.ok, true);
+  assert.equal(res11.state.bees.length, 11);
 
-  // Hive caps cleanly at MAX_HIVE_SLOTS = 50
+  // Hive caps cleanly at MAX_HIVE_SLOTS = 100
+  assert.equal(MAX_HIVE_SLOTS, 100);
   const maxState = { ...s, hiveSlots: MAX_HIVE_SLOTS };
   assert.equal(buyHiveSlot(maxState).ok, false);
 });
@@ -702,98 +716,6 @@ test('ticket consumables buy, consume, and boost color pollen, conversion, and s
   assert.ok(getSwarmAttackMultiplier(buffs, s.bees, 12) >= 1.7);
 });
 
-test('bear quests track field/color/honey/mobs/bosses, grant egg inventory, and scale repeatable brown bear', () => {
-  let s = createInitialSaveState();
-
-  // Black Bear Quest 1: 180 pollen on Dandelion
-  const qView0 = getBearQuestView(s, 'black_bear');
-  assert.equal(qView0.quest?.id, 'bb_1');
-  assert.equal(qView0.isComplete, false);
-
-  s = recordQuestProgress(s, {
-    fieldId: 'dandelion',
-    pollenByColor: { white: 200 },
-  });
-  const qView1 = getBearQuestView(s, 'black_bear');
-  assert.equal(qView1.isComplete, true);
-  assert.equal(getActiveQuestTrackers(s).some((q) => q.bearId === 'black_bear' && q.canComplete), true);
-
-  const claim1 = claimBearQuest(s, 'black_bear');
-  assert.equal(claim1.ok, true);
-  s = claim1.state;
-  assert.ok(s.honey >= 160);
-  assert.ok(s.tickets >= 2);
-  assert.equal(getBearQuestView(s, 'black_bear').quest?.id, 'bb_2');
-
-  // Panda Bear mob & boss tracking
-  for (let i = 0; i < 4; i++) {
-    s = recordQuestProgress(s, { mobKind: 'ladybug' });
-  }
-  const pb1 = claimBearQuest(s, 'panda_bear');
-  assert.equal(pb1.ok, true);
-  s = pb1.state;
-  assert.ok((s.items.stinger ?? 0) >= 3);
-
-  // Mother Bear Quest 1 -> rewards free Basic Egg in eggInventory
-  s = { ...s, treats: 20 };
-  s = feedBeeTreats(s, s.bees[0].uid, 5).state;
-  s = {
-    ...s,
-    bees: [
-      ...s.bees,
-      { uid: 'b2', speciesId: 'basic', level: 1 },
-      { uid: 'b3', speciesId: 'cool', level: 1 },
-    ],
-  };
-  const mb1 = claimBearQuest(s, 'mother_bear');
-  assert.equal(mb1.ok, true);
-  s = mb1.state;
-  assert.equal(s.eggInventory.basic_egg, 1);
-
-  const honeyBeforeInvHatch = s.honey;
-  const invHatch = hatchInventoryEgg(s, 'basic_egg', undefined, 0.2, 0.1, 0.99);
-  assert.equal(invHatch.ok, true);
-  assert.equal(invHatch.state.honey, honeyBeforeInvHatch);
-  assert.equal(invHatch.state.bees.length, 4);
-  assert.equal(invHatch.state.eggInventory.basic_egg ?? 0, 0);
-
-  // Brown Bear repeatable quests after completing chain (3 quests)
-  let brState = createInitialSaveState();
-  for (let q = 0; q < 3; q++) {
-    brState = recordQuestProgress(brState, {
-      fieldId: 'clover',
-      pollenByColor: { white: 5000, blue: 5000, red: 5000 },
-      convertedHoney: 10000,
-    });
-    const res = claimBearQuest(brState, 'brown_bear');
-    assert.equal(res.ok, true);
-    brState = res.state;
-  }
-  const repeatView = getBearQuestView(brState, 'brown_bear');
-  assert.ok(repeatView.quest);
-  assert.ok(repeatView.objectives[0].target > 500);
-});
-
-test('dispensers honor cooldowns and grant honey, treats, and tickets', () => {
-  const s = createInitialSaveState();
-  const now = 1_000_000_000;
-
-  assert.equal(getDispenserStatus(s, 'honey_dispenser', now).ready, true);
-  const c1 = claimDispenser(s, 'honey_dispenser', now);
-  assert.equal(c1.ok, true);
-  assert.ok(c1.state.honey > 0);
-  assert.equal(getDispenserStatus(c1.state, 'honey_dispenser', now + 10_000).ready, false);
-
-  const c2 = claimDispenser(c1.state, 'treat_dispenser', now);
-  assert.equal(c2.ok, true);
-  assert.ok(c2.state.treats > c1.state.treats);
-
-  const c3 = claimDispenser(c2.state, 'ticket_clock', now);
-  assert.equal(c3.ok, true);
-  assert.equal(c3.grantHaste, true);
-  assert.ok(c3.state.tickets >= 2);
-});
-
 test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing progress', () => {
   let s = createInitialSaveState();
   s = {
@@ -801,7 +723,7 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
     honey: 900,
     pollen: 120,
     tickets: 14,
-    hiveSlots: 8,
+    hiveSlots: 14,
     treats: 42,
     toolId: 'rake',
     unlockedTools: ['scoop', 'rake'],
@@ -811,11 +733,6 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
     items: { ...s.items, strawberry: 5, stinger: 3 },
     fieldBoosterFieldId: 'clover',
   };
-  s = recordQuestProgress(s, {
-    fieldId: 'dandelion',
-    pollenByColor: { white: 90 },
-    mobKind: 'ladybug',
-  });
   const raw = serializeSaveState(s, 1_700_000_000_000);
   const restored = deserializeSaveState(raw);
   assert.equal(restored.saveVersion, SAVE_VERSION);
@@ -823,7 +740,7 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
   assert.equal(restored.honey, 900);
   assert.equal(restored.pollen, 120);
   assert.equal(restored.tickets, 14);
-  assert.equal(restored.hiveSlots, 8);
+  assert.equal(restored.hiveSlots, 14);
   assert.equal(restored.treats, 42);
   assert.equal(restored.toolId, 'rake');
   assert.equal(restored.sprinklerId, 'silver_sprinkler');
@@ -833,7 +750,6 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
   assert.equal(restored.inventory.silver_egg, 2);
   assert.equal(restored.inventory.treat, 42);
   assert.equal(restored.fieldBoosterFieldId, 'clover');
-  assert.equal(restored.bearQuests.black_bear.objectives.dand_pollen, 90);
   assert.deepEqual(restored.stats.pollenByColor, { white: 0, blue: 0, red: 0 });
 
   const legacyV3 = JSON.stringify({
@@ -858,7 +774,7 @@ test('save v4 roundtrips cleanly and migrates legacy v3 saves without losing pro
   assert.equal(migrated.honey, 1200);
   assert.equal(migrated.pollen, 200);
   assert.equal(migrated.tickets, 5);
-  assert.equal(migrated.hiveSlots, 5);
+  assert.equal(migrated.hiveSlots, INITIAL_HIVE_SLOTS);
   assert.equal(migrated.backpackId, 'pouch');
   assert.equal(migrated.toolId, 'scoop');
   assert.equal(migrated.maskId, null);
@@ -1095,10 +1011,6 @@ test('Phase 0 v4->v5 migration and malformed save sanitization preserve data saf
     ],
     hiveSlots: 7,
     fieldId: 'clover',
-    bearQuests: {
-      black_bear: { questIndex: 2, objectives: { clover_pollen: 150 }, completedCount: 2 },
-    },
-    dispenserLastClaim: { honey_dispenser: 1_700_000_000_000 },
   });
 
   const migratedV4 = deserializeSaveState(legacyV4);
@@ -1115,8 +1027,6 @@ test('Phase 0 v4->v5 migration and malformed save sanitization preserve data saf
   assert.equal(migratedV4.inventory.star_treat, 1);
   assert.equal(migratedV4.items.stinger, 3);
   assert.equal(migratedV4.bees[0].gifted, true);
-  assert.equal(migratedV4.bearQuests.black_bear.questIndex, 2);
-  assert.equal(migratedV4.dispenserLastClaim.honey_dispenser, 1_700_000_000_000);
   assert.deepEqual(migratedV4.planters, []);
   assert.deepEqual(migratedV4.nectars, {});
   assert.deepEqual(migratedV4.events, {});
@@ -1147,7 +1057,7 @@ test('Phase 0 v4->v5 migration and malformed save sanitization preserve data saf
   });
 });
 
-test('Phase 1 catalog covers 9 mobs, 8 bosses, and valid field mob spawns', () => {
+test('Phase 1 catalog covers 9 mobs, 7 bosses, and valid field mob spawns', () => {
   assert.equal(Object.keys(MOBS).length, 9);
   for (const kind of ['ant', 'cave_monster', 'mini_crab'] as const) {
     assert.ok(kind in MOBS, `missing mob ${kind}`);
@@ -1159,21 +1069,19 @@ test('Phase 1 catalog covers 9 mobs, 8 bosses, and valid field mob spawns', () =
     assert.ok(sp.kind in MOBS, `invalid mob kind ${sp.kind}`);
   }
 
-  assert.equal(BOSSES.length, 8);
+  assert.equal(BOSSES.length, 7);
   for (const kind of [
     'king_beetle',
-    'tunnel_bear',
+    'tunnel_golem',
     'commando_chick',
     'stump_snail',
     'coconut_crab',
     'mondo_chick',
     'vicious_bee',
-    'windy_bee',
   ] as const) {
     assert.ok(kind in BOSS_BY_ID, `missing boss ${kind}`);
   }
   assert.equal(BOSS_BY_ID.vicious_bee.spawnMode, 'stinger');
-  assert.equal(BOSS_BY_ID.windy_bee.spawnMode, 'periodic');
   assert.equal(BOSS_BY_ID.coconut_crab.requiredBees, 25);
   assert.equal(BOSS_BY_ID.mondo_chick.requiredBees, 35);
 });
@@ -1208,18 +1116,13 @@ test('Phase 1 combat helpers scale HP, phase 2 strikes, rogue field selection, d
   assert.equal(viciousKill.state.stats.bossesByKind?.vicious_bee, 1);
   assert.equal(viciousKill.state.events?.lastViciousAtMs, 1_700_000_555_000);
 
-  const windyKill = applyBossDefeatRewards(viciousKill.state, BOSS_BY_ID.windy_bee, 2, 1_700_000_999_000);
-  assert.ok(getItemCount(windyKill.state, 'cloud_vial') >= 1);
-  assert.equal(windyKill.state.stats.bossesByKind?.windy_bee, 1);
-  assert.equal(windyKill.state.events?.lastWindyAtMs, 1_700_000_999_000);
-
   // Kill-count sanitization drops invalid keys and clamps negative counts
   const sanitized = deserializeSaveState(
     JSON.stringify({
       saveVersion: 5,
       stats: {
         mobsByKind: { ant: 4, bogus_mob: 9, ladybug: -2 },
-        bossesByKind: { coconut_crab: 2, fake_boss: 5, windy_bee: -1 },
+        bossesByKind: { coconut_crab: 2, fake_boss: 5, vicious_bee: -1 },
       },
     }),
   );
@@ -1736,14 +1639,14 @@ test('Phase 4 beequips: purchase, compatibility checks, equip replacement, 5 wax
 });
 
 test('Phase 4 badges: progression Кадет -> Грандмастер, claim rewards, permanent bonuses, and v5 save persistence', () => {
-  assert.equal(BADGES.length, 8);
+  assert.equal(BADGES.length, 7);
   assert.deepEqual([...BADGE_TIER_NAMES], ['Кадет', 'Горячий', 'Ас', 'Мастер', 'Грандмастер']);
 
   let s = createInitialSaveState(10_000);
   const baseGather = getGatherCoefficient(s);
   assert.equal(getClaimableBadgesCount(s), 0);
 
-  // Unlock Pollen tier 1 & 2 (6,000), Quests tier 1 (1), Hive tier 1 (3)
+  // Unlock Pollen tier 1 & 2 (6,000), Hive tier 1 (3)
   s = {
     ...s,
     bees: [
@@ -1754,17 +1657,15 @@ test('Phase 4 badges: progression Кадет -> Грандмастер, claim re
     stats: {
       ...s.stats,
       totalPollen: 6000,
-      questsCompleted: 1,
     },
   };
 
   s = syncUnlockedBadges(s);
   assert.ok(s.achievements!.unlockedIds.includes('pollen:1'));
   assert.ok(s.achievements!.unlockedIds.includes('pollen:2'));
-  assert.ok(s.achievements!.unlockedIds.includes('quests:1'));
   assert.ok(s.achievements!.unlockedIds.includes('hive:1'));
-  assert.equal(getClaimableBadgesCount(s), 4);
-  assert.ok(getTabBadgeCounts(s).ranks >= 4);
+  assert.equal(getClaimableBadgesCount(s), 3);
+  assert.ok(getTabBadgeCounts(s).ranks >= 3);
 
   // Claim Pollen tier 1 (Кадет) then tier 2 (Горячий)
   const c1 = claimBadgeReward(s, 'pollen');
@@ -1813,8 +1714,7 @@ test('Phase 4 badges: progression Кадет -> Грандмастер, claim re
   assert.deepEqual(sanitized.achievements?.claimedIds, ['pollen:1']);
 });
 
-test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed blender queue, 8 dispensers, 10-slot hotbar, and v6 persistence', () => {
-  assert.equal(DISPENSERS.length, 8);
+test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed blender queue, 10-slot hotbar, and v6 persistence', () => {
   assert.equal(DEFAULT_HOTBAR_SLOTS.length, 10);
 
   let s = createInitialSaveState(1_000_000);
@@ -1868,7 +1768,7 @@ test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed 
   assert.ok(boostedSum.critChance >= baseSum.critChance + 0.099);
   assert.ok(boostedSum.whiteMult > baseSum.whiteMult);
 
-  // Timed Blender Queue + Science Bear Gifted speed multiplier
+  // Timed Blender Queue + Gifted speed multiplier
   const speedMult = getBlenderSpeedMultiplier(s);
   assert.ok(Math.abs(speedMult - (1 + 3 * 0.04)) < 1e-6);
 
@@ -1913,32 +1813,6 @@ test('Phase 4 items & crafting: smooth_dice, loaded_dice, super_smoothie, timed 
   assert.equal(spedUp.state.tickets, beforeTickets - spedUp.ticketsSpent);
   assert.equal(getItemCount(spedUp.state, 'enzymes'), 1);
   s = spedUp.state;
-
-  // Timed Phase 4 dispensers grant their expected rewards
-  const nowDisp = 5_000_000_000;
-  const glueRes = claimDispenser(s, 'glue_dispenser', nowDisp, 0.2);
-  assert.equal(glueRes.ok, true);
-  assert.ok(getItemCount(glueRes.state, 'glue') >= 1);
-  assert.ok(getItemCount(glueRes.state, 'gumdrops') >= 3);
-
-  const cocoRes = claimDispenser(glueRes.state, 'coconut_dispenser', nowDisp, 0.2);
-  assert.equal(cocoRes.ok, true);
-  assert.ok(getItemCount(cocoRes.state, 'tropical_drink') >= 1);
-
-  const sbRes = claimDispenser(cocoRes.state, 'strawberry_dispenser', nowDisp, 0.1);
-  assert.equal(sbRes.ok, true);
-  assert.ok(getItemCount(sbRes.state, 'strawberry') > getItemCount(cocoRes.state, 'strawberry'));
-  assert.ok(getItemCount(sbRes.state, 'red_extract') >= 1);
-
-  const bbRes = claimDispenser(sbRes.state, 'blueberry_dispenser', nowDisp, 0.1);
-  assert.equal(bbRes.ok, true);
-  assert.ok(getItemCount(bbRes.state, 'blueberry') > getItemCount(sbRes.state, 'blueberry'));
-  assert.ok(getItemCount(bbRes.state, 'blue_extract') >= 1);
-
-  const rjDisp = claimDispenser(bbRes.state, 'royal_jelly_dispenser', nowDisp, 0.5);
-  assert.equal(rjDisp.ok, true);
-  assert.ok(getItemCount(rjDisp.state, 'royal_jelly') > getItemCount(bbRes.state, 'royal_jelly'));
-  s = rjDisp.state;
 
   // 10-slot customizable hotbar: assign & swap + save v6 persistence
   assert.equal(getHotbarSlots(s).length, 10);
@@ -2050,7 +1924,7 @@ test('Phase 6 catalogs, Drive boosts, and v6->v7 save migration & sanitization',
   assert.equal(ROBO_DRIVE_OFFERS.length, 4);
   assert.equal(COG_AMULET_TIERS.length, 5);
   assert.equal(AMULET_KINDS.includes('cog'), true);
-  assert.equal(STICKERS.length, 15);
+  assert.equal(STICKERS.length, 22);
   assert.equal(BEE_SPECIES.digital.rarity, 'event');
   assert.ok(BEE_SPECIES.digital.tokenPool.includes('mind_hack'));
 
@@ -2265,7 +2139,7 @@ test('Phase 6 Robo Challenge loop, upgrades, Cog Amulet, and Digital Bee progres
   assert.ok(getGatherCoefficient(s) >= capBeforeEnh);
 });
 
-test('Phase 6 Stickers & Sticker Stack grant rewards, +1% global pollen per sticker, and deterministic drops', () => {
+test('Phase 6 Stickers & Sticker Stack grant rewards, +0.7% global pollen per sticker, and deterministic drops', () => {
   let s = createInitialSaveState(1_000);
   const baseGather = getGatherCoefficient(s);
 
@@ -2297,28 +2171,18 @@ test('Phase 6 Stickers & Sticker Stack grant rewards, +1% global pollen per stic
   const bonuses = getStickerStackBonuses(s);
   assert.equal(bonuses.stackedCount, 2);
   assert.equal(bonuses.totalOwnedCount, 1);
-  // 2% from 2 stacked stickers + 8% from diamond_crown = 10% pollenBonus
-  assert.ok(Math.abs(bonuses.pollenBonus - 0.1) < 1e-6);
-  assert.ok(bonuses.whitePollenBonus >= 0.04);
-  assert.ok(bonuses.capacityBonus >= 0.1);
+  // 1.4% from 2 stacked stickers (2 * 0.7%) + 5.5% from diamond_crown = 6.9% pollenBonus
+  assert.ok(Math.abs(bonuses.pollenBonus - 0.069) < 1e-6);
+  assert.ok(bonuses.whitePollenBonus >= 0.028);
+  assert.ok(bonuses.capacityBonus >= 0.07);
 
   assert.ok(getGatherCoefficient(s) > baseGather);
   assert.ok(getPlayerStatSummary(s).capacity > getBackpackCapacity(createInitialSaveState(1_000)));
 });
 
-test('Phase 7 world event scheduler, Meteor Shower, Gumdrop Rain, and Beesmas seasonal mode', () => {
-  const baseNow = Date.UTC(2026, 11, 15, 12, 0, 0); // December 2026 -> Beesmas season
-  const julyNow = Date.UTC(2026, 6, 15, 12, 0, 0); // July 2026 -> off-season
-
+test('Phase 7 world event scheduler, Meteor Shower, and Gumdrop Rain', () => {
+  const baseNow = Date.UTC(2026, 11, 15, 12, 0, 0);
   let s = createInitialSaveState(baseNow);
-  assert.equal(isBeesmasSeason(baseNow), true);
-  assert.equal(isBeesmasSeason(julyNow), false);
-  assert.equal(isBeesmasActive(s, baseNow), true);
-  assert.equal(isBeesmasActive(s, julyNow), false);
-
-  // Manual toggle overrides calendar in July
-  s = toggleBeesmasMode(s, true, julyNow);
-  assert.equal(isBeesmasActive(s, julyNow), true);
 
   // Starter player (<5 bees) cannot start Gumdrop Rain or Meteor Shower
   assert.equal(canStartGumdropRain(s, baseNow).reason, 'need_bees');
@@ -2336,7 +2200,7 @@ test('Phase 7 world event scheduler, Meteor Shower, Gumdrop Rain, and Beesmas se
   assert.equal(hasMythicOrGreaterEventAccess(withMythic), true);
   assert.equal(canStartMeteorShower(withMythic, baseNow).ok, true);
 
-  // Build 10-bee hive with an empty slot for Beesmas Festive bee
+  // Build 10-bee hive
   s = {
     ...s,
     hiveSlots: 12,
@@ -2373,23 +2237,7 @@ test('Phase 7 world event scheduler, Meteor Shower, Gumdrop Rain, and Beesmas se
   assert.ok(gDrop.gumdrops >= 1);
   assert.equal(gDrop.glue, 1);
 
-  // Beesmas gift: grants Festive Bee when slot available + diamond_egg on high rng, then respects cooldown
-  const gift1 = claimBeesmasGiftSave(s, baseNow, 0.8);
-  assert.equal(gift1.ok, true);
-  assert.equal(gift1.summary?.giftedFestiveBee, true);
-  assert.equal(gift1.state.bees.some((b) => b.speciesId === 'festive'), true);
-  assert.equal(getItemCount(gift1.state, 'diamond_egg'), 1);
-  assert.equal(getBeesmasGiftCooldownRemainingSec(gift1.state, baseNow), BEESMAS_GIFT_COOLDOWN_SEC);
-  assert.equal(claimBeesmasGiftSave(gift1.state, baseNow + 10_000, 0.5).reason, 'cooldown');
-  s = gift1.state;
-
-  // Beesmas Cheer buff applies +20% pollen & +30% convert
-  let buffs = createInitialActiveBuffs();
-  buffs = applyBuffStack(buffs, 'beesmas_cheer', 5);
-  assert.ok(getColorPollenBuffMultiplier(buffs, 'white', 5, s) > getColorPollenBuffMultiplier(undefined, 'white', 5, s));
-  assert.ok(getConvertRatePerSec(s, buffs, 5) > getConvertRatePerSec(s));
-
-  // Scheduler aggregates all 7 world events accurately
+  // Scheduler aggregates all 6 world events accurately
   const schedule = getScheduledEventsStatus(
     s,
     {
@@ -2398,12 +2246,11 @@ test('Phase 7 world event scheduler, Meteor Shower, Gumdrop Rain, and Beesmas se
       meteorShowerRemainingSec: 25,
       gumdropRainRemainingSec: 0,
       stickBugRemainingSec: 0,
-      windyBeeActive: false,
       mondoChickActive: false,
     },
     baseNow + 30_000,
   );
-  assert.equal(schedule.length, 7);
+  assert.equal(schedule.length, 6);
   const meteorStatus = schedule.find((e) => e.id === 'meteor_shower')!;
   assert.equal(meteorStatus.active, true);
   assert.equal(meteorStatus.activeRemainingSec, 25);
@@ -2512,8 +2359,6 @@ test('Phase 7 Memory Match minigame (3 tiers), Ant Challenge, Ant Amulet, and v8
       events: {
         lastMeteorShowerAtMs: 123_000,
         lastGumdropRainAtMs: 234_000,
-        lastBeesmasGiftAtMs: 345_000,
-        beesmasEnabled: false,
         lastMemoryMatchAtMs: { normal: 400_000, bad_tier: 999 },
         lastFreeAntPassAtMs: 450_000,
         lastAntChallengeAtMs: 500_000,
@@ -2524,15 +2369,14 @@ test('Phase 7 Memory Match minigame (3 tiers), Ant Challenge, Ant Amulet, and v8
   assert.equal(migratedV8.saveVersion, SAVE_VERSION);
   assert.equal(migratedV8.events?.lastMeteorShowerAtMs, 123_000);
   assert.equal(migratedV8.events?.lastGumdropRainAtMs, 234_000);
-  assert.equal(migratedV8.events?.beesmasEnabled, false);
   assert.deepEqual(migratedV8.events?.lastMemoryMatchAtMs, { normal: 400_000 });
   assert.equal(migratedV8.events?.bestAntScore, 360);
   assert.equal(ANT_CHALLENGE_REQUIRED_BEES, 10);
 });
 
-test('Phase 8 Mastery Ranks, 16 Meta Milestones, Collection Index, Economy scaling, Offline Summary, and Save Import', () => {
+test('Phase 8 Mastery Ranks, 15 Meta Milestones, Collection Index, Economy scaling, Offline Summary, and Save Import', () => {
   assert.equal(MASTERY_RANKS.length, 10);
-  assert.equal(META_MILESTONES.length, 16);
+  assert.equal(META_MILESTONES.length, 15);
 
   // Fresh starter state starts at Rank 1 with zero passive bonuses
   const starter = createInitialSaveState(100_000);
@@ -2584,7 +2428,6 @@ test('Phase 8 Mastery Ranks, 16 Meta Milestones, Collection Index, Economy scali
     stats: {
       ...starter.stats,
       totalHoney: 2_000_000,
-      questsCompleted: 12,
       bossesDefeated: 6,
     },
   };
@@ -2595,7 +2438,7 @@ test('Phase 8 Mastery Ranks, 16 Meta Milestones, Collection Index, Economy scali
   const baselineAttack = getSwarmAttackMultiplier(undefined, s.bees, 0, s);
 
   const claimableBefore = getClaimableMetaMilestonesCount(s);
-  assert.ok(claimableBefore >= 6);
+  assert.ok(claimableBefore >= 5);
   assert.ok(getTabBadgeCounts(s).ranks >= claimableBefore);
 
   // Claim all currently reached milestones (excluding grand_beekeeper)
@@ -2829,5 +2672,343 @@ test('Custom per-tool farming patterns match rake lanes, clippers wedge, honey d
   assert.equal(isPointInToolZone(0, 0, 0, pulsar, 0, pulsar.range * 0.8), true);
 });
 
+test('10x10 moveBeeToHiveSlot, tunnel_bear->tunnel_golem migration, mob loot/sticker pools, and tool layerBreak', () => {
+  // Move bee to empty unlocked slot, swap occupied slots, and reject locked/invalid slots
+  let s = createInitialSaveState();
+  s = {
+    ...s,
+    hiveSlots: 10,
+    bees: [
+      { uid: 'b-0', speciesId: 'basic', level: 2, xp: 0, hiveSlot: 0 },
+      { uid: 'b-1', speciesId: 'cool', level: 3, xp: 0, hiveSlot: 1 },
+    ],
+  };
+
+  const movedEmpty = moveBeeToHiveSlot(s, 'b-0', 8);
+  assert.equal(movedEmpty.ok, true);
+  assert.equal(movedEmpty.state.bees.find((b) => b.uid === 'b-0')?.hiveSlot, 8);
+  assert.equal(movedEmpty.state.bees.find((b) => b.uid === 'b-1')?.hiveSlot, 1);
+
+  const swappedOccupied = moveBeeToHiveSlot(movedEmpty.state, 'b-0', 1);
+  assert.equal(swappedOccupied.ok, true);
+  assert.equal(swappedOccupied.state.bees.find((b) => b.uid === 'b-0')?.hiveSlot, 1);
+  assert.equal(swappedOccupied.state.bees.find((b) => b.uid === 'b-1')?.hiveSlot, 8);
+
+  assert.equal(moveBeeToHiveSlot(s, 'b-0', 10).ok, false);
+  assert.equal(moveBeeToHiveSlot(s, 'b-0', -1).ok, false);
+
+  // Legacy tunnel_bear kill count migrates to tunnel_golem
+  const migratedGolem = deserializeSaveState(
+    JSON.stringify({
+      saveVersion: 9,
+      stats: { bossesByKind: { tunnel_bear: 3, king_beetle: 2 } },
+    }),
+  );
+  assert.equal(migratedGolem.saveVersion, SAVE_VERSION);
+  assert.equal(migratedGolem.stats.bossesByKind?.tunnel_golem, 3);
+  assert.equal(migratedGolem.stats.bossesByKind?.king_beetle, 2);
+
+  // Every mob defines unique lootTable and valid rare sticker drop pool
+  for (const mob of Object.values(MOBS)) {
+    assert.ok(Array.isArray(mob.lootTable) && mob.lootTable.length > 0, `missing lootTable for ${mob.kind}`);
+    assert.ok((mob.stickerChance ?? 0) > 0, `missing stickerChance for ${mob.kind}`);
+    assert.ok(Array.isArray(mob.stickerPool) && mob.stickerPool.length > 0, `missing stickerPool for ${mob.kind}`);
+    for (const sid of mob.stickerPool) {
+      assert.ok(sid in STICKER_BY_ID, `unknown sticker ${sid} on mob ${mob.kind}`);
+    }
+  }
+
+  // Every tool defines differential layerBreak >= 1 and high-tier tools break 2+ flower layers
+  for (const tool of TOOLS) {
+    assert.ok(
+      typeof tool.layerBreak === 'number' && Number.isInteger(tool.layerBreak) && tool.layerBreak >= 1,
+      `invalid layerBreak for ${tool.id}`,
+    );
+  }
+  assert.ok((TOOLS[TOOLS.length - 1].layerBreak ?? 0) >= 2);
+});
+
+test('clickToMove defaults to false and survives save serialization/deserialization', () => {
+  const initial = createInitialSaveState();
+  assert.equal(initial.clickToMove, false);
+
+  const legacy = deserializeSaveState(JSON.stringify({ saveVersion: 9, honey: 42 }));
+  assert.equal(legacy.saveVersion, SAVE_VERSION);
+  assert.equal(legacy.clickToMove, false);
+
+  const enabled = deserializeSaveState(
+    serializeSaveState({ ...initial, clickToMove: true }),
+  );
+  assert.equal(enabled.clickToMove, true);
+});
+
+test('getBackpackCapacity, isBackpackFull, addPollen, and addColoredPollenBatch agree with active capacity buffs', () => {
+  const s = createInitialSaveState();
+  const baseCap = getBackpackCapacity(s);
+  assert.equal(baseCap, 200);
+
+  let buffs = createInitialActiveBuffs();
+  buffs = applyBuffStack(buffs, 'blue_drive_boost', 10);
+  const buffedCap = getBackpackCapacity(s, buffs, 10);
+  assert.equal(buffedCap, 250);
+
+  const nearBase = { ...s, pollen: 200 };
+  assert.equal(isBackpackFull(nearBase), true);
+  assert.equal(isBackpackFull(nearBase, buffs, 10), false);
+
+  const batchRes = addColoredPollenBatch(nearBase, { white: 30, blue: 10 }, buffs, 10);
+  assert.equal(batchRes.added, 40);
+  assert.equal(batchRes.state.pollen, 240);
+  assert.equal(batchRes.isFull, false);
+
+  const singleRes = addPollen(batchRes.state, 20, 'blue', buffs, 10);
+  assert.equal(singleRes.added, 10);
+  assert.equal(singleRes.overflow, 10);
+  assert.equal(singleRes.state.pollen, buffedCap);
+  assert.equal(singleRes.isFull, true);
+  assert.equal(isBackpackFull(singleRes.state, buffs, 10), true);
+});
+
+test('hash2D is deterministic and bounded in [0, 1)', () => {
+  const sampleA1 = hash2D(17, -42);
+  const sampleA2 = hash2D(17, -42);
+  assert.equal(sampleA1, sampleA2);
+
+  let min = 1;
+  let max = 0;
+  for (let ix = -15; ix <= 15; ix++) {
+    for (let iy = -15; iy <= 15; iy++) {
+      const v = hash2D(ix * 7 + 3, iy * 11 - 5);
+      assert.ok(v >= 0 && v < 1, `out-of-range hash2D value: ${v}`);
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+  }
+  assert.ok(max - min > 0.7, 'hash2D values should span most of [0, 1)');
+  assert.notEqual(hash2D(1, 2), hash2D(2, 1));
+});
+
+test('C1 hero balance uses PLAYER_BASE_SPEED ≈ 270 and PLAYER_SWING_YIELD_MULT = 0.7', () => {
+  assert.ok(PLAYER_BASE_SPEED >= 255 && PLAYER_BASE_SPEED <= 285);
+  assert.equal(PLAYER_SWING_YIELD_MULT, 0.7);
+  assert.equal(Math.round(computeToolSwingPower(20, 1.5, 2) * 100) / 100, 42);
+});
+
+test('C2 bee balance enforces BEE_BASE_SPEED, 0.5x convert speed slowdown, and slower attack cadence', () => {
+  assert.ok(BEE_BASE_SPEED >= 250 && BEE_BASE_SPEED <= 340);
+  assert.equal(BEE_CONVERT_SPEED_MULT, 0.5);
+  assert.ok(BEE_BASE_ATTACK_COOLDOWN >= 1.5);
+});
+
+test('C3 mob/boss attackStyle coverage and computeLeadAimTarget velocity prediction', () => {
+  for (const mob of Object.values(MOBS)) {
+    assert.ok(mob.attackStyle, `mob ${mob.kind} should declare attackStyle`);
+  }
+  for (const boss of BOSSES) {
+    assert.ok(boss.attackStyle, `boss ${boss.kind} should declare attackStyle`);
+  }
+
+  const ahead = computeLeadAimTarget(0, 0, 100, 50, 200, -100, 0.5, 145);
+  assert.equal(Math.round(ahead.x), 200);
+  assert.equal(Math.round(ahead.y), 0);
+
+  // Clamped to maxLeadDist
+  const clamped = computeLeadAimTarget(0, 0, 100, 100, 1000, 0, 1.0, 120);
+  assert.equal(Math.round(clamped.x), 220);
+  assert.equal(Math.round(clamped.y), 100);
+});
+
+test('C4 mob and boss level scales monotonically with progress power', () => {
+  const starter = createInitialSaveState();
+  const starterPower = getProgressPower(starter);
+  assert.equal(getMobLevel(starter, 1), 1);
+
+  const lateGame: GameSaveState = {
+    ...starter,
+    toolId: 'porcelain_dipper',
+    backpackId: 'port_o_hive',
+    maskId: 'gummy_mask',
+    bootsId: 'coconut_clogs',
+    beltId: 'petal_belt',
+    bees: Array.from({ length: 20 }, (_, i) => ({
+      uid: `b-${i}`,
+      speciesId: 'basic',
+      level: 8,
+      xp: 0,
+      gifted: false,
+    })),
+    stats: {
+      ...starter.stats,
+      bossesDefeated: 12,
+      bossesByKind: { king_beetle: 4 },
+    },
+  };
+
+  assert.ok(getProgressPower(lateGame) > starterPower + 10);
+  assert.ok(getMobLevel(lateGame, 1) > getMobLevel(starter, 1));
+  assert.ok(getBossDynamicLevel(lateGame, 'king_beetle', 1) >= 5);
+
+  const ladybug = {
+    kind: 'ladybug' as const,
+    name: 'Божья коровка',
+    maxHp: 60,
+    damage: 10,
+    speed: 126,
+    aggroRadius: 280,
+    attackCooldown: 1.25,
+    respawnSec: 28,
+    bodyColor: '#EF4444',
+    accentColor: '#1C1917',
+    rewardHoney: 45,
+    rewardTreats: 2,
+    ticketChance: 0.25,
+  };
+  assert.equal(getScaledMobStats(ladybug, 1).maxHp, 60);
+  assert.ok(getScaledMobStats(ladybug, 5).maxHp > 120);
+  assert.ok(getScaledMobStats(ladybug, 5).rewardHoney > 90);
+});
+
+test('D1 boss amulet drop generates King Beetle & Shell amulets with armor and equip/keep choices', () => {
+  let s = createInitialSaveState();
+  const baseDef = getTotalDefenseAndHpBonuses(s);
+
+  // Stump Snail drops Shell amulet with armor (defenseBonus)
+  const snailOffer = rollBossAmuletDrop(s, BOSS_BY_ID.stump_snail, 3, 0.4, 0.75, 0.1);
+  assert.ok(snailOffer);
+  assert.equal(snailOffer.kind, 'shell');
+  assert.ok((snailOffer.candidate.bonuses.defenseBonus ?? 0) >= 0.11);
+  assert.equal(snailOffer.previous, null);
+
+  // Equip new shell amulet -> increases defense & maxHpBonus and persists across save
+  const equippedRes = resolveBossAmuletDrop(s, snailOffer, 'equip');
+  assert.equal(equippedRes.equipped, true);
+  s = equippedRes.state;
+  assert.equal(s.amulets?.shell?.kind, 'shell');
+
+  const buffedDef = getTotalDefenseAndHpBonuses(s);
+  assert.ok(buffedDef.defenseBonus > baseDef.defenseBonus);
+  assert.ok(buffedDef.maxHpBonus > baseDef.maxHpBonus);
+
+  const roundtrip = deserializeSaveState(serializeSaveState(s));
+  assert.equal(roundtrip.amulets?.shell?.tier, snailOffer.candidate.tier);
+  assert.equal(
+    roundtrip.amulets?.shell?.bonuses.defenseBonus,
+    snailOffer.candidate.bonuses.defenseBonus,
+  );
+
+  // King Beetle drops king_beetle amulet; choosing keep_old preserves equipped and grants honey compensation
+  const kbFirst = rollBossAmuletDrop(s, BOSS_BY_ID.king_beetle, 2, 0.2, 0.6, 0.1);
+  assert.ok(kbFirst);
+  assert.equal(kbFirst.kind, 'king_beetle');
+  s = resolveBossAmuletDrop(s, kbFirst, 'equip').state;
+  const oldRolls = s.amulets!.king_beetle!.rolls;
+
+  const kbSecond = rollBossAmuletDrop(s, BOSS_BY_ID.king_beetle, 2, 0.8, 0.3, 0.1)!;
+  const honeyBefore = s.honey;
+  const kept = resolveBossAmuletDrop(s, kbSecond, 'keep_old');
+  assert.equal(kept.equipped, false);
+  assert.equal(kept.state.amulets?.king_beetle?.rolls, oldRolls);
+  assert.equal(kept.state.honey, honeyBefore + kept.salvageHoney);
+});
+
+test('D2 planters grant field pollen bonus, support reclaiming, and drop bitterberry on color match', () => {
+  let s = createInitialSaveState();
+  s = {
+    ...s,
+    honey: 50_000,
+    hiveSlots: 15,
+    bees: Array.from({ length: 15 }, (_, i) => ({
+      uid: `d2-b-${i}`,
+      speciesId: 'basic' as const,
+      level: 1,
+      xp: 0,
+      gifted: false,
+    })),
+  };
+  s = addInventoryItem(s, 'blue_extract', 10);
+  s = addInventoryItem(s, 'soft_wax', 10);
+
+  // Baseline field multiplier is 1.0
+  assert.equal(getPlanterFieldBonusMult(s, 'pine_tree'), 1.0);
+
+  // Blue Clay planter planted on Pine Tree (dominantColor: 'blue') gets +10% base + 6% color match = 1.16 growing
+  s = buyPlanter(s, 'blue_clay').state;
+  const planted = plantPlanter(s, 'blue_clay', 'pine_tree', 1_000, 0, 0);
+  assert.equal(planted.ok, true);
+  s = planted.state;
+  assert.equal(getPlanterFieldBonusMult(s, 'pine_tree'), 1.16);
+  assert.equal(getPlanterFieldBonusMult(s, 'dandelion'), 1.0);
+
+  // When ready -> 1.18 + 0.06 = 1.24
+  const entry = s.planters![0];
+  s = advancePlanters(s, entry.durationSec);
+  assert.equal(getPlanterFieldBonusMult(s, 'pine_tree'), 1.24);
+
+  // Harvesting on matching color with rng < 0.5 yields bitterberry
+  const harvested = harvestPlanter(s, entry.slot, 0.25);
+  assert.equal(harvested.ok, true);
+  assert.ok((harvested.itemsGained.bitterberry ?? 0) >= 1);
+  assert.equal(getPlanterFieldBonusMult(harvested.state, 'pine_tree'), 1.0);
+
+  // Reclaim removes growing reusable planter without losing ownership in inventory
+  const rePlanted = plantPlanter(harvested.state, 'blue_clay', 'pine_tree', 2_000, 0, 0);
+  assert.equal(rePlanted.ok, true);
+  const reclaimed = reclaimPlanter(rePlanted.state, rePlanted.entry!.slot);
+  assert.equal(reclaimed.ok, true);
+  assert.equal(reclaimed.state.planters?.length ?? 0, 0);
+  assert.equal(getPlanterOwnedCount(reclaimed.state, 'blue_clay'), 1);
+});
+
+test('D3 world Blender station sits inside HIVE_PLAZA clear of convert pad and craftRecipe queues & completes', () => {
+  assert.ok(Math.abs(BLENDER_STATION_POS.x - HIVE_PLAZA.cx) <= HIVE_PLAZA.halfW - 40);
+  assert.ok(Math.abs(BLENDER_STATION_POS.y - HIVE_PLAZA.cy) <= HIVE_PLAZA.halfH - 40);
+  const distFromPad = Math.hypot(
+    BLENDER_STATION_POS.x - HIVE_PLAZA.padX,
+    BLENDER_STATION_POS.y - HIVE_PLAZA.padY,
+  );
+  assert.ok(distFromPad >= 140, `Blender should be well clear of hive convert pad, got ${distFromPad}`);
+
+  let s = createInitialSaveState();
+  s = { ...s, honey: 25_000 };
+  s = addInventoryItem(s, 'royal_jelly', 10);
+  s = addInventoryItem(s, 'strawberry', 60);
+
+  const started = craftRecipe(s, 'craft_red_extract', 1, 5_000);
+  assert.equal(started.ok, true);
+  assert.ok(started.state.blenderQueue);
+  assert.equal(started.state.blenderQueue.recipeId, 'craft_red_extract');
+
+  const progressed = advanceBlenderQueue(started.state, started.state.blenderQueue.durationSec + 1);
+  assert.equal(isBlenderReady(progressed.blenderQueue), true);
+
+  const collected = collectBlenderCraft(progressed);
+  assert.equal(collected.ok, true);
+  assert.equal(collected.outputItemId, 'red_extract');
+  assert.ok(getItemCount(collected.state, 'red_extract') >= 1);
+});
+
+test('D4 sticker shop buys stickers with tickets and feeds into Sticker Stack bonuses', () => {
+  let s = createInitialSaveState();
+  const commonCost = getStickerTicketPrice('simple_sun');
+  const legCost = getStickerTicketPrice('diamond_crown');
+  assert.ok(commonCost > 0 && legCost > commonCost);
+
+  // Insufficient tickets fails cleanly
+  const fail = buyStickerWithTickets({ ...s, tickets: 0 }, 'simple_sun');
+  assert.equal(fail.ok, false);
+  assert.equal(fail.reason, 'not_enough_tickets');
+
+  // Buying deducts exact ticket price, adds to owned stickers, and can be stacked
+  s = { ...s, tickets: commonCost + legCost + 10 };
+  const bought = buyStickerWithTickets(s, 'diamond_crown');
+  assert.equal(bought.ok, true);
+  assert.equal(bought.ticketCost, legCost);
+  assert.equal(bought.state.tickets, commonCost + 10);
+  assert.equal(getStickerCount(bought.state, 'diamond_crown'), 1);
+
+  const stacked = stackSticker(bought.state, 'diamond_crown');
+  assert.equal(stacked.ok, true);
+  assert.equal(isStickerStacked(stacked.state, 'diamond_crown'), true);
+});
 
 

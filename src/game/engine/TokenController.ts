@@ -14,7 +14,6 @@ import {
   getNearestField,
   getSwarmAttackMultiplier,
   isBackpackFull,
-  recordQuestProgress,
 } from '../logic';
 import { soundEngine } from '../audio';
 import type { AbilityTokenEntity, BeeActor, FlowerEntity } from '../render/types';
@@ -127,12 +126,11 @@ export class TokenController {
       const colorBuff = getColorPollenBuffMultiplier(buffs, f.pollenColor, elapsedSec, save);
       const fieldBoost = ctx.getFieldBoostMultiplier(save, f.fieldId);
       const mult = options?.colorBonus ? options.colorBonus(f) : 1;
-      const rawTake = Math.min(f.pollen, basePower * fieldPollenMult * colorBuff * fieldBoost * mult);
-      f.pollen -= rawTake;
-      f.bounce = 1.0;
-      if (f.pollen <= 0.5) {
-        ctx.markFlowerHarvested(f, f.regrowDuration);
-      }
+      const rawTake = ctx.harvestFlower(
+        f,
+        basePower * fieldPollenMult * colorBuff * fieldBoost * mult,
+        2,
+      );
       const windInstant = getFieldWindBonus(save, f.fieldId).instantConvertBonus;
       const icRatio = Math.max(0, Math.min(0.95, (options?.instantConvertRatio ?? 0) + windInstant));
       const instantHoney = rawTake * icRatio;
@@ -152,13 +150,10 @@ export class TokenController {
       ctx.setSaveState((prev) => {
         let next = prev;
         if (totalBatch > 0) {
-          const res = addColoredPollenBatch(next, batch);
+          const res = addColoredPollenBatch(next, batch, ctx.getBuffs(), ctx.getElapsedSec());
           added = res.added;
           addedByColor = res.addedByColor;
-          next = recordQuestProgress(res.state, {
-            fieldId: field.id,
-            pollenByColor: res.addedByColor,
-          });
+          next = res.state;
         }
         if (roundedHoney > 0) {
           next = addDirectHoney(next, roundedHoney);
@@ -213,7 +208,7 @@ export class TokenController {
       const burstAmount =
         30 * coeff * field.pollenMult * field.bomberMult * bombBonus;
 
-      if (!isBackpackFull(save)) {
+      if (!isBackpackFull(save, buffs, elapsedSec)) {
         ctx.forEachFlowerInBox(
           token.x - 240,
           token.x + 240,
@@ -235,15 +230,11 @@ export class TokenController {
                 f.pollenColor === 'red' ? 1 + gifted.redBombPollenBonus : 1;
               const blueAbilityBonus =
                 f.pollenColor === 'blue' ? 1 + gifted.blueAbilityPollenBonus : 1;
-              const take = Math.min(
-                f.pollen,
+              const take = ctx.harvestFlower(
+                f,
                 burstAmount * colorBuff * fieldBoost * redBombBonus * blueAbilityBonus,
+                3,
               );
-              f.pollen -= take;
-              f.bounce = 1.0;
-              if (f.pollen <= 0.5) {
-                ctx.markFlowerHarvested(f, f.regrowDuration);
-              }
               batch[f.pollenColor] += take;
             }
             return true;
@@ -270,13 +261,10 @@ export class TokenController {
         let added = 0;
         let addedByColor: PollenByColor = { white: 0, blue: 0, red: 0 };
         ctx.setSaveState((prev) => {
-          const res = addColoredPollenBatch(prev, batch);
+          const res = addColoredPollenBatch(prev, batch, buffs, elapsedSec);
           added = res.added;
           addedByColor = res.addedByColor;
-          return recordQuestProgress(res.state, {
-            fieldId: field.id,
-            pollenByColor: res.addedByColor,
-          });
+          return res.state;
         });
         if (added > 0) {
           ctx.addBackpackColors(addedByColor);

@@ -24,6 +24,7 @@ import type {
   RoboRunState,
   RoboUpgradeId,
 } from '../types';
+import { getEffectiveBeeSlot, getFirstEmptyHiveSlot } from './bees';
 import { addInventoryItem, consumeInventoryItem, getItemCount } from './items';
 
 export interface RoboRunBonuses {
@@ -766,11 +767,19 @@ export function unlockOrPlaceDigitalBee(
   }
 
   const nowMs = options?.nowMs ?? Date.now();
+  const replacedIdx = validReplace
+    ? nextState.bees.findIndex((b) => b.uid === replaceUid)
+    : -1;
+  const targetSlot =
+    replacedIdx >= 0
+      ? getEffectiveBeeSlot(nextState.bees[replacedIdx], replacedIdx)
+      : (getFirstEmptyHiveSlot(nextState.bees, nextState.hiveSlots) ?? nextState.bees.length);
   const newBee: OwnedBee = {
     uid: `bee-ev-${nowMs}-${nextState.bees.length + 1}-digital`,
     speciesId: 'digital',
     level: 1,
     xp: 0,
+    hiveSlot: targetSlot,
   };
   const nextBees = validReplace
     ? nextState.bees.map((b) => (b.uid === replaceUid ? newBee : b))

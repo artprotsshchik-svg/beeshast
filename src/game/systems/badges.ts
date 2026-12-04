@@ -27,8 +27,6 @@ export function getBadgeMetricValue(
       return Math.floor(state.stats.pollenByColor?.red ?? 0);
     case 'honey':
       return Math.floor(state.stats.totalHoney ?? 0);
-    case 'quests':
-      return Math.floor(state.stats.questsCompleted ?? 0);
     case 'battle':
       return (
         Math.floor(state.stats.mobsDefeated ?? 0) +

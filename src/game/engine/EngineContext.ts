@@ -1,5 +1,6 @@
 import type {
   ActiveBuffs,
+  BossAmuletDropOffer,
   BuffId,
   FieldDef,
   FieldId,
@@ -40,6 +41,7 @@ export interface EngineRuntimeContext {
   ): void;
   getActiveFlowerByKey(key: string): FlowerEntity | undefined;
   isFlowerAccessible(f: FlowerEntity, save: GameSaveState): boolean;
+  harvestFlower(f: FlowerEntity, rawWantedPollen: number, layerBreak?: number): number;
   markFlowerHarvested(f: FlowerEntity, regrowDur: number): void;
   getFieldBoostMultiplier(save: GameSaveState, fieldId: FieldId): number;
 
@@ -78,6 +80,7 @@ export interface EngineRuntimeContext {
   emitHudSnapshot(): void;
   onPlayerDefeated(): void;
   handlePlayerDefeatedInChallenge?(): boolean;
+  onBossAmuletDrop?: (offer: BossAmuletDropOffer) => void;
 
   // Cross-subsystem queries/actions
   getMobs(): MobEntity[];
@@ -100,6 +103,7 @@ export interface EngineRuntimeContext {
   ): void;
   tryAwakenStingerNear(x: number, y: number, range: number): boolean;
   onFieldPollenGathered(fieldId: FieldId, amount: number): void;
+  getWorldCombatTargets(): WorldCombatTarget[];
   tryAttackWorldEventTarget(
     playerX: number,
     playerY: number,
@@ -107,4 +111,14 @@ export interface EngineRuntimeContext {
     beeY: number,
     dmg: number,
   ): boolean;
+}
+
+export interface WorldCombatTarget {
+  key: string;
+  x: number;
+  y: number;
+  speed: number;
+  hitRadius: number;
+  isBoss?: boolean;
+  applyDamage: (dmg: number) => void;
 }

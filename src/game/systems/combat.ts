@@ -1,9 +1,72 @@
-import { FIELDS } from '../catalog';
-import type { BossDef, FieldDef, FieldId, GameSaveState, ItemId } from '../types';
+import { BACKPACKS, FIELDS, TOOLS } from '../catalog';
+import type { BossDef, BossKind, FieldDef, FieldId, GameSaveState, ItemId, MobDef } from '../types';
 import { addDirectHoney } from './economy';
 import { addInventoryItem } from './items';
-import { recordQuestProgress } from './quests';
 import { getUnlockedFields } from './world';
+
+export function getProgressPower(state: GameSaveState): number {
+  const beeCountFactor = Math.max(0, state.bees.length - 1) * 0.55;
+  const totalLevels = state.bees.reduce((sum, b) => sum + Math.max(1, b.level), 0);
+  const avgBeeLevel = state.bees.length > 0 ? totalLevels / state.bees.length : 1;
+  const beeLevelFactor = Math.max(0, avgBeeLevel - 1) * 0.9;
+
+  const toolIdx = Math.max(
+    0,
+    TOOLS.findIndex((t) => t.id === state.toolId),
+  );
+  const packIdx = Math.max(
+    0,
+    BACKPACKS.findIndex((b) => b.id === state.backpackId),
+  );
+  const equipBonusCount =
+    (state.maskId ? 1 : 0) +
+    (state.bootsId ? 1 : 0) +
+    (state.beltId ? 1 : 0) +
+    (state.guardId ? 1 : 0);
+  const gearFactor = toolIdx * 0.45 + packIdx * 0.35 + equipBonusCount * 0.45;
+  const bossKillsFactor = Math.min(8, (state.stats.bossesDefeated ?? 0) * 0.25);
+
+  return Math.round((beeCountFactor + beeLevelFactor + gearFactor + bossKillsFactor) * 100) / 100;
+}
+
+export function getMobLevel(state: GameSaveState, baseDifficulty = 1): number {
+  const power = getProgressPower(state);
+  const base = Math.max(1, Math.floor(baseDifficulty));
+  return Math.max(1, Math.min(20, Math.floor(base + power * 0.42)));
+}
+
+export function getBossDynamicLevel(
+  state: GameSaveState,
+  kind: BossKind,
+  baseDifficulty = 1,
+): number {
+  const kills = Math.max(0, state.stats.bossesByKind?.[kind] ?? 0);
+  const killBased = 1 + kills;
+  const progressBased = Math.floor(Math.max(1, baseDifficulty) + getProgressPower(state) * 0.35);
+  return Math.max(1, Math.min(25, Math.max(killBased, progressBased)));
+}
+
+export function getScaledMobStats(
+  def: MobDef,
+  level: number,
+): { maxHp: number; damage: number; rewardHoney: number; rewardTreats: number } {
+  const safeLevel = Math.max(1, Math.floor(level));
+  if (safeLevel === 1) {
+    return {
+      maxHp: def.maxHp,
+      damage: def.damage,
+      rewardHoney: def.rewardHoney,
+      rewardTreats: def.rewardTreats,
+    };
+  }
+  const extra = safeLevel - 1;
+  return {
+    maxHp: Math.round(def.maxHp * (1 + extra * 0.28)),
+    damage: Math.round(def.damage * (1 + extra * 0.14)),
+    rewardHoney: Math.round(def.rewardHoney * (1 + extra * 0.32)),
+    rewardTreats: def.rewardTreats + Math.floor(extra * 0.6),
+  };
+}
 
 export function getScaledBossMaxHp(baseHp: number, level: number): number {
   const safeLevel = Math.max(1, Math.floor(level));
@@ -22,6 +85,29 @@ export function computeBossStrikeDamage(
 ): number {
   const mult = phase === 2 ? Math.max(1, phase2Mult) : 1;
   return Math.max(1, Math.round(baseDamage * mult));
+}
+
+export function computeLeadAimTarget(
+  casterX: number,
+  casterY: number,
+  targetX: number,
+  targetY: number,
+  targetVx: number,
+  targetVy: number,
+  leadSec: number,
+  maxLeadDist = 145,
+): { x: number; y: number } {
+  const safeLead = Math.max(0, Number.isFinite(leadSec) ? leadSec : 0);
+  const rawLeadX = (Number.isFinite(targetVx) ? targetVx : 0) * safeLead;
+  const rawLeadY = (Number.isFinite(targetVy) ? targetVy : 0) * safeLead;
+  const leadMag = Math.hypot(rawLeadX, rawLeadY);
+  const clampMult = leadMag > maxLeadDist && leadMag > 0.001 ? maxLeadDist / leadMag : 1;
+  const x = targetX + rawLeadX * clampMult;
+  const y = targetY + rawLeadY * clampMult;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    return { x: casterX, y: casterY };
+  }
+  return { x, y };
 }
 
 export interface ComputedBossRewards {
@@ -77,8 +163,6 @@ export function applyBossDefeatRewards(
   if (typeof nowMs === 'number' && Number.isFinite(nowMs) && nowMs >= 0) {
     if (def.kind === 'vicious_bee') {
       nextEvents.lastViciousAtMs = Math.floor(nowMs);
-    } else if (def.kind === 'windy_bee') {
-      nextEvents.lastWindyAtMs = Math.floor(nowMs);
     }
   }
 
@@ -98,7 +182,7 @@ export function applyBossDefeatRewards(
   };
 
   return {
-    state: recordQuestProgress(next, { bossKind: def.kind }),
+    state: next,
     rewards,
   };
 }

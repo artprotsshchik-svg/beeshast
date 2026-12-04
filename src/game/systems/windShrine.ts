@@ -25,6 +25,7 @@ import type {
   WindShrineDonationLog,
   WindShrineSaveState,
 } from '../types';
+import { getFirstEmptyHiveSlot } from './bees';
 import { addDirectHoney } from './economy';
 import { addInventoryItem, consumeInventoryItem, getItemCount } from './items';
 import { clampNowMs, getRemainingSeconds, isCooldownReady } from './realtime';
@@ -353,21 +354,7 @@ export function donateToWindShrine(
     }
   }
 
-  // Wild Windy Bee summon chance
-  const wildChance = Math.min(
-    1,
-    offering.wildWindyChance * (0.75 + 0.5 * qtyRatio),
-  );
-  let wildWindyFieldId: FieldId | null = null;
-  if (rngWild < wildChance) {
-    const highPool = unlocked.filter((f) => f.requiredBees >= 10);
-    const wildPool = highPool.length > 0 ? highPool : unlocked;
-    const wIdx = Math.min(
-      wildPool.length - 1,
-      Math.floor(Math.max(0, Math.min(0.999999, rngField)) * wildPool.length),
-    );
-    wildWindyFieldId = (wildPool[wIdx] ?? FIELDS[0]).id;
-  }
+  const wildWindyFieldId: FieldId | null = null;
 
   // Windy Bee taming check when donating Cloud Vial
   let tamedWindyBee = false;
@@ -397,6 +384,7 @@ export function donateToWindShrine(
           speciesId: windySpecies.id,
           level: Math.max(1, Math.round(next.bees.reduce((s, b) => s + b.level, 0) / Math.max(1, next.bees.length))),
           xp: 0,
+          hiveSlot: getFirstEmptyHiveSlot(next.bees, next.hiveSlots) ?? next.bees.length,
         };
         next = {
           ...next,
@@ -413,13 +401,11 @@ export function donateToWindShrine(
 
   const quotePool = tamedWindyBee
     ? WIND_SHRINE_SPIRIT_QUOTES.tamed
-    : wildWindyFieldId
-      ? WIND_SHRINE_SPIRIT_QUOTES.wild
-      : offering.windTier >= 3
-        ? WIND_SHRINE_SPIRIT_QUOTES.high
-        : offering.windTier === 2
-          ? WIND_SHRINE_SPIRIT_QUOTES.mid
-          : WIND_SHRINE_SPIRIT_QUOTES.low;
+    : offering.windTier >= 3
+      ? WIND_SHRINE_SPIRIT_QUOTES.high
+      : offering.windTier === 2
+        ? WIND_SHRINE_SPIRIT_QUOTES.mid
+        : WIND_SHRINE_SPIRIT_QUOTES.low;
   const spiritMessage =
     quotePool[Math.floor(Math.max(0, Math.min(0.999999, rngBonus)) * quotePool.length)] ??
     quotePool[0];

@@ -1,6 +1,4 @@
 import type {
-  BearDef,
-  BearId,
   BossDef,
   BossKind,
   FieldId,
@@ -12,6 +10,7 @@ export const MOBS: Record<MobKind, MobDef> = {
   ladybug: {
     kind: 'ladybug',
     name: 'Божья коровка',
+    attackStyle: 'shock_ring',
     maxHp: 60,
     damage: 10,
     speed: 126,
@@ -24,10 +23,18 @@ export const MOBS: Record<MobKind, MobDef> = {
     rewardTreats: 2,
     ticketChance: 0.25,
     berryDrop: 'strawberry',
+    lootTable: [
+      { itemId: 'strawberry', count: 1, chance: 0.48 },
+      { itemId: 'red_extract', count: 1, chance: 0.08 },
+      { itemId: 'soft_wax', count: 1, chance: 0.07 },
+    ],
+    stickerPool: ['ladybug_spot', 'crimson_flame'],
+    stickerChance: 0.025,
   },
   rhino_beetle: {
     kind: 'rhino_beetle',
     name: 'Жук-носорог',
+    attackStyle: 'charge',
     maxHp: 75,
     damage: 12,
     speed: 132,
@@ -40,10 +47,18 @@ export const MOBS: Record<MobKind, MobDef> = {
     rewardTreats: 2,
     ticketChance: 0.28,
     berryDrop: 'blueberry',
+    lootTable: [
+      { itemId: 'blueberry', count: 1, chance: 0.48 },
+      { itemId: 'blue_extract', count: 1, chance: 0.08 },
+      { itemId: 'soft_wax', count: 1, chance: 0.07 },
+    ],
+    stickerPool: ['rhino_horn', 'blue_hive'],
+    stickerChance: 0.025,
   },
   spider: {
     kind: 'spider',
     name: 'Паук',
+    attackStyle: 'web',
     maxHp: 140,
     damage: 18,
     speed: 158,
@@ -56,10 +71,19 @@ export const MOBS: Record<MobKind, MobDef> = {
     rewardTreats: 4,
     ticketChance: 0.45,
     berryDrop: 'pineapple',
+    lootTable: [
+      { itemId: 'pineapple', count: 1, chance: 0.45 },
+      { itemId: 'enzymes', count: 1, chance: 0.14 },
+      { itemId: 'glue', count: 1, chance: 0.12 },
+      { itemId: 'gumdrops', count: 2, chance: 0.24 },
+    ],
+    stickerPool: ['spider_fang', 'simple_sun'],
+    stickerChance: 0.03,
   },
   mantis: {
     kind: 'mantis',
     name: 'Богомол',
+    attackStyle: 'slash',
     maxHp: 195,
     damage: 22,
     speed: 175,
@@ -72,10 +96,19 @@ export const MOBS: Record<MobKind, MobDef> = {
     rewardTreats: 5,
     ticketChance: 0.55,
     berryDrop: 'pineapple',
+    lootTable: [
+      { itemId: 'pineapple', count: 2, chance: 0.5 },
+      { itemId: 'enzymes', count: 1, chance: 0.16 },
+      { itemId: 'glitter', count: 1, chance: 0.1 },
+      { itemId: 'hard_wax', count: 1, chance: 0.1 },
+    ],
+    stickerPool: ['mantis_blade', 'golden_flower'],
+    stickerChance: 0.032,
   },
   scorpion: {
     kind: 'scorpion',
     name: 'Скорпион',
+    attackStyle: 'venom',
     maxHp: 240,
     damage: 26,
     speed: 162,
@@ -88,10 +121,19 @@ export const MOBS: Record<MobKind, MobDef> = {
     rewardTreats: 6,
     ticketChance: 0.6,
     berryDrop: 'strawberry',
+    lootTable: [
+      { itemId: 'strawberry', count: 2, chance: 0.52 },
+      { itemId: 'stinger', count: 1, chance: 0.28 },
+      { itemId: 'red_extract', count: 1, chance: 0.14 },
+      { itemId: 'hard_wax', count: 1, chance: 0.12 },
+    ],
+    stickerPool: ['scorpion_tail', 'crimson_flame'],
+    stickerChance: 0.035,
   },
   werewolf: {
     kind: 'werewolf',
     name: 'Оборотень',
+    attackStyle: 'lunge',
     maxHp: 340,
     damage: 32,
     speed: 188,
@@ -104,10 +146,19 @@ export const MOBS: Record<MobKind, MobDef> = {
     rewardTreats: 9,
     ticketChance: 0.75,
     berryDrop: 'sunflower_seed',
+    lootTable: [
+      { itemId: 'sunflower_seed', count: 3, chance: 0.55 },
+      { itemId: 'moon_charm', count: 1, chance: 0.35 },
+      { itemId: 'bitterberry', count: 1, chance: 0.24 },
+      { itemId: 'neonberry', count: 1, chance: 0.1 },
+    ],
+    stickerPool: ['stump_shroom', 'cobalt_star'],
+    stickerChance: 0.042,
   },
   ant: {
     kind: 'ant',
     name: 'Огненный муравей', // BSS-approx
+    attackStyle: 'shock_ring',
     maxHp: 225,
     damage: 24,
     speed: 192,
@@ -120,10 +171,19 @@ export const MOBS: Record<MobKind, MobDef> = {
     rewardTreats: 6,
     ticketChance: 0.55,
     berryDrop: 'strawberry',
+    lootTable: [
+      { itemId: 'strawberry', count: 2, chance: 0.5 },
+      { itemId: 'red_extract', count: 1, chance: 0.16 },
+      { itemId: 'oil', count: 1, chance: 0.16 },
+      { itemId: 'ant_pass', count: 1, chance: 0.14 },
+    ],
+    stickerPool: ['crimson_flame', 'ladybug_spot'],
+    stickerChance: 0.03,
   },
   cave_monster: {
     kind: 'cave_monster',
     name: 'Пещерный монстр', // BSS-approx
+    attackStyle: 'crystal',
     maxHp: 460,
     damage: 38,
     speed: 178,
@@ -136,10 +196,19 @@ export const MOBS: Record<MobKind, MobDef> = {
     rewardTreats: 12,
     ticketChance: 0.85,
     berryDrop: 'blueberry',
+    lootTable: [
+      { itemId: 'blueberry', count: 3, chance: 0.55 },
+      { itemId: 'moon_charm', count: 2, chance: 0.35 },
+      { itemId: 'glitter', count: 1, chance: 0.16 },
+      { itemId: 'robo_pass', count: 1, chance: 0.14 },
+    ],
+    stickerPool: ['crystal_shard', 'cobalt_star'],
+    stickerChance: 0.045,
   },
   mini_crab: {
     kind: 'mini_crab',
     name: 'Песчаный краб', // BSS-approx
+    attackStyle: 'pincer',
     maxHp: 390,
     damage: 30,
     speed: 168,
@@ -152,6 +221,14 @@ export const MOBS: Record<MobKind, MobDef> = {
     rewardTreats: 10,
     ticketChance: 0.75,
     berryDrop: 'pineapple',
+    lootTable: [
+      { itemId: 'pineapple', count: 2, chance: 0.52 },
+      { itemId: 'tropical_drink', count: 1, chance: 0.2 },
+      { itemId: 'glue', count: 1, chance: 0.16 },
+      { itemId: 'blue_extract', count: 1, chance: 0.14 },
+    ],
+    stickerPool: ['crystal_shard', 'rubber_duck'],
+    stickerChance: 0.038,
   },
 };
 
@@ -196,6 +273,7 @@ export const BOSSES: BossDef[] = [
     kind: 'king_beetle',
     name: 'Король-жук',
     title: 'Повелитель Южной поляны',
+    attackStyle: 'charge',
     baseHp: 650,
     damage: 24,
     speed: 145,
@@ -216,9 +294,10 @@ export const BOSSES: BossDef[] = [
     phase2Mult: 1.25,
   },
   {
-    kind: 'tunnel_bear',
-    name: 'Туннельный медведь',
-    title: 'Страж Северного тоннеля',
+    kind: 'tunnel_golem',
+    name: 'Туннельный голем',
+    title: 'Хрустальный страж тоннеля',
+    attackStyle: 'crystal',
     baseHp: 1400,
     damage: 34,
     speed: 160,
@@ -227,8 +306,8 @@ export const BOSSES: BossDef[] = [
     respawnSec: 120,
     x: -640,
     y: -2060,
-    bodyColor: '#57534E',
-    accentColor: '#FB923C',
+    bodyColor: '#334155',
+    accentColor: '#38BDF8',
     rewardHoney: 1450,
     rewardTreats: 30,
     rewardTickets: 10,
@@ -242,6 +321,7 @@ export const BOSSES: BossDef[] = [
     kind: 'commando_chick',
     name: 'Командир-цыплёнок',
     title: 'Боец у Паучьей поляны',
+    attackStyle: 'meteor_slam',
     baseHp: 480, // BSS-approx
     damage: 20, // BSS-approx
     speed: 155,
@@ -265,6 +345,7 @@ export const BOSSES: BossDef[] = [
     kind: 'stump_snail',
     name: 'Улитка у Пня',
     title: 'Древний страж Поля у Пня',
+    attackStyle: 'shock_ring',
     baseHp: 2600, // BSS-approx
     damage: 28, // BSS-approx
     speed: 68,
@@ -289,6 +370,7 @@ export const BOSSES: BossDef[] = [
     kind: 'coconut_crab',
     name: 'Кокосовый краб',
     title: 'Хранитель Кокосового поля',
+    attackStyle: 'meteor_slam',
     baseHp: 4200, // BSS-approx
     damage: 42, // BSS-approx
     speed: 155,
@@ -313,6 +395,7 @@ export const BOSSES: BossDef[] = [
     kind: 'mondo_chick',
     name: 'Мондо-цыплёнок',
     title: 'Титан Вершины горы',
+    attackStyle: 'meteor_slam',
     baseHp: 5600, // BSS-approx
     damage: 48, // BSS-approx
     speed: 170,
@@ -337,6 +420,7 @@ export const BOSSES: BossDef[] = [
     kind: 'vicious_bee',
     name: 'Злая пчела (Vicious Bee)',
     title: 'Дикий роевой охотник с шипами',
+    attackStyle: 'stinger_fan',
     baseHp: 1150, // BSS-approx
     damage: 36, // BSS-approx
     speed: 195,
@@ -356,29 +440,6 @@ export const BOSSES: BossDef[] = [
     rewardItemCount: 3,
     phase2Mult: 1.35,
   },
-  {
-    kind: 'windy_bee',
-    name: 'Ветреная пчела (Windy Bee)',
-    title: 'Дух облачных порывов',
-    baseHp: 1350, // BSS-approx
-    damage: 34, // BSS-approx
-    speed: 205,
-    aggroRadius: 460,
-    attackCooldown: 0.95,
-    respawnSec: 65,
-    x: 0,
-    y: 760,
-    bodyColor: '#E0F2FE',
-    accentColor: '#38BDF8',
-    rewardHoney: 1500,
-    rewardTreats: 30,
-    rewardTickets: 9,
-    requiredBees: 0,
-    spawnMode: 'periodic',
-    rewardItem: 'cloud_vial',
-    rewardItemCount: 1,
-    phase2Mult: 1.35,
-  },
 ];
 
 export const BOSS_BY_ID: Record<BossKind, BossDef> = BOSSES.reduce(
@@ -387,63 +448,4 @@ export const BOSS_BY_ID: Record<BossKind, BossDef> = BOSSES.reduce(
     return acc;
   },
   {} as Record<BossKind, BossDef>,
-);
-
-export const BEARS: BearDef[] = [
-  {
-    id: 'black_bear',
-    name: 'Чёрный медведь',
-    role: 'Мастер мёда и полей',
-    furColor: '#292524',
-    snoutColor: '#D6D3D1',
-    accentColor: '#FACC15',
-    x: -350,
-    y: 75,
-    greeting: 'Привет, пчеловод! С каждого поля пыльца звучит по-своему.',
-    repeatableAfterChain: false,
-  },
-  {
-    id: 'brown_bear',
-    name: 'Бурый медведь',
-    role: 'Охотник за нектаром',
-    furColor: '#78350F',
-    snoutColor: '#FDE68A',
-    accentColor: '#FB923C',
-    x: 350,
-    y: 75,
-    greeting: 'Готов к новому забегу по цветам? У меня всегда найдётся дело!',
-    repeatableAfterChain: true,
-  },
-  {
-    id: 'mother_bear',
-    name: 'Мама-медведь',
-    role: 'Наставница роя',
-    furColor: '#92400E',
-    snoutColor: '#FEF3C7',
-    accentColor: '#F472B6',
-    x: -370,
-    y: -235,
-    greeting: 'Люби своих пчёл и корми их угощениями — тогда рой расцветёт!',
-    repeatableAfterChain: false,
-  },
-  {
-    id: 'panda_bear',
-    name: 'Панда',
-    role: 'Тренер боя и защиты',
-    furColor: '#F8FAFC',
-    snoutColor: '#1E293B',
-    accentColor: '#34D399',
-    x: 370,
-    y: -235,
-    greeting: 'Жуки на полях не спят! Закаляй рой в схватках с мобами и боссами.',
-    repeatableAfterChain: false,
-  },
-];
-
-export const BEAR_BY_ID: Record<BearId, BearDef> = BEARS.reduce(
-  (acc, item) => {
-    acc[item.id] = item;
-    return acc;
-  },
-  {} as Record<BearId, BearDef>,
 );

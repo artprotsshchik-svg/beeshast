@@ -480,6 +480,60 @@ export class WorldEventController {
     }
   }
 
+  public damageStickTotemDirect(
+    totem: StickTotemEntity,
+    dmg: number,
+    ctx: EngineRuntimeContext,
+  ): boolean {
+    if (!this.stickBug || !this.stickBug.active || totem.hp <= 0) return false;
+    totem.hp = Math.max(0, totem.hp - dmg);
+    totem.hitFlash = 0.16;
+    this.stickBug.totalDamage += Math.round(dmg);
+    ctx.spawnParticles(totem.x, totem.y - 12, '#84CC16', 3, 95);
+    if (totem.hp <= 0) {
+      this.stickTotems = this.stickTotems.filter((t) => t.id !== totem.id);
+      this.stickBug.totalDamage += 140;
+      soundEngine.playSuccess();
+      ctx.spawnShockwave(totem.x, totem.y, 90, '#A3E635');
+      ctx.spawnCritText(totem.x, totem.y - 34, 'Тотем сломан! +140', '#BEF264');
+      ctx.setSaveState((prev) => addDirectHoney(prev, 75));
+    }
+    return true;
+  }
+
+  public damageStickBugDirect(
+    bug: StickBugEntity,
+    dmg: number,
+    ctx: EngineRuntimeContext,
+  ): boolean {
+    if (!bug.active) return false;
+    const hasShield = this.stickTotems.some((t) => t.hp > 0);
+    const effectiveDmg = Math.max(1, dmg * (hasShield ? 0.5 : 1));
+    bug.hp -= effectiveDmg;
+    bug.totalDamage += Math.round(effectiveDmg);
+    bug.hitFlash = 0.16;
+    ctx.spawnParticles(bug.x, bug.y - 18, '#BEF264', 3, 110);
+
+    if (bug.hp <= 0) {
+      bug.wave += 1;
+      bug.totalDamage += 300;
+      const save = ctx.getSaveState();
+      bug.maxHp = Math.round(computeStickBugMaxHp(save.bees.length) * (1 + (bug.wave - 1) * 0.45));
+      bug.hp = bug.maxHp;
+      soundEngine.playQuestComplete();
+      ctx.spawnShockwave(bug.x, bug.y, 150, '#BEF264');
+      ctx.spawnCritText(
+        bug.x,
+        bug.y - 46,
+        `ВОЛНА ${bug.wave}! +300 очков`,
+        '#FACC15',
+      );
+      const curField = FIELD_BY_ID[bug.fieldId] ?? FIELDS[0];
+      this.spawnTotemsOnField(curField, bug.maxHp, ctx);
+    }
+    return true;
+  }
+
   public damageStickTarget(
     x: number,
     y: number,
@@ -488,59 +542,18 @@ export class WorldEventController {
     ctx: EngineRuntimeContext,
   ): boolean {
     if (!this.stickBug || !this.stickBug.active) return false;
-    let hit = false;
-
     for (let i = this.stickTotems.length - 1; i >= 0; i--) {
       const totem = this.stickTotems[i];
       if (totem.hp <= 0) continue;
       if (Math.hypot(totem.x - x, totem.y - y) <= range + 16) {
-        hit = true;
-        totem.hp = Math.max(0, totem.hp - dmg);
-        totem.hitFlash = 0.16;
-        this.stickBug.totalDamage += Math.round(dmg);
-        ctx.spawnParticles(totem.x, totem.y - 12, '#84CC16', 3, 95);
-        if (totem.hp <= 0) {
-          this.stickTotems.splice(i, 1);
-          this.stickBug.totalDamage += 140;
-          soundEngine.playSuccess();
-          ctx.spawnShockwave(totem.x, totem.y, 90, '#A3E635');
-          ctx.spawnCritText(totem.x, totem.y - 34, 'Тотем сломан! +140', '#BEF264');
-          ctx.setSaveState((prev) => addDirectHoney(prev, 75));
-        }
-        return true;
+        return this.damageStickTotemDirect(totem, dmg, ctx);
       }
     }
-
     const bug = this.stickBug;
     if (Math.hypot(bug.x - x, bug.y - y) <= range + 28) {
-      hit = true;
-      const hasShield = this.stickTotems.some((t) => t.hp > 0);
-      const effectiveDmg = Math.max(1, dmg * (hasShield ? 0.5 : 1));
-      bug.hp -= effectiveDmg;
-      bug.totalDamage += Math.round(effectiveDmg);
-      bug.hitFlash = 0.16;
-      ctx.spawnParticles(bug.x, bug.y - 18, '#BEF264', 3, 110);
-
-      if (bug.hp <= 0) {
-        bug.wave += 1;
-        bug.totalDamage += 300;
-        const save = ctx.getSaveState();
-        bug.maxHp = Math.round(computeStickBugMaxHp(save.bees.length) * (1 + (bug.wave - 1) * 0.45));
-        bug.hp = bug.maxHp;
-        soundEngine.playQuestComplete();
-        ctx.spawnShockwave(bug.x, bug.y, 150, '#BEF264');
-        ctx.spawnCritText(
-          bug.x,
-          bug.y - 46,
-          `ВОЛНА ${bug.wave}! +300 очков`,
-          '#FACC15',
-        );
-        const curField = FIELD_BY_ID[bug.fieldId] ?? FIELDS[0];
-        this.spawnTotemsOnField(curField, bug.maxHp, ctx);
-      }
+      return this.damageStickBugDirect(bug, dmg, ctx);
     }
-
-    return hit;
+    return false;
   }
 
   public update(dt: number, save: GameSaveState, ctx: EngineRuntimeContext) {
@@ -1485,26 +1498,12 @@ export class WorldEventController {
     }
   }
 
-  public damageAntTarget(
-    x: number,
-    y: number,
-    range: number,
+  public damageAntMobDirect(
+    target: AntChallengeMobEntity,
     dmg: number,
     ctx: EngineRuntimeContext,
   ): boolean {
-    if (!this.antChallenge?.active || this.antMobs.length === 0) return false;
-    let target: AntChallengeMobEntity | null = null;
-    let bestDist = Infinity;
-    for (const mob of this.antMobs) {
-      if (mob.hp <= 0) continue;
-      const d = Math.hypot(mob.x - x, mob.y - y);
-      if (d <= range + 22 && d < bestDist) {
-        bestDist = d;
-        target = mob;
-      }
-    }
-    if (!target) return false;
-
+    if (!this.antChallenge?.active || target.hp <= 0) return false;
     const def = ANT_MOB_BY_KIND[target.kind];
     target.hp = Math.max(0, target.hp - dmg);
     target.hitFlash = 0.15;
@@ -1514,7 +1513,7 @@ export class WorldEventController {
     ctx.spawnParticles(target.x, target.y - 8, def.accentColor, 4, 125);
 
     if (target.hp <= 0) {
-      this.antMobs = this.antMobs.filter((m) => m.id !== target!.id);
+      this.antMobs = this.antMobs.filter((m) => m.id !== target.id);
       this.antChallenge.score += def.scoreValue;
       soundEngine.playSuccess();
       ctx.spawnShockwave(target.x, target.y, 70, def.accentColor);
@@ -1540,6 +1539,28 @@ export class WorldEventController {
       ctx.emitHudSnapshot();
     }
     return true;
+  }
+
+  public damageAntTarget(
+    x: number,
+    y: number,
+    range: number,
+    dmg: number,
+    ctx: EngineRuntimeContext,
+  ): boolean {
+    if (!this.antChallenge?.active || this.antMobs.length === 0) return false;
+    let target: AntChallengeMobEntity | null = null;
+    let bestDist = Infinity;
+    for (const mob of this.antMobs) {
+      if (mob.hp <= 0) continue;
+      const d = Math.hypot(mob.x - x, mob.y - y);
+      if (d <= range + 22 && d < bestDist) {
+        bestDist = d;
+        target = mob;
+      }
+    }
+    if (!target) return false;
+    return this.damageAntMobDirect(target, dmg, ctx);
   }
 
   public handlePlayerDefeatInChallenge(ctx: EngineRuntimeContext): boolean {

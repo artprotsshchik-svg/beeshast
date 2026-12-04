@@ -586,7 +586,8 @@ export function drawVisibleFlowersAndPlayer(
     let scale = 1;
     if (active) {
       const ratio = Math.max(0.25, Math.min(1, f.pollen / Math.max(1, f.maxPollen)));
-      scale = 0.82 + 0.18 * ratio;
+      const layerRatio = f.maxLayers > 0 ? Math.max(0.32, f.layers / f.maxLayers) : 1;
+      scale = 0.72 + 0.28 * Math.max(ratio, layerRatio);
     } else {
       const regrowProgress =
         1 - Math.max(0, Math.min(1, f.regrowTimer / Math.max(0.1, f.regrowDuration)));
@@ -605,6 +606,20 @@ export function drawVisibleFlowersAndPlayer(
     ctx.ellipse(f.x, f.y + 8, 13 * scale, 5.4 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
 
+    // Subtle multi-layer halo when >= 3 layers remain
+    if (active && f.layers >= 3) {
+      ctx.strokeStyle =
+        f.pollenColor === 'blue'
+          ? 'rgba(59, 130, 246, 0.34)'
+          : f.pollenColor === 'red'
+            ? 'rgba(239, 68, 68, 0.34)'
+            : 'rgba(250, 204, 21, 0.38)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y + 3, 14.5 * scale, 7.2 * scale, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     const dw = f.drawSize * scale;
     const dh = dw;
 
@@ -613,6 +628,30 @@ export function drawVisibleFlowersAndPlayer(
     ctx.rotate(swayAngle);
     ctx.drawImage(sp, -dw * 0.5, -dh * THEME.scales.flowerAnchorYRatio, dw, dh);
     ctx.restore();
+
+    // Crisp remaining layer pips when flower has multiple layers
+    if (active && f.maxLayers > 1 && f.layers > 0) {
+      const pipCount = Math.min(5, f.layers);
+      const spacing = 4.2;
+      const startX = f.x - ((pipCount - 1) * spacing) * 0.5;
+      const pipY = f.y + 9.2;
+      for (let p = 0; p < pipCount; p++) {
+        ctx.fillStyle =
+          f.specialType === 'golden'
+            ? '#FDE047'
+            : f.pollenColor === 'blue'
+              ? '#93C5FD'
+              : f.pollenColor === 'red'
+                ? '#FCA5A5'
+                : '#FEF3C7';
+        ctx.strokeStyle = 'rgba(30, 22, 15, 0.65)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(startX + p * spacing, pipY, 1.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
   }
 
   if (!playerDrawn) {

@@ -109,7 +109,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       {/* Bottom Controls Strip */}
       <div className="flex items-center justify-between text-xs font-medium text-emerald-100/75 hud-text-shadow pointer-events-none max-w-6xl w-full mx-auto">
         <span className="hidden md:inline">
-          WASD / стрелки / клик — движение · Авто-сбор на поле · [E] у улья — сделать мёд · [F] — разговор и пушки
+          WASD / стрелки — движение (клик-ходьба в настройках) · Авто-сбор на поле · [E] у улья — сделать мёд · [F] — объекты
         </span>
         <span className="md:hidden">
           Тап по экрану — ходьба · У улья кнопка «Сделать мёд»

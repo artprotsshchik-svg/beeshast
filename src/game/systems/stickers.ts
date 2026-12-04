@@ -1,4 +1,4 @@
-import { STICKER_BY_ID, STICKERS } from '../catalog';
+import { getStickerTicketPrice, STICKER_BY_ID, STICKERS } from '../catalog';
 import type {
   GameSaveState,
   StickerDef,
@@ -130,6 +130,59 @@ export function stackSticker(
   };
 }
 
+export function buyStickerWithTickets(
+  state: GameSaveState,
+  stickerId: StickerId,
+): {
+  ok: boolean;
+  reason?: 'unknown_sticker' | 'not_enough_tickets';
+  sticker?: StickerDef;
+  ticketCost: number;
+  state: GameSaveState;
+  message: string;
+} {
+  const def = STICKER_BY_ID[stickerId];
+  if (!def) {
+    return {
+      ok: false,
+      reason: 'unknown_sticker',
+      ticketCost: 0,
+      state,
+      message: 'Неизвестный стикер',
+    };
+  }
+  const ticketCost = getStickerTicketPrice(def);
+  if ((state.tickets ?? 0) < ticketCost) {
+    return {
+      ok: false,
+      reason: 'not_enough_tickets',
+      sticker: def,
+      ticketCost,
+      state,
+      message: `Нужно ${ticketCost} билетов`,
+    };
+  }
+  let next: GameSaveState = {
+    ...state,
+    tickets: (state.tickets ?? 0) - ticketCost,
+  };
+  next = addSticker(next, stickerId, 1);
+  next = {
+    ...next,
+    stats: {
+      ...next.stats,
+      upgradesBought: next.stats.upgradesBought + 1,
+    },
+  };
+  return {
+    ok: true,
+    sticker: def,
+    ticketCost,
+    state: next,
+    message: `Куплен стикер «${def.name}» (-${ticketCost} бил.)`,
+  };
+}
+
 export function getStickerStackBonuses(
   state: GameSaveState | undefined,
 ): StickerStackBonuses {
@@ -147,8 +200,8 @@ export function getStickerStackBonuses(
   const bonuses: StickerStackBonuses = {
     stackedCount: stacked.length,
     totalOwnedCount,
-    // +1% всей пыльцы за каждый уникальный стикер в стопке
-    pollenBonus: stacked.length * 0.01,
+    // +0.7% всей пыльцы за каждый уникальный стикер в стопке
+    pollenBonus: stacked.length * 0.007,
     whitePollenBonus: 0,
     bluePollenBonus: 0,
     redPollenBonus: 0,

@@ -720,37 +720,161 @@ export function drawBossTelegraphs(
 ) {
   for (const s of strikes) {
     if (!s.active) continue;
+    const shape = s.shape ?? 'circle';
+    const minX = shape === 'line' && s.endX !== undefined ? Math.min(s.x, s.endX) : s.x;
+    const maxX = shape === 'line' && s.endX !== undefined ? Math.max(s.x, s.endX) : s.x;
+    const minY = shape === 'line' && s.endY !== undefined ? Math.min(s.y, s.endY) : s.y;
+    const maxY = shape === 'line' && s.endY !== undefined ? Math.max(s.y, s.endY) : s.y;
+    const pad = shape === 'line' ? (s.width ?? 52) * 0.75 + 24 : s.radius + 16;
+
     if (
-      s.x + s.radius < viewMinX ||
-      s.x - s.radius > viewMaxX ||
-      s.y + s.radius < viewMinY ||
-      s.y - s.radius > viewMaxY
+      maxX + pad < viewMinX ||
+      minX - pad > viewMaxX ||
+      maxY + pad < viewMinY ||
+      minY - pad > viewMaxY
     ) {
       continue;
     }
+
     const p = Math.max(0, Math.min(1, s.progress / Math.max(0.05, s.duration)));
     ctx.save();
-    ctx.translate(s.x, s.y);
 
-    ctx.fillStyle = s.isWind ? THEME.effects.telegraphWindFill : THEME.effects.telegraphFill;
-    ctx.beginPath();
-    ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
-    ctx.fill();
+    if (shape === 'line' && s.endX !== undefined && s.endY !== undefined) {
+      const dx = s.endX - s.x;
+      const dy = s.endY - s.y;
+      const len = Math.max(20, Math.hypot(dx, dy));
+      const ang = Math.atan2(dy, dx);
+      const w = s.width ?? 52;
 
-    ctx.fillStyle = s.color;
-    ctx.globalAlpha = 0.28;
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(4, s.radius * p), 0, Math.PI * 2);
-    ctx.fill();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(ang);
 
-    ctx.globalAlpha = 0.92;
-    ctx.strokeStyle = s.isWind ? THEME.effects.telegraphWindRing : THEME.effects.telegraphRing;
-    ctx.lineWidth = 3.2;
-    ctx.setLineDash([9, 6]);
-    ctx.beginPath();
-    ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+      ctx.fillStyle = THEME.effects.telegraphFill;
+      ctx.beginPath();
+      ctx.roundRect(0, -w * 0.5, len, w, 10);
+      ctx.fill();
+
+      ctx.fillStyle = s.color;
+      ctx.globalAlpha = 0.34;
+      ctx.beginPath();
+      ctx.roundRect(0, -w * 0.5, Math.max(10, len * p), w, 10);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.94;
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 6]);
+      ctx.beginPath();
+      ctx.roundRect(0, -w * 0.5, len, w, 10);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Directional chevrons inside lane
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.globalAlpha = 0.75;
+      for (let cx = 28; cx < len - 18; cx += 42) {
+        ctx.beginPath();
+        ctx.moveTo(cx - 7, -8);
+        ctx.lineTo(cx + 3, 0);
+        ctx.lineTo(cx - 7, 8);
+        ctx.stroke();
+      }
+    } else if (shape === 'cross') {
+      ctx.translate(s.x, s.y);
+      const arm = s.radius * 0.94;
+      const laneW = 26;
+
+      for (const rot of [Math.PI * 0.25, -Math.PI * 0.25]) {
+        ctx.save();
+        ctx.rotate(rot);
+        ctx.fillStyle = THEME.effects.telegraphFill;
+        ctx.beginPath();
+        ctx.roundRect(-arm, -laneW * 0.5, arm * 2, laneW, 8);
+        ctx.fill();
+
+        ctx.fillStyle = s.color;
+        ctx.globalAlpha = 0.36;
+        ctx.beginPath();
+        ctx.roundRect(-arm * p, -laneW * 0.5, arm * 2 * p, laneW, 8);
+        ctx.fill();
+
+        ctx.globalAlpha = 0.94;
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.roundRect(-arm, -laneW * 0.5, arm * 2, laneW, 8);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = THEME.effects.telegraphRing;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if (shape === 'ring') {
+      ctx.translate(s.x, s.y);
+      ctx.fillStyle = THEME.effects.telegraphFill;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = s.color;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(8, s.radius * p), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([9, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '900 14px "Rubik", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('!', 0, 0);
+    } else {
+      ctx.translate(s.x, s.y);
+      ctx.fillStyle = s.isWind ? THEME.effects.telegraphWindFill : THEME.effects.telegraphFill;
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = s.color;
+      ctx.globalAlpha = 0.34;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(4, s.radius * p), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = s.isWind ? THEME.effects.telegraphWindRing : s.color;
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash([9, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, s.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Subtle inner danger dot
+      ctx.fillStyle = '#FFFFFF';
+      ctx.globalAlpha = 0.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.restore();
   }

@@ -264,10 +264,7 @@ export const GUMDROP_RAIN_COOLDOWN_SEC = 150;
 export const GUMDROP_RAIN_DURATION_SEC = 28;
 export const GUMDROP_DROP_INTERVAL_SEC = 0.85;
 
-export const WINDY_WILD_SCHEDULER_SEC = 240;
 export const MONDO_CHICK_SCHEDULER_SEC = 300;
-
-export const BEESMAS_GIFT_COOLDOWN_SEC = 300; // BSS-approx: праздничный подарок раз в 5 мин в сезон Beesmas
 
 // BSS-approx: 3 уровня мини-игры Memory Match (Обычный / Ночной / Экстремальный)
 export const MEMORY_MATCH_TIERS: MemoryMatchTierDef[] = [
