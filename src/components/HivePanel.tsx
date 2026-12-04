@@ -35,6 +35,13 @@ import type {
   GameSaveState,
 } from '../game/types';
 import { BeeAvatarIcon, EggSvgIcon } from './Icons';
+import {
+  Badge,
+  Button,
+  Card,
+  SectionTitle,
+  StatRow,
+} from './ui';
 
 interface HivePanelProps {
   save: GameSaveState;
@@ -53,13 +60,6 @@ interface HivePanelProps {
 
 const HEX_CLIP_CLASS =
   '[clip-path:polygon(22%_0%,78%_0%,100%_50%,78%_100%,22%_100%,0%_50%)]';
-
-const BUY_BTN_READY =
-  'px-4 py-2 rounded-xl bss-gloss bg-gradient-to-b from-[#FDE047] to-[#EA8C00] hover:brightness-105 active:translate-y-0.5 text-[#1A130C] border border-[#78350F] shadow-[0_2px_6px_rgba(245,158,11,0.28)] font-display font-bold text-[13px] font-num whitespace-nowrap shrink-0 cursor-pointer transition-[transform,filter] duration-150';
-const BUY_BTN_DISABLED =
-  'px-4 py-2 rounded-xl bg-[#DDD0B8] text-[#524434] border border-[#B8A382] font-display font-bold text-[13px] font-num whitespace-nowrap shrink-0 cursor-not-allowed';
-const EQUIP_BTN =
-  'px-4 py-2 rounded-xl bss-gloss bg-gradient-to-b from-[#16A34A] to-[#15803D] hover:brightness-110 active:translate-y-0.5 text-white border border-[#064E3B] shadow-[0_2px_6px_rgba(21,128,61,0.28)] font-display font-bold text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-[transform,filter] duration-150';
 
 export const HivePanel: React.FC<HivePanelProps> = ({
   save,
@@ -145,102 +145,99 @@ export const HivePanel: React.FC<HivePanelProps> = ({
   return (
     <div className="space-y-5">
       {/* Top Hive Summary Strip */}
-      <div className="sheet-card rounded-2xl grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#D5C3A2] text-[13px] font-num">
+      <Card className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#6E4B2E]/60 text-[13px] font-num">
         <div className="px-3.5 py-2.5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-[#4A3E31]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#CDB68A]">
             Слоты
           </div>
-          <div className="font-bold text-[#1A130C] text-base mt-0.5">
+          <div className="font-extrabold text-[#FFF4D6] text-base mt-0.5">
             {save.bees.length}/{save.hiveSlots}
           </div>
         </div>
         <div className="px-3.5 py-2.5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-[#4A3E31]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#CDB68A]">
             Ср. ур.
           </div>
-          <div className="font-bold text-[#8A4200] text-base mt-0.5">{avgLevel}</div>
+          <div className="font-extrabold text-[#FFC83D] text-base mt-0.5">{avgLevel}</div>
         </div>
         <div className="px-3.5 py-2.5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-[#4A3E31]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#CDB68A]">
             ★ Типов
           </div>
-          <div className="font-bold text-[#8A4200] text-base mt-0.5">
+          <div className="font-extrabold text-[#FFC83D] text-base mt-0.5">
             {giftedBonuses.uniqueGiftedSpeciesCount}
           </div>
         </div>
         <div className="px-3.5 py-2.5">
-          <div className="text-xs font-semibold uppercase tracking-wider text-[#4A3E31]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#CDB68A]">
             Конв.
           </div>
-          <div className="font-bold text-[#0369A1] text-base mt-0.5">
+          <div className="font-extrabold text-[#4DB8FF] text-base mt-0.5">
             {formatNum(convertRate)}/с
           </div>
         </div>
-      </div>
+      </Card>
 
       {/* Spacious Staggered 5-Column Honeycomb Hive Wall */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div>
-            <h3 className="text-base font-display font-bold text-[#1A130C] flex items-center gap-1.5">
-              <Grid3x3 className="w-4.5 h-4.5 text-[#8A4200] shrink-0" />
-              <span>Улей роя ({save.hiveSlots}/{MAX_HIVE_SLOTS} сот)</span>
-            </h3>
-            <p className="text-[13px] font-medium text-[#4A3E31]">
+        <SectionTitle
+          icon={<Grid3x3 className="w-4.5 h-4.5 text-[#FFC83D]" />}
+          subtitle={
+            <>
               Клик по соте или перетаскивание меняют ячейку · Угощений:{' '}
-              <span className="font-bold font-num text-[#046C4E]">
+              <span className="font-bold font-num text-[#3DDC6B]">
                 {formatNum(save.treats)}
               </span>
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {save.hiveSlots < MAX_HIVE_SLOTS && (
-              <button
-                type="button"
-                onClick={() => setShowAllLockedSlots((v) => !v)}
-                className="px-3 py-1.5 rounded-xl bg-[#EADCC4] hover:bg-[#DFCEB0] border border-[#BFA882] text-[13px] font-display font-bold text-[#1A130C] cursor-pointer transition-colors"
-              >
-                {showAllLockedSlots ? 'Скрыть закрытые' : `Все ${MAX_HIVE_SLOTS}`}
-              </button>
-            )}
-            {save.hiveSlots < MAX_HIVE_SLOTS ? (
-              <button
-                type="button"
-                disabled={!canExpandHive}
-                onClick={() => {
-                  notify(`Открыт слот улья #${save.hiveSlots + 1}!`);
-                  onBuyHiveSlot();
-                }}
-                className={`px-3.5 py-1.5 rounded-xl text-[13px] font-display font-bold font-num inline-flex items-center gap-1 shrink-0 transition-[transform,background-color] duration-150 border ${
-                  canExpandHive
-                    ? 'bg-[#15803D] hover:bg-[#166534] border-[#064E3B] text-white shadow-sm cursor-pointer active:translate-y-0.5'
-                    : 'bg-[#DDD0B8] border-[#B8A382] text-[#524434] cursor-not-allowed'
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Слот: {formatNum(nextSlotCost)}</span>
-              </button>
-            ) : (
-              <span className="text-[13px] font-bold text-[#046C4E] shrink-0">
-                Макс. 100/100
-              </span>
-            )}
-          </div>
-        </div>
+            </>
+          }
+          right={
+            <div className="flex items-center gap-1.5 shrink-0">
+              {save.hiveSlots < MAX_HIVE_SLOTS && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowAllLockedSlots((v) => !v)}
+                >
+                  {showAllLockedSlots ? 'Скрыть закрытые' : `Все ${MAX_HIVE_SLOTS}`}
+                </Button>
+              )}
+              {save.hiveSlots < MAX_HIVE_SLOTS ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={!canExpandHive}
+                  onClick={() => {
+                    notify(`Открыт слот улья #${save.hiveSlots + 1}!`);
+                    onBuyHiveSlot();
+                  }}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Слот: {formatNum(nextSlotCost)}</span>
+                </Button>
+              ) : (
+                <Badge tone="success" size="md">
+                  Макс. 100/100
+                </Badge>
+              )}
+            </div>
+          }
+        >
+          Улей роя ({save.hiveSlots}/{MAX_HIVE_SLOTS} сот)
+        </SectionTitle>
 
         {swapSourceUid && (
-          <div className="px-3.5 py-2 rounded-xl bg-cyan-50 border border-cyan-400 flex items-center justify-between gap-2 text-[13px]">
-            <span className="font-semibold text-[#164E63]">
+          <Card
+            tone="info"
+            radius="md"
+            className="px-3.5 py-2 flex items-center justify-between gap-2 text-[13px]"
+          >
+            <span className="font-semibold text-[#FFF4D6]">
               Перемещение: нажмите на любую открытую соту (свободную или занятую)
             </span>
-            <button
-              type="button"
-              onClick={() => setSwapSourceUid(null)}
-              className="px-2.5 py-1 rounded-lg bg-[#F7EFE0] border border-cyan-500 text-[#164E63] font-bold text-xs cursor-pointer shrink-0 hover:bg-[#EADCC4]"
-            >
+            <Button variant="ghost" size="sm" onClick={() => setSwapSourceUid(null)}>
               Отмена
-            </button>
-          </div>
+            </Button>
+          </Card>
         )}
 
         {/* Large Roomy 5-Column Honeycomb Frame */}
@@ -249,7 +246,7 @@ export const HivePanel: React.FC<HivePanelProps> = ({
             ? MAX_HIVE_SLOTS
             : Math.min(MAX_HIVE_SLOTS, Math.ceil((save.hiveSlots + 1) / 5) * 5);
           return (
-            <div className="p-2.5 sm:p-3 pb-5 rounded-2xl bg-gradient-to-b from-[#231B16] to-[#17120F] border-2 border-[#3E3228] shadow-inner">
+            <div className="p-2.5 sm:p-3 pb-5 rounded-2xl bg-gradient-to-b from-[#23160E] to-[#170E08] border-2 border-[#6E4B2E] shadow-inner">
               <div className="grid grid-cols-5 gap-x-2 gap-y-3">
                 {Array.from({ length: visibleSlotCount }, (_, idx) => {
                   const col = idx % 5;
@@ -289,6 +286,11 @@ export const HivePanel: React.FC<HivePanelProps> = ({
                         key={`slot-${idx}`}
                         type="button"
                         data-testid={`hive-empty-slot-${idx}`}
+                        aria-label={
+                          swapSourceUid
+                            ? `Переместить пчелу в пустую соту ${idx + 1}`
+                            : `Пустая сота ${idx + 1}`
+                        }
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={(e) => {
                           e.preventDefault();
@@ -352,6 +354,7 @@ export const HivePanel: React.FC<HivePanelProps> = ({
                       type="button"
                       draggable
                       data-testid={`hive-cell-${idx}`}
+                      aria-label={`Сота ${idx + 1}: ${sp.name}, уровень ${bee.level}${bee.gifted ? ', одарённая' : ''}`}
                       onDragStart={(e) => {
                         e.dataTransfer.setData('text/bee-uid', bee.uid);
                       }}
@@ -464,65 +467,67 @@ export const HivePanel: React.FC<HivePanelProps> = ({
           );
         })()}
 
-        <div className="px-3.5 py-2.5 rounded-xl bg-[#EADCC4] border border-[#BFA882] text-[13px] font-medium text-[#4A3E31] flex items-center justify-between gap-2">
+        <Card
+          tone="subtle"
+          radius="md"
+          className="px-3.5 py-2.5 text-[13px] font-semibold text-[#CDB68A] flex items-center justify-between gap-2"
+        >
           {selectedBee && selectedSpecies ? (
             <>
               <span>
-                Сота #{selectedSlotIndex + 1}: <b className="text-[#1A130C]">{selectedSpecies.name}</b> — открыта в правой панели
+                Сота #{selectedSlotIndex + 1}:{' '}
+                <b className="text-[#FFF4D6]">{selectedSpecies.name}</b> — открыта в правой панели
               </span>
-              <button
-                type="button"
-                onClick={() => setSelectedBeeUid(null)}
-                className="text-[13px] font-bold text-[#8A4200] hover:text-[#1A130C] cursor-pointer shrink-0"
-              >
+              <Button variant="ghost" size="sm" onClick={() => setSelectedBeeUid(null)}>
                 Скрыть
-              </button>
+              </Button>
             </>
           ) : (
-            <span>Нажмите на соту (или улей на карте), чтобы покормить пчелу или заменить яйцом</span>
+            <span>
+              Нажмите на соту (или улей на карте), чтобы покормить пчелу или заменить яйцом
+            </span>
           )}
-        </div>
+        </Card>
       </section>
 
       {/* Free Egg Inventory */}
       {inventoryEggs.length > 0 && (
         <section className="space-y-2.5">
-          <h3 className="text-base font-display font-bold text-[#046C4E]">
-            Яйца в инвентаре (бесплатно)
-          </h3>
+          <SectionTitle>Яйца в инвентаре (бесплатно)</SectionTitle>
           <div className="space-y-2">
             {inventoryEggs.map(({ egg, count }) => {
               const canHatchInv = hasEmptySlot || Boolean(targetReplaceUid);
               return (
-                <div
+                <Card
                   key={`inv-${egg.id}`}
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border-[1.5px] border-emerald-400 bg-emerald-50/75"
+                  tone="success"
+                  className="flex items-center justify-between gap-3 p-3.5"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <EggSvgIcon eggId={egg.id} className="w-14 h-14 shrink-0" />
                     <div className="min-w-0">
-                      <div className="font-display font-bold text-base text-[#1A130C] flex items-center gap-1.5 flex-wrap">
+                      <div className="font-display font-extrabold text-base text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                         <span>{egg.name}</span>
-                        <span className="text-[#046C4E] font-num">×{count}</span>
+                        <span className="text-[#3DDC6B] font-num">×{count}</span>
                       </div>
-                      <div className="text-sm font-medium text-[#064E3B]">
+                      <div className="text-sm font-semibold text-[#CDB68A]">
                         Бесплатное выведение в улье
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="md"
                     disabled={!canHatchInv}
                     onClick={() => onHatchInventoryEgg(egg.id, targetReplaceUid)}
-                    className={canHatchInv ? EQUIP_BTN : BUY_BTN_DISABLED}
                   >
                     {!canHatchInv
                       ? 'Нет слота'
                       : targetReplaceUid
                         ? 'Заменить'
                         : 'Вывести!'}
-                  </button>
-                </div>
+                  </Button>
+                </Card>
               );
             })}
           </div>
@@ -531,10 +536,9 @@ export const HivePanel: React.FC<HivePanelProps> = ({
 
       {/* 5 Egg Tiers with RNG Odds */}
       <section className="space-y-2.5">
-        <h3 className="text-base font-display font-bold text-[#1A130C] flex items-center gap-1.5">
-          <Egg className="w-4.5 h-4.5 text-[#8A4200]" />
-          <span>Яйца пасеки</span>
-        </h3>
+        <SectionTitle icon={<Egg className="w-4.5 h-4.5 text-[#FFC83D]" />}>
+          Яйца пасеки
+        </SectionTitle>
         <div className="space-y-2">
           {EGGS.map((egg) => {
             const cost = getEggPrice(save, egg.id);
@@ -552,30 +556,30 @@ export const HivePanel: React.FC<HivePanelProps> = ({
               .join(' · ');
 
             return (
-              <div
+              <Card
                 key={egg.id}
-                className="sheet-card flex items-center justify-between gap-3 p-3.5 rounded-2xl"
+                className="flex items-center justify-between gap-3 p-3.5"
                 style={{ borderColor: `${egg.accentColor}99` }}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <EggSvgIcon eggId={egg.id} className="w-14 h-14 shrink-0" />
                   <div className="min-w-0 space-y-0.5">
-                    <div className="font-display font-bold text-base text-[#1A130C] leading-snug">
+                    <div className="font-display font-extrabold text-base text-[#FFF4D6] leading-snug">
                       {egg.name}
                     </div>
-                    <div className="text-[13px] font-bold text-[#8A4200] leading-snug">
+                    <div className="text-[13px] font-bold text-[#FFC83D] leading-snug">
                       {oddsText}
                     </div>
-                    <div className="text-sm font-medium text-[#4A3E31] leading-snug">
+                    <div className="text-sm font-medium text-[#CDB68A] leading-snug">
                       {egg.description}
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
+                <Button
+                  variant="buy"
+                  size="md"
                   disabled={!canHatchNow}
                   onClick={() => onBuyAndHatchEgg(egg.id, targetReplaceUid)}
-                  className={canHatchNow ? BUY_BTN_READY : BUY_BTN_DISABLED}
                   title={
                     !hasEmptySlot && !targetReplaceUid
                       ? 'Нет свободных слотов — купите слот улья или выберите пчелу и включите замену'
@@ -587,114 +591,92 @@ export const HivePanel: React.FC<HivePanelProps> = ({
                     : targetReplaceUid
                       ? `Замена · ${formatNum(cost)}`
                       : `${formatNum(cost)} мёда`}
-                </button>
-              </div>
+                </Button>
+              </Card>
             );
           })}
         </div>
       </section>
 
       {/* Synergies */}
-      <section className="space-y-2.5 pt-3 border-t border-[#D5C3A2]">
-        <h3 className="text-base font-display font-bold text-[#1A130C] flex items-center gap-1.5">
-          <Sparkles className="w-4.5 h-4.5 text-[#8A4200]" />
-          <span>
-            Синергии роя ({activeSynergies.length}/{SWARM_SYNERGIES.length})
-          </span>
-        </h3>
+      <section className="space-y-2.5 pt-3 border-t border-[#6E4B2E]">
+        <SectionTitle icon={<Sparkles className="w-4.5 h-4.5 text-[#FFC83D]" />}>
+          Синергии роя ({activeSynergies.length}/{SWARM_SYNERGIES.length})
+        </SectionTitle>
         <div className="space-y-2">
           {SWARM_SYNERGIES.map((syn) => {
             const isActive = activeSynIds.has(syn.id);
             const pairText = `${BEE_SPECIES[syn.speciesPair[0]].name} + ${BEE_SPECIES[syn.speciesPair[1]].name}`;
             return (
-              <div
+              <Card
                 key={syn.id}
-                className={`p-3 rounded-xl border-[1.5px] text-sm ${
-                  isActive
-                    ? 'bg-emerald-50 border-emerald-400 text-[#064E3B]'
-                    : 'bg-[#F7EFE0] border-[#BFA882] text-[#4A3E31]'
-                }`}
+                tone={isActive ? 'success' : 'subtle'}
+                radius="md"
+                className="p-3 text-sm"
               >
                 <div className="flex items-center justify-between gap-2 font-bold">
-                  <span className="text-[#1A130C]">{syn.name}</span>
-                  <span className={`text-[13px] ${isActive ? 'text-[#046C4E]' : 'text-[#4A3E31]'}`}>
+                  <span className="text-[#FFF4D6]">{syn.name}</span>
+                  <Badge tone={isActive ? 'success' : 'neutral'}>
                     {isActive ? 'Активно' : pairText}
-                  </span>
+                  </Badge>
                 </div>
-                <div className="mt-0.5 leading-snug">{syn.description}</div>
-              </div>
+                <div className="mt-1 leading-snug text-[#CDB68A]">{syn.description}</div>
+              </Card>
             );
           })}
         </div>
       </section>
 
       {/* Swarm & Gear Stat Summary */}
-      <section className="space-y-2.5 pt-3 border-t border-[#BFA882]">
-        <h3 className="text-base font-display font-bold text-[#1A130C] flex items-center gap-1.5">
-          <TrendingUp className="w-4.5 h-4.5 text-[#046C4E]" />
-          <span>Характеристики роя</span>
-        </h3>
-        <div className="grid grid-cols-2 gap-2 text-[13px] font-num">
-          <div className="sheet-card px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
-            <span className="font-medium text-[#4A3E31]">Вместимость</span>
-            <span className="font-bold text-[#1A130C]">
-              {formatNum(statSummary.capacity)}
-            </span>
-          </div>
-          <div className="sheet-card px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
-            <span className="font-medium text-[#4A3E31]">Конвертация</span>
-            <span className="font-bold text-[#0369A1]">
-              {formatNum(statSummary.convertRatePerSec)}/с
-            </span>
-          </div>
-          <div className="sheet-card px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
-            <span className="font-medium text-[#4A3E31]">Сбор</span>
-            <span className="font-bold text-[#046C4E]">
-              ×{statSummary.gatherCoeff.toFixed(2)}
-            </span>
-          </div>
-          <div className="sheet-card px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
-            <span className="font-medium text-[#4A3E31] inline-flex items-center gap-1">
-              <Zap className="w-3.5 h-3.5 text-[#8A4200]" />
-              <span>Скорость</span>
-            </span>
-            <span className="font-bold text-[#8A4200]">
-              ×{statSummary.speedMult.toFixed(2)}
-            </span>
-          </div>
-          <div className="sheet-card px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
-            <span className="font-medium text-[#4A3E31]">Урон роя</span>
-            <span className="font-bold text-[#B91C1C]">
-              ×{statSummary.attackMult.toFixed(2)}
-            </span>
-          </div>
-          <div className="sheet-card px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
-            <span className="font-medium text-[#4A3E31] inline-flex items-center gap-1">
-              <Shield className="w-3.5 h-3.5 text-[#046C4E]" />
-              <span>Защита</span>
-            </span>
-            <span className="font-bold text-[#046C4E]">
-              {Math.round(statSummary.defenseRatio * 100)}% · {statSummary.maxHp}
-            </span>
-          </div>
-          <div className="sheet-card px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
-            <span className="font-medium text-[#4A3E31]">Цвета</span>
-            <span className="font-bold">
-              <span className="text-[#4A3E31]">×{statSummary.whiteMult.toFixed(1)}</span>{' '}
-              <span className="text-[#0369A1]">×{statSummary.blueMult.toFixed(1)}</span>{' '}
-              <span className="text-[#B91C1C]">×{statSummary.redMult.toFixed(1)}</span>
-            </span>
-          </div>
-          <div className="sheet-card px-3 py-2.5 rounded-xl flex items-center justify-between gap-2">
-            <span className="font-medium text-[#4A3E31] inline-flex items-center gap-1">
-              <Gauge className="w-3.5 h-3.5 text-[#8A4200]" />
-              <span>Крит</span>
-            </span>
-            <span className="font-bold text-[#8A4200]">
-              {Math.round(statSummary.critChance * 100)}% · ×
-              {statSummary.critMultiplier.toFixed(1)}
-            </span>
-          </div>
+      <section className="space-y-2.5 pt-3 border-t border-[#6E4B2E]">
+        <SectionTitle icon={<TrendingUp className="w-4.5 h-4.5 text-[#3DDC6B]" />}>
+          Характеристики роя
+        </SectionTitle>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <StatRow label="Вместимость" value={formatNum(statSummary.capacity)} />
+          <StatRow
+            label="Конвертация"
+            value={`${formatNum(statSummary.convertRatePerSec)}/с`}
+            valueTone="info"
+          />
+          <StatRow
+            label="Сбор"
+            value={`×${statSummary.gatherCoeff.toFixed(2)}`}
+            valueTone="success"
+          />
+          <StatRow
+            icon={<Zap className="w-3.5 h-3.5 text-[#FFC83D]" />}
+            label="Скорость"
+            value={`×${statSummary.speedMult.toFixed(2)}`}
+            valueTone="gold"
+          />
+          <StatRow
+            label="Урон роя"
+            value={`×${statSummary.attackMult.toFixed(2)}`}
+            valueTone="danger"
+          />
+          <StatRow
+            icon={<Shield className="w-3.5 h-3.5 text-[#3DDC6B]" />}
+            label="Защита"
+            value={`${Math.round(statSummary.defenseRatio * 100)}% · ${statSummary.maxHp}`}
+            valueTone="success"
+          />
+          <StatRow
+            label="Цвета"
+            value={
+              <span>
+                <span className="text-[#FFF4D6]">×{statSummary.whiteMult.toFixed(1)}</span>{' '}
+                <span className="text-[#4DB8FF]">×{statSummary.blueMult.toFixed(1)}</span>{' '}
+                <span className="text-[#FF8A8E]">×{statSummary.redMult.toFixed(1)}</span>
+              </span>
+            }
+          />
+          <StatRow
+            icon={<Gauge className="w-3.5 h-3.5 text-[#FFC83D]" />}
+            label="Крит"
+            value={`${Math.round(statSummary.critChance * 100)}% · ×${statSummary.critMultiplier.toFixed(1)}`}
+            valueTone="gold"
+          />
         </div>
       </section>
     </div>

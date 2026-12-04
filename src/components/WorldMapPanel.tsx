@@ -1,15 +1,10 @@
 import React, { useState } from 'react';
 import {
-  Bug,
-  Candy,
   Clock,
-  CloudRain,
   Compass,
   Home,
   Lock,
   Navigation,
-  Sparkles,
-  Sprout,
   Swords,
   Wind,
 } from 'lucide-react';
@@ -55,6 +50,8 @@ import type {
   HudSnapshot,
   MemoryMatchTierId,
 } from '../game/types';
+import { DispenserSvgIcon, FieldSvgIcon } from './GameIcons';
+import { Badge, Button, Card, Chip, SectionTitle } from './ui';
 
 interface WorldMapPanelProps {
   save: GameSaveState;
@@ -159,58 +156,52 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
   return (
     <div className="space-y-4">
       {/* Large, Clear & Laconic Interactive BSS Mountain Map */}
-      <div className="sheet-card rounded-2xl overflow-hidden p-3.5 space-y-3">
+      <Card className="p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2">
-            <Compass className="w-5 h-5 text-[#8A4200]" />
-            <span className="text-base font-display font-extrabold text-[#1A130C]">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Compass className="w-5 h-5 text-[#FFC83D]" />
+            <span className="text-base font-display font-extrabold text-[#FFF4D6]">
               Карта горы · {FIELDS.length} полей
             </span>
-            <span className="px-2 py-0.5 rounded-lg bg-[#EADCC4] border border-[#BFA882] text-xs font-num font-bold text-[#4A3E31]">
+            <Badge tone="neutral">
               {save.discoveredFields.length}/{FIELDS.length} откр.
-            </span>
+            </Badge>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <Button
+              variant={showZonesLayer ? 'primary' : 'ghost'}
+              size="sm"
+              aria-pressed={showZonesLayer}
               onClick={() => setShowZonesLayer((v) => !v)}
-              className={`px-2.5 py-1.5 rounded-xl border text-xs font-display font-bold cursor-pointer transition-colors ${
-                showZonesLayer
-                  ? 'bg-emerald-50 text-[#064E3B] border-emerald-400'
-                  : 'bg-[#EDE3CF] text-[#4A3E31] border-[#BFA882]'
-              }`}
             >
               Ярусы
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant={showBossesLayer ? 'danger' : 'ghost'}
+              size="sm"
+              aria-pressed={showBossesLayer}
               onClick={() => setShowBossesLayer((v) => !v)}
-              className={`px-2.5 py-1.5 rounded-xl border text-xs font-display font-bold cursor-pointer transition-colors ${
-                showBossesLayer
-                  ? 'bg-rose-50 text-[#991B1B] border-rose-400'
-                  : 'bg-[#EDE3CF] text-[#4A3E31] border-[#BFA882]'
-              }`}
             >
               Боссы ({fixedBosses.length})
-            </button>
+            </Button>
             {onTeleportToHive && (
-              <button
-                type="button"
+              <Button
+                variant="buy"
+                size="sm"
                 data-testid="map-teleport-hive"
                 onClick={() => onTeleportToHive()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-b from-[#FDE047] to-[#F59E0B] hover:brightness-105 text-[#1F150A] border border-[#78350F]/45 text-xs font-display font-extrabold shadow-xs active:translate-y-0.5 cursor-pointer"
               >
                 <Home className="w-4 h-4" />
                 <span>К Улью</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>
 
         <svg
           viewBox={`0 0 ${MAP_W} ${MAP_H}`}
-          className="w-full min-h-[430px] sm:min-h-[530px] h-auto rounded-2xl border-2 border-[#BFA882] shadow-inner bg-[#243242]"
+          className="w-full min-h-[430px] sm:min-h-[530px] h-auto rounded-2xl border-2 border-[#6E4B2E] shadow-inner bg-[#243242]"
           role="img"
           aria-label={`Карта горы: ${FIELDS.length} полей и Улей`}
         >
@@ -709,18 +700,18 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
           />
         </svg>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[13px] font-medium text-[#4A3E31]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[13px] font-semibold text-[#CDB68A]">
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-full bg-[#FACC15] border-2 border-[#1A130C] inline-block" />
-              <span className="font-bold text-[#1A130C]">Вы</span>
+              <span className="w-3.5 h-3.5 rounded-full bg-[#FACC15] border-2 border-[#1C1009] inline-block" />
+              <span className="font-bold text-[#FFF4D6]">Вы</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-3.5 h-3.5 rounded-full bg-[#E11D48] border border-[#0F172A] inline-block" />
               <span>Боссы</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-full bg-[#0284C7] border border-sky-900/60 inline-block" />
+              <span className="w-3.5 h-3.5 rounded-full bg-[#4DB8FF] border border-[#082236] inline-block" />
               <span>Алтарь</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
@@ -728,37 +719,38 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
               <span>Закрыто (цепи)</span>
             </span>
           </span>
-          <span className="text-[13px] font-bold text-[#1A130C]">
+          <span className="text-[13px] font-bold text-[#FFC83D]">
             Кликните по открытому полю для перелёта
           </span>
         </div>
-      </div>
+      </Card>
 
       {/* Mountain Tiers & Click-to-Fly Field Directory */}
       <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-base font-display font-bold text-[#1A130C]">
-            Поля по высоте ({save.bees.length} пчёл)
-          </div>
-          {activeWinds.length > 0 && (
-            <span className="inline-flex items-center gap-1 text-[13px] font-bold text-[#0369A1]">
-              <Wind className="w-4 h-4" />
-              Ветер на {activeWinds.length} пол.
-            </span>
-          )}
-        </div>
+        <SectionTitle
+          right={
+            activeWinds.length > 0 ? (
+              <Chip tone="info">
+                <Wind className="w-4 h-4" />
+                Ветер на {activeWinds.length} пол.
+              </Chip>
+            ) : undefined
+          }
+        >
+          Поля по высоте ({save.bees.length} пчёл)
+        </SectionTitle>
 
         <div className="space-y-2.5">
           {[...mountainZones].reverse().map(({ tier, unlocked, fields }) => (
-            <div
+            <Card
               key={tier.tierBees}
-              className="sheet-card p-3 rounded-2xl space-y-2"
-              style={{ borderColor: unlocked ? `${tier.color}88` : '#BFA882' }}
+              className="p-3 space-y-2"
+              style={{ borderColor: unlocked ? `${tier.color}99` : '#6E4B2E' }}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className="px-2 py-0.5 rounded-lg text-xs font-num font-bold shrink-0 border border-black/15"
+                    className="px-2 py-0.5 rounded-lg text-xs font-num font-extrabold shrink-0 border border-black/30"
                     style={{
                       backgroundColor: tier.accentColor,
                       color: '#1A130C',
@@ -766,22 +758,18 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
                   >
                     {tier.tierBees} пч.
                   </span>
-                  <div className="font-display font-bold text-sm text-[#1A130C]">
+                  <div className="font-display font-extrabold text-sm text-[#FFF4D6]">
                     {tier.label}
                   </div>
                 </div>
-                <span className="text-[13px] font-num font-semibold text-[#4A3E31] shrink-0">
+                <span className="text-[13px] font-num font-bold text-[#CDB68A] shrink-0">
                   {tier.elevationPct}%
                 </span>
               </div>
 
-              <div className="divide-y divide-[#D5C3A2] border border-[#BFA882] rounded-xl overflow-hidden bg-[#F7EFE0]">
+              <div className="divide-y divide-[#6E4B2E]/60 border border-[#6E4B2E] rounded-xl overflow-hidden bg-[#2B1A10]">
                 {fields.map(({ field, unlocked: fieldOpen }) => {
                   const current = currentFieldId === field.id;
-                  const dotColor =
-                    field.dominantColor === 'mixed'
-                      ? '#15803D'
-                      : POLLEN_COLOR_META[field.dominantColor].hex;
                   const hasWind = windFieldSet.has(field.id);
 
                   return (
@@ -789,111 +777,98 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
                       key={field.id}
                       className={`flex items-center justify-between gap-2.5 px-3 py-2.5 ${
                         current
-                          ? 'bg-amber-100/80'
+                          ? 'bg-[#4A3214]'
                           : fieldOpen
-                            ? 'bg-[#F7EFE0]'
-                            : 'bg-rose-50/75'
+                            ? 'bg-[#2B1A10]'
+                            : 'bg-[#381C1A]'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className="w-3.5 h-3.5 rounded-full border border-black/25 shrink-0"
-                          style={{ backgroundColor: dotColor }}
-                        />
+                        <FieldSvgIcon fieldId={field.id} className="w-8 h-8 shrink-0" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-display font-bold text-sm text-[#1A130C]">
+                            <span className="font-display font-extrabold text-sm text-[#FFF4D6]">
                               {field.name}
                             </span>
-                            {hasWind && (
-                              <span className="px-2 py-0.5 rounded bg-[#0369A1] text-white text-xs font-bold">
-                                Ветер
-                              </span>
-                            )}
+                            {hasWind && <Badge tone="info">Ветер</Badge>}
                           </div>
-                          <div className="text-[13px] font-medium text-[#4A3E31] font-num">
+                          <div className="text-[13px] font-semibold text-[#CDB68A] font-num">
                             {field.colorLabel} · ×{field.pollenMult.toFixed(1)}
                           </div>
                         </div>
                       </div>
 
                       {current ? (
-                        <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-[#78350F] border border-amber-400 text-xs font-display font-bold shrink-0">
+                        <Badge tone="gold" size="md">
                           Вы здесь
-                        </span>
+                        </Badge>
                       ) : fieldOpen && onTeleportToField ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="primary"
+                          size="sm"
                           data-testid={`teleport-field-${field.id}`}
                           onClick={() => onTeleportToField(field.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#15803D] hover:bg-[#166534] text-white border border-[#064E3B] text-[13px] font-display font-bold shrink-0 shadow-xs active:translate-y-0.5 cursor-pointer transition-colors"
                         >
                           <Navigation className="w-3.5 h-3.5" />
                           <span>Летим</span>
-                        </button>
+                        </Button>
                       ) : fieldOpen ? (
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-[#046C4E] border border-emerald-400 text-xs font-display font-bold shrink-0">
+                        <Badge tone="success" size="md">
                           Открыто
-                        </span>
+                        </Badge>
                       ) : (
-                        <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-[#B91C1C] border border-rose-300 text-xs font-display font-bold inline-flex items-center gap-1 shrink-0 font-num">
+                        <Badge tone="danger" size="md">
                           <Lock className="w-3.5 h-3.5" />
                           {field.requiredBees} пч.
-                        </span>
+                        </Badge>
                       )}
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       </section>
 
       {/* World Events Panel */}
-      <section className="sheet-card p-3.5 rounded-2xl space-y-2.5">
-        <div className="text-base font-display font-bold text-[#1A130C]">
-          Мировые события
-        </div>
+      <Card className="p-3.5 space-y-2.5">
+        <SectionTitle>Мировые события</SectionTitle>
 
-        <div className="divide-y divide-[#D5C3A2] border border-[#BFA882] rounded-xl overflow-hidden bg-[#F7EFE0]">
+        <div className="divide-y divide-[#6E4B2E]/60 border border-[#6E4B2E] rounded-xl overflow-hidden bg-[#2B1A10]">
           {/* 1. Sprouts / Magic Bean */}
           <div className="p-3 flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <div className="font-display font-bold text-sm text-[#1A130C] flex items-center gap-1.5">
-                <Sprout className="w-4.5 h-4.5 text-[#046C4E] shrink-0" />
+              <div className="font-display font-extrabold text-sm text-[#FFF4D6] flex items-center gap-1.5">
+                <DispenserSvgIcon kind="sprout" className="w-5 h-5 shrink-0" />
                 <span>Росток (Волшебный боб)</span>
               </div>
-              <div className="text-[13px] font-medium text-[#4A3E31] mt-0.5 font-num">
+              <div className="text-[13px] font-semibold text-[#CDB68A] mt-0.5 font-num">
                 {activeSprout
                   ? `${activeSprout.tierName} на «${activeSprout.fieldName}» · ост. ${formatNum(activeSprout.pollenRemaining)} (${activeSprout.remainingSec}с)`
                   : `В сумке бобов: ${magicBeans}`}
               </div>
             </div>
             {onPlantMagicBean && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 disabled={Boolean(activeSprout) || magicBeans <= 0 || !currentFieldId}
                 onClick={onPlantMagicBean}
-                className={`px-3.5 py-1.5 rounded-xl text-[13px] font-display font-bold whitespace-nowrap shrink-0 transition-colors border ${
-                  !activeSprout && magicBeans > 0 && currentFieldId
-                    ? 'bg-[#15803D] hover:bg-[#166534] border-[#064E3B] text-white cursor-pointer'
-                    : 'bg-[#DDD0B8] border-[#B8A382] text-[#524434] cursor-not-allowed'
-                }`}
               >
                 {activeSprout ? 'Идёт росток' : `Посадить (${magicBeans})`}
-              </button>
+              </Button>
             )}
           </div>
 
           {/* 2. Honey Storm */}
           <div className="p-3 flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <div className="font-display font-bold text-sm text-[#1A130C] flex items-center gap-1.5">
-                <CloudRain className="w-4.5 h-4.5 text-[#8A4200] shrink-0" />
+              <div className="font-display font-extrabold text-sm text-[#FFF4D6] flex items-center gap-1.5">
+                <DispenserSvgIcon kind="honeystorm" className="w-5 h-5 shrink-0" />
                 <span>Медовый шторм ({HONEYSTORM_REQUIRED_BEES}+ пчёл)</span>
               </div>
-              <div className="text-[13px] font-medium text-[#4A3E31] mt-0.5 font-num">
+              <div className="text-[13px] font-semibold text-[#CDB68A] mt-0.5 font-num">
                 {honeystormSec > 0
                   ? `Шторм идёт (${honeystormSec}с)`
                   : honeystormCd > 0
@@ -902,21 +877,15 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
               </div>
             </div>
             {onStartHoneystorm && (
-              <button
-                type="button"
+              <Button
+                variant="buy"
+                size="sm"
                 disabled={
                   honeystormSec > 0 ||
                   honeystormCd > 0 ||
                   save.bees.length < HONEYSTORM_REQUIRED_BEES
                 }
                 onClick={onStartHoneystorm}
-                className={`px-3.5 py-1.5 rounded-xl text-[13px] font-display font-bold whitespace-nowrap shrink-0 font-num border ${
-                  honeystormSec === 0 &&
-                  honeystormCd === 0 &&
-                  save.bees.length >= HONEYSTORM_REQUIRED_BEES
-                    ? 'bg-gradient-to-b from-[#FDE047] to-[#EA8C00] border-[#78350F] hover:brightness-105 text-[#1A130C] cursor-pointer'
-                    : 'bg-[#DDD0B8] border-[#B8A382] text-[#524434] cursor-not-allowed'
-                }`}
               >
                 {honeystormSec > 0
                   ? `${honeystormSec}с`
@@ -925,39 +894,33 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
                     : save.bees.length < HONEYSTORM_REQUIRED_BEES
                       ? `Нужно ${HONEYSTORM_REQUIRED_BEES} пч.`
                       : 'Запустить!'}
-              </button>
+              </Button>
             )}
           </div>
 
           {/* 3. Stick Bug Challenge */}
           <div className="p-3 flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <div className="font-display font-bold text-sm text-[#1A130C] flex items-center gap-1.5">
-                <Bug className="w-4.5 h-4.5 text-[#046C4E] shrink-0" />
+              <div className="font-display font-extrabold text-sm text-[#FFF4D6] flex items-center gap-1.5">
+                <DispenserSvgIcon kind="stick_bug" className="w-5 h-5 shrink-0" />
                 <span>Испытание Палочника ({STICK_BUG_REQUIRED_BEES}+ пчёл)</span>
               </div>
-              <div className="text-[13px] font-medium text-[#4A3E31] mt-0.5 font-num">
+              <div className="text-[13px] font-semibold text-[#CDB68A] mt-0.5 font-num">
                 {stickBug?.active
                   ? `На поле «${stickBug.fieldName}» · Урон ${formatNum(stickBug.totalDamage)} (${stickBug.remainingSec}с)`
                   : `Рекорд урона: ${formatNum(bestStickDamage)}`}
               </div>
             </div>
             {onStartStickBug && (
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 disabled={
                   Boolean(stickBug?.active) ||
                   stickBugCd > 0 ||
                   save.bees.length < STICK_BUG_REQUIRED_BEES
                 }
                 onClick={onStartStickBug}
-                className={`px-3.5 py-1.5 rounded-xl text-[13px] font-display font-bold whitespace-nowrap shrink-0 font-num border ${
-                  !stickBug?.active &&
-                  stickBugCd === 0 &&
-                  save.bees.length >= STICK_BUG_REQUIRED_BEES
-                    ? 'bg-[#15803D] hover:bg-[#166534] border-[#064E3B] text-white cursor-pointer'
-                    : 'bg-[#DDD0B8] border-[#B8A382] text-[#524434] cursor-not-allowed'
-                }`}
               >
                 {stickBug?.active
                   ? `${stickBug.remainingSec}с`
@@ -966,18 +929,18 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
                     : save.bees.length < STICK_BUG_REQUIRED_BEES
                       ? `Нужно ${STICK_BUG_REQUIRED_BEES} пч.`
                       : 'Вызвать!'}
-              </button>
+              </Button>
             )}
           </div>
 
           {/* 4. Mythic Meteor Shower */}
           <div className="p-3 flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <div className="font-display font-bold text-sm text-[#1A130C] flex items-center gap-1.5">
-                <Sparkles className="w-4.5 h-4.5 text-[#6D28D9] shrink-0" />
+              <div className="font-display font-extrabold text-sm text-[#FFF4D6] flex items-center gap-1.5">
+                <DispenserSvgIcon kind="meteor_shower" className="w-5 h-5 shrink-0" />
                 <span>Метеоритный дождь ({METEOR_SHOWER_REQUIRED_BEES}+ пчёл)</span>
               </div>
-              <div className="text-[13px] font-medium text-[#4A3E31] mt-0.5 font-num">
+              <div className="text-[13px] font-semibold text-[#CDB68A] mt-0.5 font-num">
                 {meteorSec > 0
                   ? `Метеориты падают (${meteorSec}с)`
                   : meteorCd > 0
@@ -986,15 +949,11 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
               </div>
             </div>
             {onStartMeteorShower && (
-              <button
-                type="button"
+              <Button
+                variant="info"
+                size="sm"
                 disabled={meteorSec > 0 || !meteorCheck.ok}
                 onClick={onStartMeteorShower}
-                className={`px-3.5 py-1.5 rounded-xl text-[13px] font-display font-bold whitespace-nowrap shrink-0 font-num border ${
-                  meteorSec === 0 && meteorCheck.ok
-                    ? 'bg-purple-700 hover:bg-purple-800 border-purple-950 text-white cursor-pointer'
-                    : 'bg-[#DDD0B8] border-[#B8A382] text-[#524434] cursor-not-allowed'
-                }`}
               >
                 {meteorSec > 0
                   ? `${meteorSec}с`
@@ -1003,18 +962,18 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
                     : !mythicAccess
                       ? `Нужно ${METEOR_SHOWER_REQUIRED_BEES} пч.`
                       : 'Призвать!'}
-              </button>
+              </Button>
             )}
           </div>
 
           {/* 5. Gumdrop Rain */}
           <div className="p-3 flex items-center justify-between gap-2.5">
             <div className="min-w-0">
-              <div className="font-display font-bold text-sm text-[#1A130C] flex items-center gap-1.5">
-                <Candy className="w-4.5 h-4.5 text-[#BE185D] shrink-0" />
+              <div className="font-display font-extrabold text-sm text-[#FFF4D6] flex items-center gap-1.5">
+                <DispenserSvgIcon kind="gumdrop_rain" className="w-5 h-5 shrink-0" />
                 <span>Ливень гамдропов ({GUMDROP_RAIN_REQUIRED_BEES}+ пчёл)</span>
               </div>
-              <div className="text-[13px] font-medium text-[#4A3E31] mt-0.5 font-num">
+              <div className="text-[13px] font-semibold text-[#CDB68A] mt-0.5 font-num">
                 {gumdropSec > 0
                   ? `Сладкий ливень (${gumdropSec}с)`
                   : gumdropCd > 0
@@ -1023,15 +982,11 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
               </div>
             </div>
             {onStartGumdropRain && (
-              <button
-                type="button"
+              <Button
+                variant="buy"
+                size="sm"
                 disabled={gumdropSec > 0 || !gumdropCheck.ok}
                 onClick={onStartGumdropRain}
-                className={`px-3.5 py-1.5 rounded-xl text-[13px] font-display font-bold whitespace-nowrap shrink-0 font-num border ${
-                  gumdropSec === 0 && gumdropCheck.ok
-                    ? 'bg-pink-700 hover:bg-pink-800 border-pink-950 text-white cursor-pointer'
-                    : 'bg-[#DDD0B8] border-[#B8A382] text-[#524434] cursor-not-allowed'
-                }`}
               >
                 {gumdropSec > 0
                   ? `${gumdropSec}с`
@@ -1040,39 +995,41 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
                     : save.bees.length < GUMDROP_RAIN_REQUIRED_BEES
                       ? `Нужно ${GUMDROP_RAIN_REQUIRED_BEES} пч.`
                       : 'Вызвать!'}
-              </button>
+              </Button>
             )}
           </div>
         </div>
 
         {/* Real-time Event Scheduler */}
         <div className="pt-1.5 space-y-1.5">
-          <div className="text-[13px] font-display font-bold text-[#4A3E31] flex items-center gap-1.5">
-            <Clock className="w-4 h-4" />
+          <div className="text-[13px] font-display font-bold text-[#CDB68A] flex items-center gap-1.5">
+            <Clock className="w-4 h-4 text-[#FFC83D]" />
             <span>Таймеры событий</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             {scheduledEvents.map((ev) => (
-              <div
+              <Card
                 key={ev.id}
-                className="px-3 py-2 rounded-xl bg-[#FAF4E8] border border-[#BFA882] flex items-center justify-between gap-2 text-[13px]"
+                tone="subtle"
+                radius="md"
+                className="px-3 py-2 flex items-center justify-between gap-2 text-[13px]"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span
                     className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: ev.color }}
                   />
-                  <span className="font-semibold text-[#1A130C]">{ev.name}</span>
+                  <span className="font-semibold text-[#FFF4D6]">{ev.name}</span>
                 </div>
                 <span
-                  className={`font-num font-bold shrink-0 ${
+                  className={`font-num font-extrabold shrink-0 ${
                     ev.active
-                      ? 'text-[#0369A1]'
+                      ? 'text-[#4DB8FF]'
                       : !ev.unlocked
-                        ? 'text-[#B91C1C]'
+                        ? 'text-[#FF8A8E]'
                         : ev.ready
-                          ? 'text-[#046C4E]'
-                          : 'text-[#8A4200]'
+                          ? 'text-[#3DDC6B]'
+                          : 'text-[#FFC83D]'
                   }`}
                 >
                   {ev.active
@@ -1083,25 +1040,25 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
                         ? 'Готово'
                         : `${ev.remainingCooldownSec}с`}
                 </span>
-              </div>
+              </Card>
             ))}
           </div>
         </div>
-      </section>
+      </Card>
 
       {/* Ant Challenge Arena */}
-      <section className="p-3.5 rounded-2xl bg-rose-50/85 border-[1.5px] border-rose-300 space-y-2.5">
+      <Card tone="danger" className="p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="font-display font-bold text-base text-[#1A130C] flex items-center gap-1.5">
-            <Swords className="w-4.5 h-4.5 text-[#B91C1C]" />
+          <div className="font-display font-extrabold text-base text-[#FFF4D6] flex items-center gap-1.5">
+            <Swords className="w-4.5 h-4.5 text-[#FF8A8E]" />
             <span>Испытание муравьёв ({ANT_CHALLENGE_REQUIRED_BEES}+ пчёл)</span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-lg bg-[#F7EFE0] border border-rose-300 text-xs font-num font-bold text-[#991B1B]">
+          <Badge tone="danger" size="md">
             Пропуски: {antPasses}
-          </span>
+          </Badge>
         </div>
 
-        <div className="text-[13px] font-medium text-[#7F1D1D] font-num">
+        <div className="text-[13px] font-semibold text-[#FFCBD0] font-num">
           {antChallenge?.active
             ? `Волна ${antChallenge.wave} · Счёт: ${antChallenge.score} · Врагов: ${antChallenge.mobsAlive} · Ост. ${antChallenge.remainingSec}с`
             : `Рекорд: ${bestAntScore} (${getAntRankLabel(bestAntScore)}) · 65с волн за Муравьиный амулет`}
@@ -1109,57 +1066,42 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
 
         <div className="flex flex-wrap items-center gap-2">
           {onClaimFreeAntPass && (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               disabled={antFreeCd > 0}
               onClick={onClaimFreeAntPass}
-              className={`px-3 py-1.5 rounded-xl text-[13px] font-display font-bold font-num border ${
-                antFreeCd <= 0
-                  ? 'bg-[#15803D] hover:bg-[#166534] border-[#064E3B] text-white cursor-pointer'
-                  : 'bg-[#DDD0B8] border-[#B8A382] text-[#524434] cursor-not-allowed'
-              }`}
             >
               {antFreeCd > 0 ? `Беспл. через ${antFreeCd}с` : 'Взять пропуск'}
-            </button>
+            </Button>
           )}
           {onBuyAntPass && (
             <>
-              <button
-                type="button"
+              <Button
+                variant="buy"
+                size="sm"
                 disabled={save.honey < ANT_PASS_HONEY_COST}
                 onClick={() => onBuyAntPass('honey')}
-                className={`px-3 py-1.5 rounded-xl text-[13px] font-display font-bold border font-num ${
-                  save.honey >= ANT_PASS_HONEY_COST
-                    ? 'bg-amber-200 hover:bg-amber-300 text-[#1A130C] border-amber-500 cursor-pointer'
-                    : 'bg-[#DDD0B8] text-[#524434] border-[#B8A382] cursor-not-allowed'
-                }`}
               >
                 {formatNum(ANT_PASS_HONEY_COST)} мёда
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="info"
+                size="sm"
                 disabled={save.tickets < ANT_PASS_TICKET_COST}
                 onClick={() => onBuyAntPass('tickets')}
-                className={`px-3 py-1.5 rounded-xl text-[13px] font-display font-bold border font-num ${
-                  save.tickets >= ANT_PASS_TICKET_COST
-                    ? 'bg-sky-100 hover:bg-sky-200 text-[#075985] border-sky-400 cursor-pointer'
-                    : 'bg-[#DDD0B8] text-[#524434] border-[#B8A382] cursor-not-allowed'
-                }`}
               >
                 {ANT_PASS_TICKET_COST}🎫
-              </button>
+              </Button>
             </>
           )}
           {onStartAntChallenge && (
-            <button
-              type="button"
+            <Button
+              variant="danger"
+              size="sm"
+              className="ml-auto"
               disabled={Boolean(antChallenge?.active) || !antCheck.ok}
               onClick={onStartAntChallenge}
-              className={`ml-auto px-4 py-1.5 rounded-xl text-[13px] font-display font-bold border ${
-                !antChallenge?.active && antCheck.ok
-                  ? 'bg-[#B91C1C] hover:bg-[#991B1B] border-[#7F1D1D] text-white cursor-pointer'
-                  : 'bg-[#DDD0B8] border-[#B8A382] text-[#524434] cursor-not-allowed'
-              }`}
             >
               {antChallenge?.active
                 ? `${antChallenge.remainingSec}с`
@@ -1168,43 +1110,39 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
                   : antCheck.reason === 'no_pass'
                     ? 'Нет пропуска'
                     : 'На арену!'}
-            </button>
+            </Button>
           )}
         </div>
-      </section>
+      </Card>
 
       {/* Memory Match Minigames */}
       {onOpenMemoryMatch && (
-        <section className="p-3.5 rounded-2xl bg-purple-50/85 border-[1.5px] border-purple-300 space-y-2.5">
-          <div className="font-display font-bold text-base text-[#3B0764]">
-            Memory Match (3 уровня)
-          </div>
+        <Card tone="mythic" className="p-3.5 space-y-2.5">
+          <SectionTitle>Memory Match (3 уровня)</SectionTitle>
           <div className="space-y-2">
             {MEMORY_MATCH_TIERS.map((tier) => {
               const check = canPlayMemoryMatch(save, tier.id, nowMs);
               return (
-                <div
+                <Card
                   key={tier.id}
-                  className="p-3 rounded-xl bg-[#F7EFE0] border flex items-center justify-between gap-2"
+                  tone="default"
+                  radius="md"
+                  className="p-3 flex items-center justify-between gap-2"
                   style={{ borderColor: `${tier.accentColor}99` }}
                 >
                   <div className="min-w-0">
-                    <div className="font-display font-bold text-sm text-[#1A130C]">
+                    <div className="font-display font-extrabold text-sm text-[#FFF4D6]">
                       {tier.name} ({tier.requiredBees}+ пчёл)
                     </div>
-                    <div className="text-[13px] font-medium text-[#4A3E31] font-num">
+                    <div className="text-[13px] font-semibold text-[#CDB68A] font-num">
                       {tier.subtitle} · {formatNum(tier.honeyCost)} мёда
                     </div>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="info"
+                    size="sm"
                     disabled={!check.ok}
                     onClick={() => onOpenMemoryMatch(tier.id)}
-                    className={`px-3.5 py-1.5 rounded-xl text-[13px] font-display font-bold whitespace-nowrap shrink-0 font-num border ${
-                      check.ok
-                        ? 'bg-purple-700 hover:bg-purple-800 border-purple-950 text-white cursor-pointer'
-                        : 'bg-[#DDD0B8] border-[#B8A382] text-[#524434] cursor-not-allowed'
-                    }`}
                   >
                     {check.reason === 'need_bees'
                       ? `Нужно ${tier.requiredBees} пч.`
@@ -1213,40 +1151,38 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
                         : check.reason === 'no_honey'
                           ? `${formatNum(tier.honeyCost)} мёда`
                           : 'Играть!'}
-                  </button>
-                </div>
+                  </Button>
+                </Card>
               );
             })}
           </div>
-        </section>
+        </Card>
       )}
 
       {/* Per-color Pollen Statistics */}
-      <section className="sheet-card p-3.5 rounded-2xl space-y-2.5">
-        <div className="text-base font-display font-bold text-[#1A130C]">
-          Собрано пыльцы по цветам
-        </div>
+      <Card className="p-3.5 space-y-2.5">
+        <SectionTitle>Собрано пыльцы по цветам</SectionTitle>
         <div className="grid grid-cols-3 gap-2.5 text-[13px] font-num">
-          <div className="p-2.5 rounded-xl bg-[#EADCC4] border border-[#BFA882]">
-            <div className="font-semibold text-[#4A3E31]">Белая</div>
-            <div className="font-display font-bold text-[#1A130C] text-base mt-0.5">
+          <Card tone="subtle" radius="md" className="p-2.5">
+            <div className="font-semibold text-[#CDB68A]">Белая</div>
+            <div className="font-display font-extrabold text-[#FFF4D6] text-base mt-0.5">
               {formatNum(byColor.white)}
             </div>
-          </div>
-          <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-300">
-            <div className="font-semibold text-[#0369A1]">Синяя</div>
-            <div className="font-display font-bold text-[#075985] text-base mt-0.5">
+          </Card>
+          <Card tone="info" radius="md" className="p-2.5">
+            <div className="font-semibold text-[#4DB8FF]">Синяя</div>
+            <div className="font-display font-extrabold text-[#FFF4D6] text-base mt-0.5">
               {formatNum(byColor.blue)}
             </div>
-          </div>
-          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-300">
-            <div className="font-semibold text-[#B91C1C]">Красная</div>
-            <div className="font-display font-bold text-[#991B1B] text-base mt-0.5">
+          </Card>
+          <Card tone="danger" radius="md" className="p-2.5">
+            <div className="font-semibold text-[#FF8A8E]">Красная</div>
+            <div className="font-display font-extrabold text-[#FFF4D6] text-base mt-0.5">
               {formatNum(byColor.red)}
             </div>
-          </div>
+          </Card>
         </div>
-      </section>
+      </Card>
     </div>
   );
 };

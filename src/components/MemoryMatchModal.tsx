@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { Check, Gift, Sparkles, X } from 'lucide-react';
 import { soundEngine } from '../game/audio';
 import { MEMORY_MATCH_BY_ID } from '../game/catalog';
@@ -7,6 +8,7 @@ import type {
   MemoryMatchRewardDef,
   MemoryMatchTierId,
 } from '../game/types';
+import { Button, Card, Chip, Panel } from './ui';
 
 interface MemoryMatchModalProps {
   tierId: MemoryMatchTierId;
@@ -91,47 +93,60 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
   };
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.15 }}
       role="dialog"
       aria-modal="true"
       aria-label={tier.name}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-5 bg-[#0B120C]/65 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-5 bg-[#120A05]/72 backdrop-blur-xs"
     >
-      <div className="w-full max-w-xl rounded-2xl sheet-shell overflow-hidden text-[#1E1813]">
-        {/* Header */}
-        <div
-          className="px-5 py-3.5 flex items-center justify-between gap-2 bg-[#26201B] border-b border-black/50 text-white bss-gloss"
-          style={{ boxShadow: `inset 0 3px 0 ${tier.accentColor}` }}
-        >
-          <div>
-            <h2 className="font-display font-extrabold text-lg leading-tight text-white hud-text-shadow">
-              {tier.name}
-            </h2>
-            <p className="text-xs font-medium text-amber-100/80">{tier.subtitle}</p>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 6 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-xl"
+      >
+        <Panel
+          radius="xl"
+          className="w-full"
+          style={{ borderColor: tier.accentColor }}
+          header={
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display font-extrabold text-lg leading-tight text-[#FFF4D6]">
+                {tier.name}
+              </h2>
+              <p className="text-xs font-medium text-[#CDB68A]">{tier.subtitle}</p>
+            </div>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={finalizeAndClose}
+              aria-label="Закрыть Memory Match"
+              className="!p-1.5 !rounded-lg"
+            >
+              <X className="w-4.5 h-4.5" />
+            </Button>
           </div>
-          <button
-            type="button"
-            onClick={finalizeAndClose}
-            aria-label="Закрыть Memory Match"
-            className="w-8 h-8 rounded-lg bg-gradient-to-b from-rose-500 to-red-600 hover:brightness-110 active:translate-y-0.5 flex items-center justify-center border border-red-900 text-white cursor-pointer transition-[filter,transform] duration-150 bss-gloss"
-          >
-            <X className="w-4.5 h-4.5" />
-          </button>
-        </div>
-
+        }
+      >
         {/* Status bar */}
-        <div className="px-5 py-2.5 bg-[#F7EFE0] border-b border-[#BFA882] flex flex-wrap items-center justify-between gap-2 text-[13px] font-display font-bold text-[#4A3E31]">
+        <div className="px-5 py-2.5 bg-[#332012] border-b border-[#6E4B2E] flex flex-wrap items-center justify-between gap-2 text-[13px] font-display font-bold text-[#CDB68A]">
           <span className="font-num">
             Попыток осталось:{' '}
             <span
               className={
-                triesLeft <= 2 ? 'text-[#B91C1C] font-extrabold' : 'text-[#046C4E] font-extrabold'
+                triesLeft <= 2 ? 'text-[#FF5A5F] font-extrabold' : 'text-[#3DDC6B] font-extrabold'
               }
             >
               {triesLeft}/{tier.maxTries}
             </span>
           </span>
-          <span className="font-num text-[#1A130C]">
+          <span className="font-num text-[#FFF4D6]">
             Найдено пар: {matchedRewards.length}/{tier.pairsCount}
           </span>
         </div>
@@ -146,28 +161,33 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
                 <button
                   key={card.index}
                   type="button"
+                  aria-label={
+                    isFlipped
+                      ? `Карточка ${card.index + 1}: ${card.reward.label}${isMatched ? ' (совпала)' : ''}`
+                      : `Закрытая карточка ${card.index + 1}`
+                  }
                   disabled={locked || isMatched || flippedIndices.includes(card.index) || gameOver}
                   onClick={() => handleCardClick(card.index)}
-                  className={`h-16 sm:h-20 rounded-2xl border p-1.5 flex flex-col items-center justify-center text-center transition-[transform,background-color,border-color] duration-150 cursor-pointer select-none ${
+                  className={`h-16 sm:h-20 rounded-2xl border-2 border-b-4 p-1.5 flex flex-col items-center justify-center text-center transition-[transform,background-color,border-color] duration-100 cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-[#FFC83D] ${
                     isMatched
-                      ? 'bg-[#ECFDF5] border-emerald-400 shadow-[0_2px_6px_rgba(16,185,129,0.16)]'
+                      ? 'bg-[#1D3B26] border-[#3DDC6B] text-[#FFF4D6]'
                       : isFlipped
-                        ? 'bg-[#F5ECD8] border-[#CBB796] shadow-[0_2px_6px_rgba(30,24,19,0.06)]'
-                        : 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] border-amber-500 hover:brightness-105 shadow-[0_2px_6px_rgba(245,158,11,0.28)] active:translate-y-0.5'
+                        ? 'bg-[#3B2616] border-[#6E4B2E] text-[#FFF4D6]'
+                        : 'bg-gradient-to-b from-[#FFD85E] to-[#FFC83D] border-[#8F5300] text-[#1E1108] hover:brightness-105 active:translate-y-[2px] active:border-b-2'
                   }`}
                 >
                   {isFlipped ? (
                     <>
                       <span
-                        className="w-3.5 h-3.5 rounded-full border border-black/15 mb-1 shrink-0"
+                        className="w-3.5 h-3.5 rounded-full border border-black/30 mb-1 shrink-0"
                         style={{ backgroundColor: card.reward.color }}
                       />
-                      <span className="text-xs sm:text-[13px] font-display font-bold text-[#1A130C] leading-tight line-clamp-2">
+                      <span className="text-xs sm:text-[13px] font-display font-bold text-[#FFF4D6] leading-tight line-clamp-2">
                         {card.reward.label}
                       </span>
                     </>
                   ) : (
-                    <Sparkles className="w-5 h-5 text-white/95" />
+                    <Sparkles className="w-5 h-5 text-[#1E1108]" />
                   )}
                 </button>
               );
@@ -175,39 +195,36 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
           </div>
 
           {/* Collected Rewards */}
-          <div className="mt-4 p-3.5 rounded-2xl sheet-card">
-            <div className="text-[13px] font-display font-bold text-[#1A130C] flex items-center gap-1.5 mb-2">
-              <Gift className="w-4 h-4 text-[#8A4200]" />
+          <Card tone="subtle" radius="lg" className="mt-4 p-3.5">
+            <div className="text-[13px] font-display font-bold text-[#FFF4D6] flex items-center gap-1.5 mb-2">
+              <Gift className="w-4 h-4 text-[#FFC83D]" />
               <span>Добытые призы ({matchedRewards.length})</span>
             </div>
             {matchedRewards.length === 0 ? (
-              <div className="text-[13px] font-medium text-[#4A3E31]">
+              <div className="text-[13px] font-medium text-[#CDB68A]">
                 Открывайте по 2 одинаковые карточки, чтобы забрать предметы и билеты.
               </div>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {matchedRewards.map((r, idx) => (
-                  <span
+                  <Chip
                     key={`${r.itemId}-${idx}`}
-                    className="px-2.5 py-0.5 rounded-lg border text-xs font-display font-bold text-[#1A130C] bg-[#FAF6ED]"
+                    tone="neutral"
+                    className="!py-0.5 !text-xs text-[#FFF4D6]"
                     style={{ borderColor: r.color }}
                   >
                     +{r.label}
-                  </span>
+                  </Chip>
                 ))}
               </div>
             )}
-          </div>
+          </Card>
 
           <div className="mt-3.5 flex justify-end gap-2">
-            <button
-              type="button"
+            <Button
+              variant={gameOver ? 'primary' : 'ghost'}
+              size="md"
               onClick={finalizeAndClose}
-              className={`px-4 py-2 rounded-xl font-display font-bold text-[13px] inline-flex items-center gap-1.5 cursor-pointer transition-[transform,filter,background-color] duration-150 ${
-                gameOver
-                  ? 'bss-gloss bg-gradient-to-b from-[#16A34A] to-[#15803D] hover:brightness-105 border border-[#064E3B] text-white shadow-[0_2px_8px_rgba(4,108,78,0.28)] active:translate-y-0.5'
-                  : 'bg-[#F7EFE0] hover:bg-[#EADCC4] text-[#1A130C] border border-[#BFA882]'
-              }`}
             >
               <Check className="w-4 h-4" />
               <span>
@@ -215,10 +232,11 @@ export const MemoryMatchModal: React.FC<MemoryMatchModalProps> = ({
                   ? `Забрать призы (${matchedRewards.length})`
                   : 'Завершить и забрать'}
               </span>
-            </button>
+            </Button>
           </div>
         </div>
-      </div>
-    </div>
+        </Panel>
+      </motion.div>
+    </motion.div>
   );
 };

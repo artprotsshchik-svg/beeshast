@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import {
   Volume2,
   VolumeX,
@@ -29,6 +30,7 @@ import {
   MaskSvgIcon,
   ToolSvgIcon,
 } from './Icons';
+import { Badge, Button, Card, Panel } from './ui';
 
 interface PauseModalProps {
   save: GameSaveState;
@@ -122,37 +124,52 @@ export const PauseModal: React.FC<PauseModalProps> = ({
   };
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.15 }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="pause-title"
-      className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#0B120C]/60 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#120A05]/72 backdrop-blur-xs overflow-y-auto"
     >
-      <div className="w-full max-w-md rounded-2xl sheet-shell overflow-hidden text-[#1A130C] my-auto">
-        <div className="px-5 py-3.5 border-b border-black/50 bg-[#26201B] text-white bss-gloss flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <HoneyJarIcon className="w-9 h-9 shrink-0" />
-            <div>
-              <h2
-                id="pause-title"
-                className="font-display font-extrabold text-xl text-white hud-text-shadow leading-none"
-              >
-                Пауза
-              </h2>
-              <div className="text-[13px] font-bold text-amber-200 mt-1">
-                Ранг {mastery.rank.rank}/10 · {mastery.rank.title}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 6 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-md my-auto"
+      >
+        <Panel
+          radius="xl"
+          className="w-full"
+          header={
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <HoneyJarIcon className="w-9 h-9 shrink-0" />
+              <div>
+                <h2
+                  id="pause-title"
+                  className="font-display font-extrabold text-xl text-[#FFF4D6] leading-none"
+                >
+                  Пауза
+                </h2>
+                <div className="text-[13px] font-bold text-[#FFC83D] mt-1">
+                  Ранг {mastery.rank.rank}/10 · {mastery.rank.title}
+                </div>
               </div>
             </div>
+            <div className="flex items-center gap-1.5">
+              <ToolSvgIcon toolId={tool.id} className="w-7 h-7" />
+              <BackpackSvgIcon backpackId={save.backpackId} className="w-7 h-7" />
+              {save.maskId && <MaskSvgIcon maskId={save.maskId} className="w-7 h-7" />}
+              {save.bootsId && <BootsSvgIcon bootsId={save.bootsId} className="w-7 h-7" />}
+              {save.beltId && <BeltSvgIcon beltId={save.beltId} className="w-7 h-7" />}
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <ToolSvgIcon toolId={tool.id} className="w-7 h-7" />
-            <BackpackSvgIcon backpackId={save.backpackId} className="w-7 h-7" />
-            {save.maskId && <MaskSvgIcon maskId={save.maskId} className="w-7 h-7" />}
-            {save.bootsId && <BootsSvgIcon bootsId={save.bootsId} className="w-7 h-7" />}
-            {save.beltId && <BeltSvgIcon beltId={save.beltId} className="w-7 h-7" />}
-          </div>
-        </div>
-
+        }
+      >
         <div className="p-5 space-y-3.5 max-h-[82vh] overflow-y-auto ui-scroll">
           {/* Active Swarm Portraits Strip */}
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -165,70 +182,67 @@ export const PauseModal: React.FC<PauseModalProps> = ({
               />
             ))}
             {save.bees.length > 8 && (
-              <span className="px-2.5 py-1 rounded-xl bg-[#F7EFE0] border border-[#BFA882] text-xs font-num font-bold text-[#4A3E31]">
+              <Badge tone="neutral" size="md">
                 +{save.bees.length - 8}
-              </span>
+              </Badge>
             )}
           </div>
 
           <div className="grid grid-cols-3 gap-2">
-            <div className="p-3 rounded-2xl sheet-card">
-              <div className="text-[13px] font-bold text-[#4A3E31]">Мёд</div>
-              <div className="font-display font-extrabold text-lg font-num text-[#1A130C]">
+            <Card tone="gold" radius="lg" className="p-3">
+              <div className="text-[12px] font-bold text-[#CDB68A]">Мёд</div>
+              <div className="font-display font-extrabold text-lg font-num text-[#FFC83D]">
                 {formatNum(save.honey)}
               </div>
-            </div>
-            <div className="p-3 rounded-2xl sheet-card">
-              <div className="text-[13px] font-bold text-[#4A3E31]">Рюкзак</div>
-              <div className="font-display font-extrabold text-sm font-num text-[#1A130C] mt-0.5">
+            </Card>
+            <Card tone="default" radius="lg" className="p-3">
+              <div className="text-[12px] font-bold text-[#CDB68A]">Рюкзак</div>
+              <div className="font-display font-extrabold text-sm font-num text-[#FFF4D6] mt-0.5">
                 {formatNum(save.pollen)}/{formatNum(capacity)}
               </div>
-            </div>
-            <div className="p-3 rounded-2xl sheet-card">
-              <div className="text-[13px] font-bold text-[#4A3E31]">Пчёлы</div>
-              <div className="font-display font-extrabold text-lg font-num text-[#1A130C]">
+            </Card>
+            <Card tone="default" radius="lg" className="p-3">
+              <div className="text-[12px] font-bold text-[#CDB68A]">Пчёлы</div>
+              <div className="font-display font-extrabold text-lg font-num text-[#FFF4D6]">
                 {save.bees.length}
               </div>
-            </div>
+            </Card>
           </div>
 
           <div className="grid grid-cols-3 gap-2 text-[13px] font-num">
-            <div className="px-2.5 py-2 rounded-xl sheet-card flex items-center justify-between">
-              <span className="text-[#4A3E31] font-semibold">Защита</span>
-              <span className="font-bold text-[#046C4E]">
+            <Card tone="subtle" radius="md" className="px-2.5 py-2 flex items-center justify-between">
+              <span className="text-[#CDB68A] font-semibold">Защита</span>
+              <span className="font-extrabold text-[#3DDC6B]">
                 {Math.round(stats.defenseRatio * 100)}%
               </span>
-            </div>
-            <div className="px-2.5 py-2 rounded-xl sheet-card flex items-center justify-between">
-              <span className="text-[#4A3E31] font-semibold">Поля</span>
-              <span className="font-bold text-[#1A130C]">
+            </Card>
+            <Card tone="subtle" radius="md" className="px-2.5 py-2 flex items-center justify-between">
+              <span className="text-[#CDB68A] font-semibold">Поля</span>
+              <span className="font-extrabold text-[#FFF4D6]">
                 {(save.discoveredFields ?? []).length}/17
               </span>
-            </div>
-            <div className="px-2.5 py-2 rounded-xl sheet-card flex items-center justify-between">
-              <span className="text-[#4A3E31] font-semibold">Мобы</span>
-              <span className="font-bold text-[#B91C1C]">
+            </Card>
+            <Card tone="subtle" radius="md" className="px-2.5 py-2 flex items-center justify-between">
+              <span className="text-[#CDB68A] font-semibold">Мобы</span>
+              <span className="font-extrabold text-[#FF5A5F]">
                 {save.stats.mobsDefeated ?? 0}
               </span>
-            </div>
+            </Card>
           </div>
 
           {/* Settings: Sound, Camera Shake & Click-to-Move */}
           {(onToggleMute || onToggleScreenShake || onToggleClickToMove) && (
-            <div className="p-3.5 rounded-2xl sheet-card space-y-2">
-              <div className="text-[13px] font-display font-bold text-[#4A3E31] uppercase tracking-wider">
+            <Card tone="default" radius="lg" className="p-3.5 space-y-2.5">
+              <div className="text-[12px] font-display font-extrabold text-[#CDB68A] uppercase tracking-wider">
                 Настройки
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {onToggleMute && (
-                  <button
-                    type="button"
+                  <Button
+                    variant={!save.muted ? 'primary' : 'ghost'}
+                    size="sm"
                     onClick={onToggleMute}
-                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-[13px] font-display font-bold cursor-pointer transition-colors ${
-                      !save.muted
-                        ? 'bg-emerald-50 border-emerald-400 text-[#064E3B] hover:bg-emerald-100'
-                        : 'bg-[#EDE3CF] border-[#BFA882] text-[#4A3E31] hover:bg-[#E4D3B3]'
-                    }`}
+                    className="justify-between w-full"
                   >
                     <span className="inline-flex items-center gap-1.5">
                       {save.muted ? (
@@ -239,221 +253,203 @@ export const PauseModal: React.FC<PauseModalProps> = ({
                       <span>Звук</span>
                     </span>
                     <span>{save.muted ? 'Выкл' : 'Вкл'}</span>
-                  </button>
+                  </Button>
                 )}
 
                 {onToggleScreenShake && (
-                  <button
-                    type="button"
+                  <Button
+                    variant={shakeEnabled ? 'buy' : 'ghost'}
+                    size="sm"
                     onClick={onToggleScreenShake}
-                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-[13px] font-display font-bold cursor-pointer transition-colors ${
-                      shakeEnabled
-                        ? 'bg-amber-100 border-amber-400 text-[#1A130C] hover:bg-amber-200'
-                        : 'bg-[#EDE3CF] border-[#BFA882] text-[#4A3E31] hover:bg-[#E4D3B3]'
-                    }`}
+                    className="justify-between w-full"
                   >
                     <span className="inline-flex items-center gap-1.5">
                       <Sparkles className="w-4 h-4" />
                       <span>Тряска</span>
                     </span>
                     <span>{shakeEnabled ? 'Вкл' : 'Выкл'}</span>
-                  </button>
+                  </Button>
                 )}
 
                 {onToggleClickToMove && (
-                  <button
-                    type="button"
+                  <Button
                     data-testid="toggle-click-to-move"
+                    variant={clickToMoveEnabled ? 'info' : 'ghost'}
+                    size="sm"
                     onClick={onToggleClickToMove}
                     title="Включить или отключить перемещение героя кликом мыши по карте"
-                    className={`col-span-2 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-[13px] font-display font-bold cursor-pointer transition-colors ${
-                      clickToMoveEnabled
-                        ? 'bg-sky-100 border-sky-400 text-[#0C4A6E] hover:bg-sky-200'
-                        : 'bg-[#EDE3CF] border-[#BFA882] text-[#4A3E31] hover:bg-[#E4D3B3]'
-                    }`}
+                    className="col-span-2 justify-between w-full"
                   >
                     <span className="inline-flex items-center gap-1.5">
                       <MousePointerClick className="w-4 h-4" />
                       <span>Управление кликом мыши</span>
                     </span>
                     <span>{clickToMoveEnabled ? 'Вкл' : 'Выкл'}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
-            </div>
+            </Card>
           )}
 
           {/* Save Management & Backup */}
-          <div className="p-3.5 rounded-2xl sheet-card space-y-2.5">
+          <Card tone="default" radius="lg" className="p-3.5 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-display font-bold text-[#4A3E31] uppercase tracking-wider">
+              <span className="text-[12px] font-display font-extrabold text-[#CDB68A] uppercase tracking-wider">
                 Сохранение и бэкап
               </span>
               <button
                 type="button"
                 onClick={() => setShowBackupPanel((v) => !v)}
-                className="text-[13px] font-display font-bold text-[#8A4200] hover:underline cursor-pointer"
+                className="text-[13px] font-display font-bold text-[#FFC83D] hover:underline cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-[#FFC83D]"
               >
                 {showBackupPanel ? 'Свернуть' : 'Экспорт / Импорт'}
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={handleSaveNow}
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-400 text-[#064E3B] text-[13px] font-display font-bold cursor-pointer transition-colors"
-              >
+              <Button variant="primary" size="sm" onClick={handleSaveNow} className="w-full">
                 <Save className="w-4 h-4" />
                 <span>Сохранить</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setShowBackupPanel(true);
                   handleExport();
                 }}
-                className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#EDE3CF] hover:bg-[#E4D3B3] border border-[#BFA882] text-[#1A130C] text-[13px] font-display font-bold cursor-pointer transition-colors"
+                className="w-full"
               >
                 <Download className="w-4 h-4" />
                 <span>Экспорт JSON</span>
-              </button>
+              </Button>
             </div>
 
             {backupNotice && (
-              <div
-                className={`px-2.5 py-1.5 rounded-xl border text-[13px] font-semibold flex items-center gap-1.5 ${
-                  backupNotice.kind === 'ok'
-                    ? 'bg-emerald-50 border-emerald-300 text-[#064E3B]'
-                    : 'bg-rose-50 border-rose-300 text-[#991B1B]'
-                }`}
+              <Card
+                tone={backupNotice.kind === 'ok' ? 'success' : 'danger'}
+                radius="md"
+                className="px-2.5 py-1.5 text-[13px] font-semibold flex items-center gap-1.5"
               >
                 <Check className="w-4 h-4 shrink-0" />
                 <span>{backupNotice.text}</span>
-              </div>
+              </Card>
             )}
 
             {showBackupPanel && (
-              <div className="space-y-2 pt-2 border-t border-[#D8C7A8]">
+              <div className="space-y-2 pt-2 border-t border-[#6E4B2E]">
                 {exportJson !== null && (
                   <div className="space-y-1">
-                    <div className="text-[13px] font-semibold text-[#4A3E31]">
+                    <div className="text-[13px] font-semibold text-[#CDB68A]">
                       Резервная копия (JSON):
                     </div>
                     <textarea
                       readOnly
+                      aria-label="Резервная копия сохранения в JSON"
                       value={exportJson}
                       onFocus={(e) => e.currentTarget.select()}
                       rows={3}
-                      className="w-full p-2 rounded-xl bg-[#FAF4E8] border border-[#BFA882] text-xs font-num text-[#1A130C] resize-none focus:outline-none focus:border-[#8A4200]"
+                      className="w-full p-2 rounded-xl bg-[#1C1009] border border-[#6E4B2E] text-xs font-num text-[#FFF4D6] resize-none focus:outline-none focus:border-[#FFC83D]"
                     />
                   </div>
                 )}
 
                 {onImportSave && (
                   <div className="space-y-1.5">
-                    <div className="text-[13px] font-semibold text-[#4A3E31]">
+                    <div className="text-[13px] font-semibold text-[#CDB68A]">
                       Восстановить из JSON:
                     </div>
                     <textarea
+                      aria-label="Вставить JSON сохранения для импорта"
                       value={importText}
                       onChange={(e) => setImportText(e.target.value)}
                       placeholder="Вставьте JSON сохранения..."
                       rows={2}
-                      className="w-full p-2 rounded-xl bg-[#FAF4E8] border border-[#BFA882] text-xs font-num text-[#1A130C] resize-none focus:outline-none focus:border-[#8A4200]"
+                      className="w-full p-2 rounded-xl bg-[#1C1009] border border-[#6E4B2E] text-xs font-num text-[#FFF4D6] placeholder:text-[#CDB68A]/60 resize-none focus:outline-none focus:border-[#FFC83D]"
                     />
-                    <button
-                      type="button"
+                    <Button
+                      variant="buy"
+                      size="sm"
                       onClick={handleImport}
                       disabled={!importText.trim()}
-                      className="w-full py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:bg-[#DDD0B8] disabled:text-[#524434] disabled:border-[#B8A382] border border-[#92400E]/40 text-[#1A130C] text-[13px] font-display font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                      className="w-full"
                     >
                       <Upload className="w-4 h-4" />
                       <span>Загрузить сохранение</span>
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
             )}
-          </div>
+          </Card>
 
           {/* Controls Hint */}
-          <div className="px-3.5 py-2.5 rounded-2xl sheet-card space-y-1">
-            <div className="flex items-center gap-1.5 text-[13px] font-display font-bold text-[#4A3E31]">
+          <Card tone="subtle" radius="lg" className="px-3.5 py-2.5 space-y-1">
+            <div className="flex items-center gap-1.5 text-[13px] font-display font-bold text-[#FFC83D]">
               <Keyboard className="w-4 h-4" />
               <span>Управление</span>
             </div>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px] font-num text-[#4A3E31]">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-[13px] font-num text-[#CDB68A]">
               <div>
-                <b className="text-[#1A130C]">WASD / Стрелки</b> — шаг
+                <b className="text-[#FFF4D6]">WASD / Стрелки</b> — шаг
               </div>
               <div>
-                <b className="text-[#1A130C]">Пробел / Клик</b> — сбор
+                <b className="text-[#FFF4D6]">Пробел / Клик</b> — сбор
               </div>
               <div>
-                <b className="text-[#1A130C]">E / F</b> — мёд у улья / объект
+                <b className="text-[#FFF4D6]">E / F</b> — мёд у улья / объект
               </div>
               <div>
-                <b className="text-[#1A130C]">1–0</b> — хотбар · <b className="text-[#1A130C]">M</b> — звук
+                <b className="text-[#FFF4D6]">1–0</b> — хотбар · <b className="text-[#FFF4D6]">M</b> — звук
               </div>
             </div>
-          </div>
+          </Card>
 
           <div className="flex flex-col gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={onResume}
-              className="w-full py-2.5 rounded-xl bss-gloss bg-gradient-to-b from-[#16A34A] to-[#15803D] hover:brightness-110 active:translate-y-0.5 border border-[#064E3B] text-white shadow-[0_2px_8px_rgba(21,128,61,0.3)] font-display font-bold text-sm cursor-pointer transition-[transform,filter] duration-150"
-            >
+            <Button variant="primary" size="md" onClick={onResume} className="w-full">
               Продолжить
-            </button>
+            </Button>
 
-            <button
-              type="button"
-              onClick={onTitle}
-              className="w-full py-2.5 rounded-xl bg-[#EFE3CC] hover:bg-[#E4D3B3] text-[#1A130C] border border-[#BFA882] font-display font-bold text-sm cursor-pointer transition-colors"
-            >
+            <Button variant="ghost" size="md" onClick={onTitle} className="w-full">
               На главный экран
-            </button>
+            </Button>
 
             {!confirmReset ? (
-              <button
-                type="button"
+              <Button
+                variant="danger"
+                size="sm"
                 onClick={() => setConfirmReset(true)}
-                className="w-full py-2 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-300 text-[#B91C1C] font-display font-bold text-[13px] cursor-pointer transition-colors"
+                className="w-full"
               >
                 Сбросить прогресс
-              </button>
+              </Button>
             ) : (
-              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-300 space-y-2">
-                <div className="flex items-center gap-1.5 text-[13px] font-display font-bold text-[#991B1B]">
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-[#B91C1C]" />
+              <Card tone="danger" radius="lg" className="p-3 space-y-2">
+                <div className="flex items-center gap-1.5 text-[13px] font-display font-bold text-[#FFF4D6]">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-[#FF5A5F]" />
                   <span>Точно сбросить весь прогресс безвозвратно?</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReset(false)}
-                    className="py-2 rounded-xl bg-[#F7EFE0] hover:bg-[#E4D3B3] border border-[#BFA882] text-[#1A130C] text-[13px] font-display font-bold cursor-pointer transition-colors"
-                  >
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmReset(false)}>
                     Отмена
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
                     onClick={() => {
                       setConfirmReset(false);
                       onReset();
                     }}
-                    className="py-2 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] text-white text-[13px] font-display font-bold cursor-pointer transition-colors"
                   >
                     Да, сбросить
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             )}
           </div>
         </div>
-      </div>
-    </div>
+        </Panel>
+      </motion.div>
+    </motion.div>
   );
 };

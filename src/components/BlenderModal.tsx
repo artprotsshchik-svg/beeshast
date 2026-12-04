@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { Clock, FastForward, FlaskConical, X } from 'lucide-react';
 import {
   BLENDER_RECIPE_BY_ID,
@@ -19,7 +20,8 @@ import type {
   GameSaveState,
   ItemId,
 } from '../game/types';
-import { BlenderTabSvgIcon, TicketIcon } from './Icons';
+import { BlenderTabSvgIcon, ItemSvgIcon, TicketIcon } from './Icons';
+import { Badge, Button, Card, Chip, Panel, ProgressBar } from './ui';
 
 interface BlenderModalProps {
   save: GameSaveState;
@@ -65,105 +67,108 @@ export const BlenderModal: React.FC<BlenderModalProps> = ({
   const speedupTickets = job ? getBlenderSpeedupTicketCost(job, speedMult) : 0;
 
   return (
-    <div
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.15 }}
       data-testid="blender-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#0F0A06]/65 backdrop-blur-[2px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Блендер на площади улья"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#120A05]/72 backdrop-blur-[2px]"
       onClick={onClose}
     >
-      <div
-        className="w-full max-w-[680px] max-h-[88vh] flex flex-col bss-panel-shell rounded-2xl overflow-hidden text-[color:var(--ui-text)] animate-banner-pop"
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.96, y: 6 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-[680px]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="px-4 py-3 border-b-2 border-[#C8B28B] bg-[#EFE3CB] flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-[#DCEEFB] border border-sky-400 flex items-center justify-center shrink-0">
-              <BlenderTabSvgIcon className="w-8 h-8" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="font-display font-extrabold text-base sm:text-lg leading-tight text-[#1A130C] truncate">
-                Блендер на площади улья
-              </h2>
-              <div className="text-xs font-semibold text-[#4A3E31] font-num">
-                Ускорение варки: +{speedPct}% · Билеты: {formatNum(save.tickets)} · Мёд:{' '}
-                {formatNum(save.honey)}
+        <Panel
+          radius="xl"
+          className="w-full max-h-[88vh]"
+          header={
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-[#1C3346] border border-[#4DB8FF]/70 flex items-center justify-center shrink-0">
+                <BlenderTabSvgIcon className="w-8 h-8" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="font-display font-extrabold text-base sm:text-lg leading-tight text-[#FFF4D6] truncate">
+                  Блендер на площади улья
+                </h2>
+                <div className="text-xs font-semibold text-[#CDB68A] font-num">
+                  Ускорение варки: <span className="text-[#4DB8FF]">+{speedPct}%</span> · Билеты:{' '}
+                  <span className="text-[#FFC83D]">{formatNum(save.tickets)}</span> · Мёд:{' '}
+                  <span className="text-[#FFC83D]">{formatNum(save.honey)}</span>
+                </div>
               </div>
             </div>
+
+            <Button
+              variant="danger"
+              size="sm"
+              aria-label="Закрыть блендер"
+              onClick={onClose}
+              className="!p-2 !rounded-xl"
+            >
+              <X className="w-4.5 h-4.5" />
+            </Button>
           </div>
-
-          <button
-            type="button"
-            aria-label="Закрыть блендер"
-            onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-[#E4D3B3] hover:bg-[#D6C198] border border-[#BFA882] text-[#1A130C] flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
+        }
+      >
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-[#FAF6ED]">
+        <div className="flex-1 overflow-y-auto ui-scroll p-4 space-y-3.5">
           {/* Active Queue */}
-          <div className="p-3.5 rounded-2xl bg-[#E8F3FA] border border-sky-400 space-y-2.5">
+          <Card tone={jobReady ? 'success' : 'info'} radius="lg" className="p-3.5 space-y-2.5">
             {job && jobOutDef && jobRecipe ? (
               <>
-                <div className="flex items-center justify-between gap-2 text-sm font-display font-bold text-[#1A130C]">
+                <div className="flex items-center justify-between gap-2 text-sm font-display font-bold text-[#FFF4D6]">
                   <span className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-3.5 h-3.5 rounded-full shrink-0"
-                      style={{ backgroundColor: jobOutDef.color }}
-                    />
+                    <ItemSvgIcon itemId={jobRecipe.outputItemId} className="w-6 h-6 shrink-0" />
                     <span className="truncate">
                       {jobOutDef.name} ×{jobRecipe.outputCount * job.count}
                     </span>
                   </span>
-                  <span className="font-num font-extrabold text-[#0369A1] whitespace-nowrap shrink-0">
+                  <span className="font-num font-extrabold text-[#4DB8FF] whitespace-nowrap shrink-0">
                     {jobReady ? 'Готово!' : `${Math.ceil(jobRemSec)}с (${jobPct}%)`}
                   </span>
                 </div>
-                <div className="w-full h-2.5 bg-[#CBDDE8] rounded-full overflow-hidden border border-sky-300">
-                  <div
-                    className="h-full transition-[width] duration-200 rounded-full"
-                    style={{
-                      width: `${jobReady ? 100 : jobPct}%`,
-                      backgroundColor: jobReady ? '#15803D' : '#0284C7',
-                    }}
-                  />
-                </div>
+                <ProgressBar
+                  value={jobReady ? 100 : jobPct}
+                  max={100}
+                  tone={jobReady ? 'success' : 'info'}
+                  height="sm"
+                />
                 <div className="flex items-center justify-end gap-2">
                   {jobReady ? (
-                    <button
-                      type="button"
-                      onClick={onCollectCraft}
-                      className="px-4 py-2 rounded-xl bss-gloss bg-gradient-to-b from-[#16A34A] to-[#15803D] hover:brightness-105 text-white border border-[#064E3B] font-display font-bold text-[13px] whitespace-nowrap shrink-0 cursor-pointer"
-                    >
+                    <Button variant="primary" size="sm" onClick={onCollectCraft}>
                       Забрать из блендера!
-                    </button>
+                    </Button>
                   ) : (
-                    <button
-                      type="button"
+                    <Button
+                      variant="buy"
+                      size="sm"
                       disabled={save.tickets < speedupTickets}
                       onClick={onSpeedUpCraft}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-display font-bold text-[13px] font-num whitespace-nowrap shrink-0 ${
-                        save.tickets >= speedupTickets
-                          ? 'bss-gloss bg-gradient-to-b from-[#FDE047] to-[#EA8C00] hover:brightness-105 text-[#1A130C] border border-[#78350F] cursor-pointer'
-                          : 'bg-[#DDD0B8] text-[#524434] border border-[#B8A382] cursor-not-allowed'
-                      }`}
                     >
                       <FastForward className="w-4 h-4 shrink-0" />
                       <span>Ускорить · {speedupTickets}</span>
                       <TicketIcon className="w-4 h-4 shrink-0" />
-                    </button>
+                    </Button>
                   )}
                 </div>
               </>
             ) : (
-              <div className="text-[13px] font-semibold text-[#0C4A6E] flex items-center gap-2">
-                <FlaskConical className="w-4 h-4 shrink-0 text-[#0284C7]" />
+              <div className="text-[13px] font-semibold text-[#FFF4D6] flex items-center gap-2">
+                <FlaskConical className="w-4 h-4 shrink-0 text-[#4DB8FF]" />
                 <span>Блендер свободен. Выберите рецепт ниже, чтобы запустить варку.</span>
               </div>
             )}
-          </div>
+          </Card>
 
           {/* Materials overview */}
           <div className="flex flex-wrap gap-1.5 text-xs font-num">
@@ -171,13 +176,16 @@ export const BlenderModal: React.FC<BlenderModalProps> = ({
               const def = UNIFIED_ITEM_DEFS[matId];
               const count = getItemCount(save, matId);
               return (
-                <span
+                <Chip
                   key={matId}
+                  tone={count > 0 ? 'neutral' : 'neutral'}
                   title={def.description}
-                  className="px-2.5 py-1 rounded-lg bg-[#F1E6D2] border border-[#BFA882] font-semibold text-[#1A130C]"
+                  className="!py-1"
                 >
-                  {def.shortName}: <b className="text-[#046C4E]">{count}</b>
-                </span>
+                  <ItemSvgIcon itemId={matId} className="w-4 h-4 shrink-0" />
+                  <span>{def.shortName}:</span>
+                  <b className={count > 0 ? 'text-[#3DDC6B]' : 'text-[#CDB68A]'}>{count}</b>
+                </Chip>
               );
             })}
           </div>
@@ -194,29 +202,25 @@ export const BlenderModal: React.FC<BlenderModalProps> = ({
               const adjSec = Math.max(2, Math.round(recipe.durationSec / speedMult));
 
               return (
-                <div
-                  key={recipe.id}
-                  className="p-3.5 rounded-2xl bg-[#F4EAD7] border border-[#C6B08A] space-y-2"
-                >
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="min-w-0">
-                      <div className="font-display font-bold text-[15px] text-[#1A130C] flex items-center gap-2 flex-wrap">
-                        <span
-                          className="w-3.5 h-3.5 rounded-full inline-block shrink-0"
-                          style={{ backgroundColor: outDef.color }}
-                        />
+                <Card key={recipe.id} radius="lg" className="p-3.5 space-y-2">
+                  <div className="flex items-start gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                      <ItemSvgIcon itemId={recipe.outputItemId} className="w-8 h-8" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-2 flex-wrap">
                         <span>
                           {outDef.name} ×{recipe.outputCount}
                         </span>
-                        <span className="text-xs font-num font-bold text-[#046C4E]">
+                        <span className="text-xs font-num font-bold text-[#3DDC6B]">
                           (есть {ownedOut})
                         </span>
-                        <span className="inline-flex items-center gap-1 text-xs font-num font-bold text-[#0369A1]">
+                        <span className="inline-flex items-center gap-1 text-xs font-num font-bold text-[#4DB8FF]">
                           <Clock className="w-3.5 h-3.5 shrink-0" />
                           {adjSec}с
                         </span>
                       </div>
-                      <div className="text-[13px] text-[#4A3E31] mt-0.5">
+                      <div className="text-[13px] text-[#CDB68A] mt-0.5">
                         {recipe.description}
                       </div>
                     </div>
@@ -224,31 +228,19 @@ export const BlenderModal: React.FC<BlenderModalProps> = ({
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5 text-xs font-num font-bold">
-                      <span
-                        className={`px-2 py-0.5 rounded-md border ${
-                          save.honey >= recipe.honeyCost
-                            ? 'bg-emerald-50 border-emerald-400 text-[#046C4E]'
-                            : 'bg-rose-50 border-rose-400 text-[#B91C1C]'
-                        }`}
-                      >
+                      <Badge tone={save.honey >= recipe.honeyCost ? 'success' : 'danger'} size="sm">
                         {formatNum(recipe.honeyCost)} мёда
-                      </span>
+                      </Badge>
                       {Object.entries(recipe.ingredients).map(([ingId, req]) => {
                         if (!req) return null;
                         const have = getItemCount(save, ingId);
                         const iDef = UNIFIED_ITEM_DEFS[ingId as ItemId];
                         const met = have >= req;
                         return (
-                          <span
-                            key={ingId}
-                            className={`px-2 py-0.5 rounded-md border ${
-                              met
-                                ? 'bg-emerald-50 border-emerald-400 text-[#046C4E]'
-                                : 'bg-rose-50 border-rose-400 text-[#B91C1C]'
-                            }`}
-                          >
-                            {iDef?.shortName ?? ingId} {have}/{req}
-                          </span>
+                          <Badge key={ingId} tone={met ? 'success' : 'danger'} size="sm">
+                            <ItemSvgIcon itemId={ingId as ItemId} className="w-3.5 h-3.5 shrink-0" />
+                            <span>{iDef?.shortName ?? ingId} {have}/{req}</span>
+                          </Badge>
                         );
                       })}
                     </div>
@@ -259,28 +251,25 @@ export const BlenderModal: React.FC<BlenderModalProps> = ({
                         { count: 3, ok: can3 },
                         { count: 5, ok: can5 },
                       ] as const).map((opt) => (
-                        <button
+                        <Button
                           key={opt.count}
-                          type="button"
+                          variant="buy"
+                          size="sm"
                           disabled={!opt.ok}
                           onClick={() => onStartCraft(recipe.id, opt.count)}
-                          className={`px-3 py-1.5 rounded-xl font-display font-bold text-xs font-num whitespace-nowrap shrink-0 ${
-                            opt.ok
-                              ? 'bss-gloss bg-gradient-to-b from-[#FDE047] to-[#EA8C00] hover:brightness-105 text-[#1A130C] border border-[#78350F] cursor-pointer'
-                              : 'bg-[#DDD0B8] text-[#524434] border border-[#B8A382] cursor-not-allowed'
-                          }`}
                         >
                           ×{opt.count}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
-                </div>
+                </Card>
               );
             })}
           </div>
         </div>
-      </div>
-    </div>
+        </Panel>
+      </motion.div>
+    </motion.div>
   );
 };

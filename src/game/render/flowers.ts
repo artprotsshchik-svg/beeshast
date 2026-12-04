@@ -1,7 +1,8 @@
-import { FIELDS } from '../catalog';
+import { SPRINKLER_BY_ID } from '../catalog';
+import { isPointInToolZone } from '../systems/economy';
 import { THEME } from '../theme';
-import type { FlowerStyle, PollenColor } from '../types';
-import type { FlowerEntity } from './types';
+import type { FieldId, FlowerSpecialType, FlowerStyle, PollenColor } from '../types';
+import type { FlowerEntity, FlowerPhase, FlowerRenderCtx } from './types';
 
 const FLOWER_INK = 'rgba(35, 23, 15, 0.52)';
 
@@ -459,12 +460,115 @@ function drawBlossomShape(
   sctx.fill();
 }
 
+function drawEmptyStub(
+  sctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  style: FlowerStyle,
+  tier: number,
+) {
+  // Subtle dark soil mound
+  sctx.fillStyle = 'rgba(101, 67, 33, 0.42)';
+  sctx.beginPath();
+  sctx.ellipse(cx, cy + 12, 8 + tier * 1.4, 3.6, 0, 0, Math.PI * 2);
+  sctx.fill();
+
+  sctx.globalAlpha = 0.72;
+  sctx.fillStyle = style === 'mushroom' ? '#D6D3D1' : '#859E6E';
+  sctx.strokeStyle = FLOWER_INK;
+  sctx.lineWidth = 1;
+  sctx.beginPath();
+  sctx.roundRect(cx - 2.2, cy + 4, 4.4, 8, 2);
+  sctx.fill();
+  sctx.stroke();
+
+  if (style !== 'cactus') {
+    sctx.fillStyle = '#94A3B8';
+    sctx.beginPath();
+    sctx.ellipse(cx - 4.5, cy + 9, 4.2, 2.0, -0.4, 0, Math.PI * 2);
+    sctx.ellipse(cx + 4.5, cy + 9, 4.2, 2.0, 0.4, 0, Math.PI * 2);
+    sctx.fill();
+    sctx.stroke();
+  }
+}
+
+function drawSproutStage(
+  sctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  style: FlowerStyle,
+  tier: number,
+) {
+  sctx.fillStyle = 'rgba(101, 67, 33, 0.45)';
+  sctx.beginPath();
+  sctx.ellipse(cx, cy + 12, 9 + tier * 1.4, 3.8, 0, 0, Math.PI * 2);
+  sctx.fill();
+
+  // Tender green shoot
+  sctx.fillStyle = style === 'cactus' ? '#22C55E' : '#16A34A';
+  sctx.strokeStyle = FLOWER_INK;
+  sctx.lineWidth = 1;
+  sctx.beginPath();
+  sctx.roundRect(cx - 2.3, cy + 0.5, 4.6, 12, 2.2);
+  sctx.fill();
+  sctx.stroke();
+
+  // Twin cotyledon leaves
+  const leafSpan = 5.2 + tier * 1.1;
+  sctx.fillStyle = '#4ADE80';
+  sctx.beginPath();
+  sctx.ellipse(cx - leafSpan * 0.78, cy + 3, leafSpan, 3.2, -0.48, 0, Math.PI * 2);
+  sctx.fill();
+  sctx.stroke();
+
+  sctx.fillStyle = '#22C55E';
+  sctx.beginPath();
+  sctx.ellipse(cx + leafSpan * 0.78, cy + 3, leafSpan, 3.2, 0.48, 0, Math.PI * 2);
+  sctx.fill();
+  sctx.stroke();
+}
+
+function drawBudHead(
+  sctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  r: number,
+  style: FlowerStyle,
+  pal: { petal: string; highlight: string; shade: string; core: string; coreShine: string },
+) {
+  // Green calyx cup
+  sctx.fillStyle = '#16A34A';
+  sctx.strokeStyle = FLOWER_INK;
+  sctx.lineWidth = 1;
+  sctx.beginPath();
+  sctx.ellipse(bx, by + r * 0.42, r * 0.62, r * 0.34, 0, 0, Math.PI * 2);
+  sctx.fill();
+  sctx.stroke();
+
+  // Closed swelling colored bud
+  sctx.fillStyle = style === 'mushroom' ? pal.petal : pal.shade;
+  sctx.beginPath();
+  sctx.ellipse(bx, by, r * 0.58, r * 0.76, 0, 0, Math.PI * 2);
+  sctx.fill();
+  sctx.stroke();
+
+  sctx.fillStyle = pal.petal;
+  sctx.beginPath();
+  sctx.ellipse(bx - r * 0.08, by - r * 0.14, r * 0.38, r * 0.54, -0.12, 0, Math.PI * 2);
+  sctx.fill();
+
+  sctx.fillStyle = pal.highlight;
+  sctx.beginPath();
+  sctx.ellipse(bx - r * 0.16, by - r * 0.28, r * 0.16, r * 0.24, -0.2, 0, Math.PI * 2);
+  sctx.fill();
+}
+
 function createFlowerStamp(
   style: FlowerStyle,
   pColor: PollenColor,
   tier: number,
   special?: 'golden' | 'rich' | 'buff',
-  isWilted = false,
+  phase: FlowerPhase = 'full',
 ): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = THEME.scales.flowerStampWidth;
@@ -472,21 +576,27 @@ function createFlowerStamp(
   const sctx = c.getContext('2d');
   if (!sctx) return c;
 
-  if (isWilted) {
-    sctx.globalAlpha = 0.72;
-  }
-
-  const pal = isWilted
-    ? THEME.flowers.wiltedPalette
-    : special === 'golden'
-      ? THEME.flowers.palettes.golden
-      : THEME.flowers.palettes[pColor];
-
+  const effectiveStyle: FlowerStyle = special === 'golden' ? 'dandelion' : style;
   const cx = c.width * 0.5;
   const cy = c.height * 0.54;
 
+  if (phase === 'empty') {
+    drawEmptyStub(sctx, cx, cy, effectiveStyle, tier);
+    return c;
+  }
+
+  if (phase === 'sprout') {
+    drawSproutStage(sctx, cx, cy, effectiveStyle, tier);
+    return c;
+  }
+
+  const pal =
+    special === 'golden'
+      ? THEME.flowers.palettes.golden
+      : THEME.flowers.palettes[pColor];
+
   // Sculpted green stem with subtle outline
-  sctx.fillStyle = isWilted ? '#94A3B8' : '#16A34A';
+  sctx.fillStyle = '#16A34A';
   sctx.strokeStyle = FLOWER_INK;
   sctx.lineWidth = 1;
   sctx.beginPath();
@@ -494,18 +604,68 @@ function createFlowerStamp(
   sctx.fill();
   sctx.stroke();
 
-  if (tier === 0) {
-    drawBlossomShape(sctx, cx, cy, 13.8, style, pal, special, isWilted);
-  } else if (tier === 1) {
-    drawBlossomShape(sctx, cx - 5.5, cy + 3, 11.4, style, pal, special, isWilted);
-    drawBlossomShape(sctx, cx + 5.2, cy - 5, 12.6, style, pal, special, isWilted);
-  } else {
-    drawBlossomShape(sctx, cx - 8.2, cy + 3.5, 10.6, style, pal, special, isWilted);
-    drawBlossomShape(sctx, cx + 8.2, cy + 3.5, 10.6, style, pal, special, isWilted);
-    drawBlossomShape(sctx, cx, cy - 7.5, 14.2, style, pal, special, isWilted);
+  if (phase === 'bud') {
+    // Basal leaves + colored swelling buds
+    if (effectiveStyle !== 'mushroom' && effectiveStyle !== 'cactus') {
+      sctx.fillStyle = '#16A34A';
+      sctx.beginPath();
+      sctx.ellipse(cx - 6.5, cy + 5, 5.8, 2.8, -0.42, 0, Math.PI * 2);
+      sctx.ellipse(cx + 6.5, cy + 5, 5.8, 2.8, 0.42, 0, Math.PI * 2);
+      sctx.fill();
+      sctx.stroke();
+    }
+    if (tier === 0) {
+      drawBudHead(sctx, cx, cy - 1.5, 11.2, effectiveStyle, pal);
+    } else if (tier === 1) {
+      drawBudHead(sctx, cx - 5.0, cy + 1.5, 9.4, effectiveStyle, pal);
+      drawBudHead(sctx, cx + 4.8, cy - 4.5, 10.4, effectiveStyle, pal);
+    } else {
+      drawBudHead(sctx, cx - 7.4, cy + 2.0, 8.8, effectiveStyle, pal);
+      drawBudHead(sctx, cx + 7.4, cy + 2.0, 8.8, effectiveStyle, pal);
+      drawBudHead(sctx, cx, cy - 6.5, 11.6, effectiveStyle, pal);
+    }
+    return c;
   }
 
-  if (special && !isWilted) {
+  const phaseScale =
+    phase === 'low' ? 0.68 : phase === 'mid' ? 0.86 : phase === 'bloomPop' ? 1.05 : 1.0;
+
+  if (phase === 'low') {
+    sctx.globalAlpha = 0.88;
+  }
+
+  if (tier === 0) {
+    drawBlossomShape(sctx, cx, cy, 13.8 * phaseScale, effectiveStyle, pal, special, false);
+  } else if (tier === 1) {
+    drawBlossomShape(sctx, cx - 5.5, cy + 3, 11.4 * phaseScale, effectiveStyle, pal, special, false);
+    drawBlossomShape(sctx, cx + 5.2, cy - 5, 12.6 * phaseScale, effectiveStyle, pal, special, false);
+  } else {
+    drawBlossomShape(sctx, cx - 8.2, cy + 3.5, 10.6 * phaseScale, effectiveStyle, pal, special, false);
+    drawBlossomShape(sctx, cx + 8.2, cy + 3.5, 10.6 * phaseScale, effectiveStyle, pal, special, false);
+    drawBlossomShape(sctx, cx, cy - 7.5, 14.2 * phaseScale, effectiveStyle, pal, special, false);
+  }
+
+  if (phase === 'bloomPop') {
+    sctx.strokeStyle = 'rgba(254, 240, 138, 0.82)';
+    sctx.lineWidth = 1.6;
+    sctx.beginPath();
+    sctx.ellipse(cx, cy - 1, 22, 16, 0, 0, Math.PI * 2);
+    sctx.stroke();
+
+    sctx.fillStyle = '#FEF9C3';
+    for (const [sx, sy, sr] of [
+      [10, 11, 3.2],
+      [54, 13, 2.8],
+      [13, 48, 2.4],
+      [51, 47, 2.6],
+    ] as const) {
+      sctx.beginPath();
+      sctx.arc(sx, sy, sr * 0.72, 0, Math.PI * 2);
+      sctx.fill();
+    }
+  }
+
+  if (special && phase !== 'low') {
     sctx.fillStyle = THEME.flowers.sparkles[special];
     for (const [sx, sy, sr] of [
       [11, 12, 3.2],
@@ -529,43 +689,130 @@ function createFlowerStamp(
   return c;
 }
 
+export function getFlowerPhase(f: FlowerEntity): FlowerPhase {
+  if (f.pollen > 0.5 && f.layers > 0) {
+    if (f.bloomPop > 0.01) return 'bloomPop';
+    const ratio = Math.max(
+      f.pollen / Math.max(1, f.maxPollen),
+      f.maxLayers > 0 ? f.layers / f.maxLayers : 1,
+    );
+    if (ratio >= 0.67) return 'full';
+    if (ratio >= 0.34) return 'mid';
+    return 'low';
+  }
+  const regrowProgress =
+    1 - Math.max(0, Math.min(1, f.regrowTimer / Math.max(0.1, f.regrowDuration)));
+  if (regrowProgress < 0.32) return 'empty';
+  if (regrowProgress < 0.68) return 'sprout';
+  return 'bud';
+}
+
+export function getFlowerPhaseSpriteKey(
+  style: FlowerStyle,
+  pollenColor: PollenColor,
+  tier: 0 | 1 | 2,
+  specialType: FlowerSpecialType,
+  phase: FlowerPhase,
+): string {
+  const effectiveStyle = specialType === 'golden' ? 'dandelion' : style;
+  if (phase === 'empty' || phase === 'sprout') {
+    return `${phase}_${effectiveStyle}_k${tier}`;
+  }
+  const effectiveColor = specialType === 'golden' ? 'white' : pollenColor;
+  return `${phase}_${specialType}_${effectiveStyle}_${effectiveColor}_k${tier}`;
+}
+
+export function getOrCreateFlowerSprite(
+  cache: Map<string, HTMLCanvasElement>,
+  f: FlowerEntity,
+  phase: FlowerPhase,
+): HTMLCanvasElement | null {
+  const key = getFlowerPhaseSpriteKey(f.style, f.pollenColor, f.tier, f.specialType, phase);
+  const existing = cache.get(key);
+  if (existing) return existing;
+  if (typeof document === 'undefined') return null;
+
+  const special = f.specialType === 'normal' ? undefined : f.specialType;
+  const stamp = createFlowerStamp(f.style, f.pollenColor, f.tier, special, phase);
+  cache.set(key, stamp);
+  return stamp;
+}
+
 export function buildFlowerSpriteCache(): Map<string, HTMLCanvasElement> {
-  const cache = new Map<string, HTMLCanvasElement>();
-  if (typeof document === 'undefined') return cache;
+  // Lazy cache: sprites are generated on demand keyed by (phase, special, style, color, tier).
+  return new Map<string, HTMLCanvasElement>();
+}
 
-  const colors: PollenColor[] = ['white', 'blue', 'red'];
-  const styles = new Set(FIELDS.map((f) => f.flowerStyle));
+function drawStarSparkle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+) {
+  if (r <= 0.3) return;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r * 1.45);
+  ctx.lineTo(x + r * 0.42, y - r * 0.42);
+  ctx.lineTo(x + r * 1.45, y);
+  ctx.lineTo(x + r * 0.42, y + r * 0.42);
+  ctx.lineTo(x, y + r * 1.45);
+  ctx.lineTo(x - r * 0.42, y + r * 0.42);
+  ctx.lineTo(x - r * 1.45, y);
+  ctx.lineTo(x - r * 0.42, y - r * 0.42);
+  ctx.closePath();
+  ctx.fill();
+}
 
-  for (const style of styles) {
-    for (let k = 0; k < 3; k++) {
-      cache.set(`wilted_${style}_k${k}`, createFlowerStamp(style, 'white', k, undefined, true));
-      for (const c of colors) {
-        cache.set(`${style}_${c}_k${k}`, createFlowerStamp(style, c, k));
-        cache.set(`rich_${style}_${c}_k${k}`, createFlowerStamp(style, c, k, 'rich'));
-        cache.set(`buff_${style}_${c}_k${k}`, createFlowerStamp(style, c, k, 'buff'));
+export function drawVisibleFlowersAndPlayer(rc: FlowerRenderCtx) {
+  const {
+    ctx,
+    activeFlowers,
+    sprites,
+    viewMinX,
+    viewMaxX,
+    viewMinY,
+    viewMaxY,
+    playerY,
+    elapsedSec,
+    drawPlayerFn,
+    placedSprinklers,
+    boostedFieldIds,
+    toolHighlight,
+  } = rc;
+
+  const visSprinklers: Array<{ fieldId: FieldId; x: number; y: number; rSq: number }> = [];
+  if (placedSprinklers && placedSprinklers.length > 0) {
+    for (let s = 0; s < placedSprinklers.length; s++) {
+      const sp = placedSprinklers[s];
+      const def = SPRINKLER_BY_ID[sp.sprinklerId];
+      if (!def) continue;
+      if (
+        sp.x + def.radius < viewMinX ||
+        sp.x - def.radius > viewMaxX ||
+        sp.y + def.radius < viewMinY ||
+        sp.y - def.radius > viewMaxY
+      ) {
+        continue;
       }
+      visSprinklers.push({
+        fieldId: sp.fieldId,
+        x: sp.x,
+        y: sp.y,
+        rSq: def.radius * def.radius,
+      });
     }
   }
 
-  for (let k = 0; k < 3; k++) {
-    cache.set(`golden_k${k}`, createFlowerStamp('dandelion', 'white', k, 'golden'));
-  }
+  const toolActive = Boolean(toolHighlight?.active);
+  const tx = toolHighlight?.playerX ?? 0;
+  const ty = toolHighlight?.playerY ?? 0;
+  const tAngle = toolHighlight?.lookAngle ?? 0;
+  const tDef = toolHighlight?.tool;
+  const tRange = tDef?.range ?? 0;
+  const tFull = Boolean(toolHighlight?.backpackFull);
 
-  return cache;
-}
-
-export function drawVisibleFlowersAndPlayer(
-  ctx: CanvasRenderingContext2D,
-  activeFlowers: FlowerEntity[],
-  sprites: Map<string, HTMLCanvasElement>,
-  viewMinX: number,
-  viewMaxX: number,
-  viewMinY: number,
-  viewMaxY: number,
-  playerY: number,
-  elapsedSec: number,
-  drawPlayerFn: () => void,
-) {
   let playerDrawn = false;
 
   for (let i = 0; i < activeFlowers.length; i++) {
@@ -578,21 +825,51 @@ export function drawVisibleFlowersAndPlayer(
       continue;
     }
 
-    const active = f.pollen > 0.5;
-    const spKey = active ? f.spriteKey : f.wiltedKey;
-    const sp = sprites.get(spKey);
+    const phase = getFlowerPhase(f);
+    const sp = getOrCreateFlowerSprite(sprites, f, phase);
     if (!sp) continue;
 
+    const active = phase === 'full' || phase === 'mid' || phase === 'low' || phase === 'bloomPop';
     let scale = 1;
-    if (active) {
+    if (phase === 'bloomPop') {
+      scale = 1 + Math.sin(Math.min(1, f.bloomPop) * Math.PI) * 0.24;
+    } else if (active) {
       const ratio = Math.max(0.25, Math.min(1, f.pollen / Math.max(1, f.maxPollen)));
       const layerRatio = f.maxLayers > 0 ? Math.max(0.32, f.layers / f.maxLayers) : 1;
-      scale = 0.72 + 0.28 * Math.max(ratio, layerRatio);
+      scale = 0.78 + 0.22 * Math.max(ratio, layerRatio);
+    } else if (phase === 'empty') {
+      scale = 0.68;
+    } else if (phase === 'sprout') {
+      scale = 0.78;
     } else {
-      const regrowProgress =
-        1 - Math.max(0, Math.min(1, f.regrowTimer / Math.max(0.1, f.regrowDuration)));
-      scale = 0.46 + 0.44 * regrowProgress;
+      scale = 0.88;
     }
+
+    const isToolTarget =
+      active &&
+      toolActive &&
+      tDef !== undefined &&
+      Math.abs(f.x - tx) <= tRange &&
+      Math.abs(f.y - ty) <= tRange &&
+      isPointInToolZone(tx, ty, tAngle, tDef, f.x, f.y);
+
+    if (isToolTarget) {
+      scale *= 1.045;
+    }
+
+    let underSprinkler = false;
+    for (let s = 0; s < visSprinklers.length; s++) {
+      const spk = visSprinklers[s];
+      if (spk.fieldId !== f.fieldId) continue;
+      const dx = f.x - spk.x;
+      const dy = f.y - spk.y;
+      if (dx * dx + dy * dy <= spk.rSq) {
+        underSprinkler = true;
+        break;
+      }
+    }
+
+    const isFieldBoosted = active && Boolean(boostedFieldIds?.has(f.fieldId));
 
     const bounce = f.bounce > 0.01 ? f.bounce : 0;
     const hopY = bounce * -5.8;
@@ -605,6 +882,36 @@ export function drawVisibleFlowersAndPlayer(
     ctx.beginPath();
     ctx.ellipse(f.x, f.y + 8, 13 * scale, 5.4 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    // Overlay: Tool zone flower target highlight
+    if (isToolTarget) {
+      ctx.fillStyle = tFull ? 'rgba(239, 68, 68, 0.20)' : 'rgba(250, 204, 21, 0.22)';
+      ctx.strokeStyle = tFull ? 'rgba(239, 68, 68, 0.65)' : 'rgba(250, 204, 21, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y + 5.5, 15 * scale, 6.8 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Overlay: Sprinkler moisture ring
+    if (underSprinkler) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.lineWidth = 1.35;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y + 4.5, 13.8 * scale, 6.2 * scale, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Overlay: field_boost golden aura ring
+    if (isFieldBoosted) {
+      const boostPulse = 0.34 + 0.16 * Math.sin(elapsedSec * 3.8 + f.id * 0.5);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${boostPulse.toFixed(2)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y + 3.8, 14.8 * scale, 6.8 * scale, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Subtle multi-layer halo when >= 3 layers remain
     if (active && f.layers >= 3) {
@@ -628,6 +935,34 @@ export function drawVisibleFlowersAndPlayer(
     ctx.rotate(swayAngle);
     ctx.drawImage(sp, -dw * 0.5, -dh * THEME.scales.flowerAnchorYRatio, dw, dh);
     ctx.restore();
+
+    // Overlay: Live shimmer on special flowers (golden / rich / buff)
+    if (active && f.specialType !== 'normal') {
+      const shimmerPhase = elapsedSec * 3.4 + f.id * 1.17;
+      const sx = f.x + Math.cos(shimmerPhase) * 9.5 * scale;
+      const sy = f.y + hopY - 9.5 * scale + Math.sin(shimmerPhase * 1.3) * 3.2;
+      const sr = 2.0 + 1.35 * (0.5 + 0.5 * Math.sin(shimmerPhase * 2.1));
+      drawStarSparkle(ctx, sx, sy, sr, THEME.flowers.sparkles[f.specialType]);
+    }
+
+    // Overlay: Sprinkler water dew glint
+    if (underSprinkler && ((f.id + Math.floor(elapsedSec * 4)) % 2 === 0)) {
+      const dropPhase = (elapsedSec * 1.9 + f.id * 0.37) % 1;
+      const dx = f.x + (((f.id % 3) - 1) * 5.2);
+      const dy = f.y + hopY - 12 * scale + dropPhase * 10;
+      ctx.fillStyle = '#BAE6FD';
+      ctx.beginPath();
+      ctx.arc(dx, dy, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Overlay: field_boost rising golden sparkle
+    if (isFieldBoosted && ((f.id + Math.floor(elapsedSec * 3)) % 3 === 0)) {
+      const risePhase = (elapsedSec * 1.35 + f.id * 0.29) % 1;
+      const gx = f.x + Math.sin(risePhase * Math.PI * 2 + f.id) * 4.5;
+      const gy = f.y + hopY - 4 - risePhase * 14;
+      drawStarSparkle(ctx, gx, gy, 2.2 * (1 - risePhase * 0.45), '#FEF08A');
+    }
 
     // Crisp remaining layer pips when flower has multiple layers
     if (active && f.maxLayers > 1 && f.layers > 0) {

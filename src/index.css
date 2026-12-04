@@ -1,17 +1,62 @@
 @import "tailwindcss";
 
+@theme {
+  --font-display: 'Rubik', system-ui, -apple-system, sans-serif;
+  --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
+
+  /* Chunky Game UI Semantic Colors (built on A2 semantic tokens) */
+  --color-panel: #2B1A10;
+  --color-panel-end: #3A2415;
+  --color-panel-card: #3B2616;
+  --color-panel-subtle: #4A311D;
+  --color-border-gold: #F5B731;
+  --color-border-wood: #6E4B2E;
+
+  --color-ink: #FFF4D6;
+  --color-ink-muted: #CDB68A;
+  --color-accent-gold: #FFC83D;
+  --color-accent-green: #3DDC6B;
+  --color-accent-red: #FF5A5F;
+  --color-accent-blue: #4DB8FF;
+
+  /* Rarity Palette */
+  --color-rarity-common: #D6C3A5;
+  --color-rarity-rare: #4DB8FF;
+  --color-rarity-epic: #FFC83D;
+  --color-rarity-legendary: #38E8D0;
+  --color-rarity-mythic: #D58CFF;
+  --color-rarity-event: #3DDC6B;
+}
+
 @layer base {
   :root {
     --font-display: 'Rubik', system-ui, -apple-system, sans-serif;
     --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
 
-    /* BSS-Inspired Surface & Semantic High-Contrast Ink Tokens */
-    --hud-surface: rgba(24, 21, 18, 0.84);
-    --hud-surface-strong: rgba(20, 17, 15, 0.92);
-    --hud-border: rgba(255, 255, 255, 0.20);
-    --hud-border-dark: rgba(12, 10, 8, 0.85);
-    --hud-border-gold: rgba(250, 204, 21, 0.65);
+    /* HUD Surface Tokens */
+    --hud-surface: rgba(43, 26, 16, 0.90);
+    --hud-surface-strong: rgba(34, 20, 12, 0.95);
+    --hud-border: rgba(245, 183, 49, 0.45);
+    --hud-border-dark: rgba(20, 11, 6, 0.92);
+    --hud-border-gold: #F5B731;
 
+    /* Expanded A2 Semantic GUI Tokens (Chunky Game UI Dark Chocolate Palette) */
+    --ui-panel-bg: #2B1A10;
+    --ui-panel-bg-end: #3A2415;
+    --ui-card-bg: #3B2616;
+    --ui-card-border: #6E4B2E;
+    --ui-border-gold: #F5B731;
+    --ui-text: #FFF4D6;
+    --ui-text-muted: #CDB68A;
+    --ui-accent: #FFC83D;
+    --ui-success: #3DDC6B;
+    --ui-danger: #FF5A5F;
+    --ui-info: #4DB8FF;
+    --ui-disabled-bg: #4A3525;
+    --ui-disabled-text: #CDB68A;
+    --ui-disabled-border: #2F2015;
+
+    /* Legacy sheet tokens kept for un-migrated F3 drawers until converted */
     --sheet-bg: #EFE3CC;
     --sheet-surface: #F7EFE0;
     --sheet-subtle: #E4D3B3;
@@ -20,18 +65,6 @@
     --ink-secondary: #4A3E31;
     --accent-gold: #F59E0B;
     --accent-emerald: #15803D;
-
-    /* Semantic GUI Tokens (>= 4.5:1 contrast on #F5ECD8 / #F7EFE0) */
-    --ui-text: #1A130C;
-    --ui-text-muted: #4A3E31;
-    --ui-accent: #8A4200;
-    --ui-success: #046C4E;
-    --ui-danger: #B91C1C;
-    --ui-card-bg: #F7EFE0;
-    --ui-card-border: #BFA882;
-    --ui-disabled-bg: #DDD0B8;
-    --ui-disabled-text: #524434;
-    --ui-disabled-border: #B8A382;
   }
 
   html,
@@ -48,6 +81,11 @@
     user-select: none;
     -webkit-font-smoothing: antialiased;
   }
+
+  :where(button, a, input, select, textarea, [tabindex], [role="button"]):focus-visible {
+    outline: 2px solid #FFC83D;
+    outline-offset: 2px;
+  }
 }
 
 .font-display {
@@ -58,54 +96,89 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Crisp legibility drop-shadow matching clean Roblox BSS HUD text */
+/* Crisp legibility drop-shadow ONLY for HUD numbers/labels over the canvas world */
 .hud-text-shadow {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.88), 0 0 1px rgba(0, 0, 0, 0.92);
+  text-shadow:
+    0 2px 3px rgba(0, 0, 0, 0.92),
+    0 0 2px rgba(0, 0, 0, 0.95);
 }
 
-/* Subtle Roblox BSS glossy top highlight */
+/* Subtle glossy top highlight */
 .bss-gloss {
   background-image: linear-gradient(
     180deg,
     rgba(255, 255, 255, 0.24) 0%,
-    rgba(255, 255, 255, 0.05) 48%,
-    rgba(0, 0, 0, 0.08) 52%,
+    rgba(255, 255, 255, 0.06) 46%,
+    rgba(0, 0, 0, 0.10) 52%,
     rgba(0, 0, 0, 0) 100%
   );
 }
 
-/* Original BSS translucent charcoal HUD bar */
-.bss-bar-shell {
-  background: var(--hud-surface-strong);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1.5px solid rgba(10, 9, 8, 0.88);
+/* Chunky Game UI Surfaces */
+.chunky-panel {
+  background: linear-gradient(180deg, var(--ui-panel-bg) 0%, var(--ui-panel-bg-end) 100%);
+  color: var(--ui-text);
+  border: 3px solid var(--ui-border-gold);
   box-shadow:
-    0 3px 10px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    0 20px 52px rgba(10, 6, 3, 0.68),
+    0 6px 0 #1C0F08,
+    inset 0 2px 0 rgba(255, 244, 214, 0.20);
 }
 
-/* Clean HUD translucent glass surface */
+.chunky-header {
+  background-color: #26160C;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='31' viewBox='0 0 36 31'%3E%3Cpath d='M9 0h18l9 15.5L27 31H9L0 15.5z' fill='none' stroke='%23FFC83D' stroke-opacity='0.05' stroke-width='1.5'/%3E%3C/svg%3E");
+  background-size: 36px 31px;
+  border-bottom: 2px solid rgba(245, 183, 49, 0.45);
+  box-shadow: inset 0 2px 0 rgba(255, 244, 214, 0.14);
+}
+
+.chunky-card {
+  background: var(--ui-card-bg);
+  color: var(--ui-text);
+  border: 1.5px solid var(--ui-card-border);
+  box-shadow:
+    0 3px 0 rgba(18, 9, 4, 0.45),
+    inset 0 1px 0 rgba(255, 244, 214, 0.10);
+}
+
+/* Chunky HUD Bar Shells */
+.bss-bar-shell {
+  background: linear-gradient(180deg, rgba(43, 26, 16, 0.94) 0%, rgba(30, 17, 10, 0.96) 100%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 2px solid var(--ui-border-gold);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.45),
+    0 3px 0 #1A0F08,
+    inset 0 1px 0 rgba(255, 244, 214, 0.18);
+}
+
 .hud-glass {
   background: var(--hud-surface);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid var(--hud-border);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border: 1.5px solid var(--hud-border);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 244, 214, 0.12);
 }
 
 .hud-glass-strong {
   background: var(--hud-surface-strong);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1.5px solid rgba(12, 10, 8, 0.82);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  border: 2px solid var(--ui-border-gold);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 244, 214, 0.16);
 }
 
-/* BSS Drawer & Modal Surfaces */
-.sheet-shell {
+/* Legacy light drawer/modal surfaces (kept until F3 migrates each window) */
+.sheet-shell,
+.bss-panel-shell {
   background: var(--sheet-bg);
-  color: var(--ui-text);
+  color: var(--ink-primary);
   border: 2px solid rgba(26, 19, 12, 0.42);
   box-shadow:
     0 20px 50px rgba(10, 16, 12, 0.48),
@@ -113,15 +186,15 @@
 }
 
 .sheet-card {
-  background: var(--ui-card-bg);
-  color: var(--ui-text);
-  border: 1.5px solid var(--ui-card-border);
+  background: var(--sheet-surface);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--sheet-border);
   box-shadow: 0 2px 0 rgba(30, 24, 19, 0.07);
 }
 
-/* Refined scrollbars inside drawers */
+/* Refined scrollbars inside dark & light drawers */
 .ui-scroll::-webkit-scrollbar {
-  width: 6px;
+  width: 7px;
 }
 
 .ui-scroll::-webkit-scrollbar-track {
@@ -129,12 +202,12 @@
 }
 
 .ui-scroll::-webkit-scrollbar-thumb {
-  background: rgba(98, 86, 72, 0.28);
+  background: rgba(205, 182, 138, 0.32);
   border-radius: 9999px;
 }
 
 .ui-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(98, 86, 72, 0.48);
+  background: rgba(245, 183, 49, 0.55);
 }
 
 @keyframes buff-enter {
@@ -169,7 +242,16 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-buff-in,
-  .animate-banner-pop {
+  .animate-banner-pop,
+  .animate-bounce,
+  .animate-pulse {
     animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

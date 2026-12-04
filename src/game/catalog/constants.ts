@@ -21,7 +21,7 @@ export const TREAT_PACKS = [
   { id: 'treat_250', amount: 250, cost: 2500, label: '250 угощений' },
 ] as const;
 
-export const WORLD_HALF_SIZE = 4320; // 8640x8640 px expanded mountain map
+export const WORLD_HALF_SIZE = 5400; // 10800x10800 px expanded mountain map
 export const HIVE_PLAZA = {
   cx: 0,
   cy: -120,

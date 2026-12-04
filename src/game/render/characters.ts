@@ -25,6 +25,7 @@ import { HIVE_ZONE_RADIUS, THEME } from '../theme';
 import type {
   ActiveBuffs,
   BeequipId,
+  BeeSpeciesId,
   BossKind,
   GameSaveState,
   MobKind,
@@ -59,6 +60,45 @@ export function clearEntityInfoHotspots() {
 
 export function getEntityInfoHotspots(): ReadonlyArray<EntityInfoHotspot> {
   return frameEntityHotspots;
+}
+
+const SPRITE_DPR = 2;
+const beeBodySpriteCache = new Map<string, HTMLCanvasElement>();
+const hiveCellSpriteCache = new Map<string, HTMLCanvasElement>();
+const hiveWallSpriteCache = new Map<number, HTMLCanvasElement>();
+const mobBodySpriteCache = new Map<string, HTMLCanvasElement>();
+
+export function getCharacterSpriteCacheStats() {
+  const beeBodies = beeBodySpriteCache.size;
+  const hiveCells = hiveCellSpriteCache.size;
+  const hiveWalls = hiveWallSpriteCache.size;
+  const mobs = mobBodySpriteCache.size;
+  return {
+    beeBodies,
+    hiveCells,
+    hiveWalls,
+    mobs,
+    total: beeBodies + hiveCells + hiveWalls + mobs,
+  };
+}
+
+function createOffscreenSprite(
+  logicalW: number,
+  logicalH: number,
+  originX: number,
+  originY: number,
+  draw: (sctx: CanvasRenderingContext2D) => void,
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(logicalW * SPRITE_DPR);
+  canvas.height = Math.ceil(logicalH * SPRITE_DPR);
+  const sctx = canvas.getContext('2d');
+  if (!sctx) return null;
+  sctx.scale(SPRITE_DPR, SPRITE_DPR);
+  sctx.translate(originX, originY);
+  draw(sctx);
+  return canvas;
 }
 
 function fillStrokeRoundRect(
@@ -346,6 +386,65 @@ function drawEquippedToolSprite(
   ctx.restore();
 }
 
+function drawHiveWallStatic(
+  ctx: CanvasRenderingContext2D,
+  hx: number,
+  hyBase: number,
+  panelW: number,
+  panelH: number,
+) {
+  ctx.fillStyle = THEME.world.hiveShadow;
+  ctx.beginPath();
+  ctx.ellipse(hx, hyBase + 14, panelW * 0.56, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Side timber support buttresses with dark outline
+  fillStrokeRoundRect(ctx, hx - panelW * 0.5 - 14, hyBase - 78, 20, 84, 6, '#92400E', INK, 2.2);
+  fillStrokeRoundRect(ctx, hx + panelW * 0.5 - 6, hyBase - 78, 20, 84, 6, '#92400E', INK, 2.2);
+
+  // Outer amber frame + bevel
+  fillStrokeRoundRect(ctx, hx - panelW * 0.5, hyBase - panelH, panelW, panelH, 18, THEME.world.hiveFrameOuter, INK, 2.6);
+  ctx.fillStyle = THEME.world.hiveFrameBevel;
+  ctx.beginPath();
+  ctx.roundRect(hx - panelW * 0.5 + 5, hyBase - panelH + 5, panelW - 10, panelH - 14, 14);
+  ctx.fill();
+
+  // Warm honeycomb interior backplate
+  fillStrokeRoundRect(ctx, hx - panelW * 0.5 + 12, hyBase - panelH + 14, panelW - 24, panelH - 24, 11, THEME.world.hiveBackplate, '#713F12', 2);
+
+  // Gabled Hive Roof Cap with golden honey drips
+  fillStrokeRoundRect(ctx, hx - panelW * 0.5 - 14, hyBase - panelH - 14, panelW + 28, 22, 9, THEME.world.hiveRoof, INK, 2.4);
+  for (const dripX of [-155, -105, -55, -5, 45, 95, 145]) {
+    fillStrokeRoundRect(
+      ctx,
+      hx + dripX,
+      hyBase - panelH + 4,
+      12,
+      14 + ((Math.abs(dripX) & 3) * 3),
+      4,
+      '#FEF08A',
+      '#B45309',
+      1.5,
+    );
+  }
+}
+
+function getHiveWallSprite(
+  visibleRows: number,
+  panelW: number,
+  panelH: number,
+  wallW: number,
+  wallH: number,
+): HTMLCanvasElement | null {
+  const cached = hiveWallSpriteCache.get(visibleRows);
+  if (cached) return cached;
+  const created = createOffscreenSprite(wallW, wallH, wallW * 0.5, panelH + 22, (sctx) => {
+    drawHiveWallStatic(sctx, 0, 0, panelW, panelH);
+  });
+  if (created) hiveWallSpriteCache.set(visibleRows, created);
+  return created;
+}
+
 export function drawPlayer(
   ctx: CanvasRenderingContext2D,
   save: GameSaveState,
@@ -574,13 +673,25 @@ export function drawPlayer(
   // Back arm
   fillStrokeRoundRect(ctx, -12.5, -17.5 - legSwing * 0.25, 6, 14, 2.8, THEME.characters.playerTunicShade, INK, 1.6);
 
-  // ---- Sculpted Beekeeper Torso + Suspenders + Belt ----
+  // ---- Sculpted Beekeeper Torso + Collar + Suspenders + Belt ----
   fillStrokeRoundRect(ctx, -10.8, -22, 21.6, 27, 5.5, THEME.characters.playerTunic, INK, 1.8);
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
   ctx.beginPath();
   ctx.roundRect(-8.8, -20.5, 17.6, 6.5, 3);
   ctx.fill();
+
+  // Tunic collar lapels
+  ctx.fillStyle = '#E2E8F0';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-6, -22);
+  ctx.lineTo(0, -16.5);
+  ctx.lineTo(6, -22);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 
   const equippedBelt = save.beltId ? BELT_BY_ID[save.beltId] : null;
   fillStrokeRoundRect(
@@ -597,6 +708,9 @@ export function drawPlayer(
   ctx.fillStyle = equippedBelt ? equippedBelt.color : THEME.characters.playerDefaultBelt;
   ctx.fillRect(-5.6, -21, 3.2, 17.2);
   ctx.fillRect(2.4, -21, 3.2, 17.2);
+  ctx.fillStyle = '#FACC15';
+  ctx.fillRect(-5.2, -5.5, 2.4, 2);
+  ctx.fillRect(2.8, -5.5, 2.4, 2);
   if (equippedBelt) {
     fillStrokeRoundRect(ctx, -4.6, -4.8, 9.2, 7.2, 2.2, equippedBelt.accentColor, INK, 1.4);
   }
@@ -872,34 +986,77 @@ export function drawBee(
   ctx.ellipse(-1.8, -12.4 + flap * 0.5, 4.8, 2.2, -0.22, 0, Math.PI * 2);
   ctx.fill();
 
+  const isGifted = Boolean(bee.gifted);
+  const bodySprite = getBeeBodySprite(bee.speciesId, isGifted);
+  if (bodySprite) {
+    ctx.drawImage(bodySprite, -24, -24, 48, 44);
+  } else {
+    drawBeeBodyStatic(ctx, bee.speciesId, isGifted);
+  }
+
+  // Mutation / Beequip miniature charms
+  if (bee.mutationKind) {
+    const mMeta = BEE_MUTATION_META[bee.mutationKind];
+    if (mMeta) {
+      fillStrokeCircle(ctx, -5, -5.5, 2.7, mMeta.color, INK, 1);
+    }
+  }
+  if (bee.beequipColor) {
+    fillStrokeRoundRect(ctx, 1, 4.5, 6, 4.5, 1.8, bee.beequipColor, INK, 1);
+  }
+
+  // Carried pollen orb when shuttling to hive during conversion
+  if ((bee.convertPollenCarry ?? 0) > 0) {
+    fillStrokeCircle(ctx, 2, 12.5, 5.2, '#FACC15', INK, 1.4);
+    ctx.fillStyle = '#FEF9C3';
+    ctx.beginPath();
+    ctx.arc(0.5, 11.2, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawBeeBodyStatic(
+  ctx: CanvasRenderingContext2D,
+  speciesId: BeeSpeciesId,
+  gifted: boolean,
+) {
+  const species = BEE_SPECIES[speciesId];
+  const isRoyal = speciesId === 'royal';
+  const isMythic = species.rarity === 'mythic';
+
   // Sharp stinger (custom glow for Spicy/Vicious)
   ctx.fillStyle =
-    bee.speciesId === 'vicious'
+    speciesId === 'vicious'
       ? '#F43F5E'
-      : bee.speciesId === 'spicy'
+      : speciesId === 'spicy'
         ? '#F97316'
         : '#1E293B';
   ctx.strokeStyle = INK;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(-12.5, -2.5);
-  ctx.lineTo(bee.speciesId === 'vicious' ? -19.5 : -17, 0);
+  ctx.lineTo(speciesId === 'vicious' ? -19.5 : -17, 0);
   ctx.lineTo(-12.5, 2.5);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Fuzzy bee extra plush outline puffs
-  if (bee.speciesId === 'fuzzy' || bee.speciesId === 'bumble') {
-    const fluffColor = bee.speciesId === 'fuzzy' ? '#F8FAFC' : species.bodyColor;
+  // Fuzzy / Bumble extra plush outline puffs
+  if (speciesId === 'fuzzy' || speciesId === 'bumble') {
+    const fluffColor = speciesId === 'fuzzy' ? '#F8FAFC' : species.bodyColor;
     fillStrokeCircle(ctx, -11, -5, 4.4, fluffColor, INK, 1.3);
     fillStrokeCircle(ctx, -11, 5, 4.4, fluffColor, INK, 1.3);
     fillStrokeCircle(ctx, -4, 8.5, 4, fluffColor, INK, 1.3);
+    if (speciesId === 'fuzzy') {
+      fillStrokeCircle(ctx, 2, -9.5, 3.6, '#FFFFFF', INK, 1.2);
+    }
   }
 
   // Iconic BSS 2.5D Boxy-Beveled Cube Body
-  const bodyStroke = bee.gifted ? '#CA8A04' : INK;
-  const bodyLw = bee.gifted ? 2.2 : 1.8;
+  const bodyStroke = gifted ? '#CA8A04' : INK;
+  const bodyLw = gifted ? 2.2 : 1.8;
   fillStrokeRoundRect(ctx, -13.5, -9.5, 27, 19, 6.2, species.bodyColor, bodyStroke, bodyLw);
 
   // Subtle 2.5D underside shadow band
@@ -920,7 +1077,7 @@ export function drawBee(
   ctx.fillRect(-2.4, -8.6, 4.4, 17.2);
 
   // Photon glowing halo ring
-  if (bee.speciesId === 'photon') {
+  if (speciesId === 'photon') {
     ctx.strokeStyle = '#FEF08A';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -929,7 +1086,7 @@ export function drawBee(
   }
 
   // Curved antennae (skip if helmet/hat covers crown cleanly)
-  if (bee.speciesId !== 'festive' && bee.speciesId !== 'digital') {
+  if (speciesId !== 'festive' && speciesId !== 'digital') {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.7;
     ctx.lineCap = 'round';
@@ -941,31 +1098,19 @@ export function drawBee(
     ctx.stroke();
   }
 
-  // Mutation / Beequip miniature charms
-  if (bee.mutationKind) {
-    const mMeta = BEE_MUTATION_META[bee.mutationKind];
-    if (mMeta) {
-      fillStrokeCircle(ctx, -5, -5.5, 2.7, mMeta.color, INK, 1);
-    }
-  }
-  if (bee.beequipColor) {
-    fillStrokeRoundRect(ctx, 1, 4.5, 6, 4.5, 1.8, bee.beequipColor, INK, 1);
-  }
-
-  // ---- Unique Faces & Species Anatomy for ALL 26 Bees ----
-  if (bee.speciesId === 'cool') {
+  // ---- Unique Faces & Species Anatomy for ALL 27 Bees ----
+  if (speciesId === 'cool') {
     fillStrokeRoundRect(ctx, 3, -5.5, 9.6, 5, 1.6, THEME.characters.beeCoolSunglasses, INK, 1.2);
     ctx.fillStyle = THEME.characters.beeCoolLens;
     ctx.fillRect(4.3, -4.4, 3, 2.2);
     ctx.fillRect(8.4, -4.4, 3, 2.2);
-    // Smirk
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(5.5, 2.8);
     ctx.quadraticCurveTo(8.5, 4.2, 11, 2);
     ctx.stroke();
-  } else if (bee.speciesId === 'digital') {
+  } else if (speciesId === 'digital') {
     fillStrokeRoundRect(ctx, 3, -6, 10, 6.2, 2, '#0F172A', '#22D3EE', 1.3);
     ctx.fillStyle = '#22D3EE';
     ctx.fillRect(4.6, -4.1, 2.8, 2.2);
@@ -978,8 +1123,7 @@ export function drawBee(
     ctx.lineTo(5.5, -16);
     ctx.stroke();
     fillStrokeCircle(ctx, 5.5, -16.5, 2.4, '#E879F9', INK, 1.1);
-  } else if (bee.speciesId === 'honey') {
-    // Classic goofy BSS Honey Bee face + golden drip!
+  } else if (speciesId === 'honey') {
     fillStrokeCircle(ctx, 5.8, -2.5, 2.7, '#FFFFFF', INK, 1.1);
     fillStrokeCircle(ctx, 10.6, -2.5, 2.7, '#FFFFFF', INK, 1.1);
     ctx.fillStyle = INK;
@@ -987,19 +1131,16 @@ export function drawBee(
     ctx.arc(6.2, -2.3, 1.2, 0, Math.PI * 2);
     ctx.arc(10.8, -2.6, 1.2, 0, Math.PI * 2);
     ctx.fill();
-    // Big goofy smile
     ctx.fillStyle = '#78350F';
     ctx.beginPath();
     ctx.arc(8.2, 2.5, 3.4, 0, Math.PI);
     ctx.fill();
-    // Dripping honey glaze
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
     ctx.roundRect(1, -9, 10, 3.2, 1.5);
     ctx.roundRect(3, -8, 2.6, 5.5, 1.3);
     ctx.fill();
-  } else if (bee.speciesId === 'looker') {
-    // Huge bright observant eyes
+  } else if (speciesId === 'looker') {
     fillStrokeCircle(ctx, 5.6, -2.2, 3.1, '#FFFFFF', INK, 1.2);
     fillStrokeCircle(ctx, 10.6, -2.2, 3, '#FFFFFF', INK, 1.2);
     ctx.fillStyle = INK;
@@ -1007,8 +1148,8 @@ export function drawBee(
     ctx.arc(6.2, -2.2, 1.5, 0, Math.PI * 2);
     ctx.arc(11.1, -2.2, 1.5, 0, Math.PI * 2);
     ctx.fill();
-  } else if (bee.speciesId === 'crimson' || bee.speciesId === 'cobalt') {
-    const visorFill = bee.speciesId === 'crimson' ? '#FDE047' : '#38BDF8';
+  } else if (speciesId === 'crimson' || speciesId === 'cobalt') {
+    const visorFill = speciesId === 'crimson' ? '#FDE047' : '#38BDF8';
     fillStrokeRoundRect(ctx, 2.8, -5.6, 10.2, 5.2, 2, '#0F172A', INK, 1.2);
     ctx.fillStyle = visorFill;
     ctx.beginPath();
@@ -1021,12 +1162,12 @@ export function drawBee(
     ctx.fill();
   } else {
     const eyeFill =
-      bee.speciesId === 'spicy' || bee.speciesId === 'photon'
+      speciesId === 'spicy' || speciesId === 'photon'
         ? '#FEF08A'
-        : bee.speciesId === 'vicious'
+        : speciesId === 'vicious'
           ? '#38BDF8'
           : INK;
-    const eyeR = bee.speciesId === 'tadpole' || bee.speciesId === 'gummy' ? 2.5 : 2.2;
+    const eyeR = speciesId === 'tadpole' || speciesId === 'gummy' ? 2.5 : 2.2;
     ctx.fillStyle = eyeFill;
     ctx.beginPath();
     ctx.arc(6.6, -2, eyeR, 0, Math.PI * 2);
@@ -1038,8 +1179,15 @@ export function drawBee(
     ctx.arc(11.3, -2.7, 0.7, 0, Math.PI * 2);
     ctx.fill();
 
-    // Expressive brows/mouths for personality
-    if (bee.speciesId === 'brave' || bee.speciesId === 'stubborn' || bee.speciesId === 'vicious') {
+    if (speciesId === 'basic') {
+      ctx.fillStyle = 'rgba(251, 113, 133, 0.45)';
+      ctx.beginPath();
+      ctx.arc(4.8, 1.5, 1.6, 0, Math.PI * 2);
+      ctx.arc(12.1, 1.5, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (speciesId === 'brave' || speciesId === 'stubborn' || speciesId === 'vicious') {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -1048,16 +1196,14 @@ export function drawBee(
       ctx.moveTo(12.5, -5.2);
       ctx.lineTo(9.4, -3.6);
       ctx.stroke();
-    } else if (bee.speciesId === 'tabby') {
-      // Cat ":3" mouth + whiskers
+    } else if (speciesId === 'tabby') {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.arc(7.4, 2.2, 1.3, 0, Math.PI);
       ctx.arc(9.8, 2.2, 1.3, 0, Math.PI);
       ctx.stroke();
-    } else if (bee.speciesId === 'shocked') {
-      // Shocked "O" mouth
+    } else if (speciesId === 'shocked') {
       fillStrokeCircle(ctx, 8.8, 2.8, 2.2, '#0F172A', '#38BDF8', 0.9);
     } else {
       ctx.strokeStyle = INK;
@@ -1069,13 +1215,13 @@ export function drawBee(
   }
 
   // ---- Species Headwear & Signature Silhouette Props ----
-  if (bee.speciesId === 'bomber' || bee.speciesId === 'rascal') {
+  if (speciesId === 'bomber' || speciesId === 'rascal') {
     const capCol =
-      bee.speciesId === 'rascal'
+      speciesId === 'rascal'
         ? THEME.characters.beeRascalHelmet
         : '#1E293B';
     fillStrokeRoundRect(ctx, 2.5, -10.5, 9.8, 5.8, 2.5, capCol, INK, 1.4);
-    if (bee.speciesId === 'bomber') {
+    if (speciesId === 'bomber') {
       ctx.strokeStyle = '#FDE047';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
@@ -1084,7 +1230,11 @@ export function drawBee(
       ctx.stroke();
       fillStrokeCircle(ctx, 9.5, -16, 2.4, '#FB923C', '#FEF08A', 1);
     }
-  } else if (bee.speciesId === 'shocked') {
+  } else if (speciesId === 'brave') {
+    fillStrokeRoundRect(ctx, -13, -7.8, 26, 3.2, 1.4, '#DC2626', INK, 1.1);
+  } else if (speciesId === 'stubborn') {
+    fillStrokeRoundRect(ctx, 1.5, -10.5, 11, 4.4, 2, '#94A3B8', INK, 1.3);
+  } else if (speciesId === 'shocked') {
     ctx.fillStyle = '#FACC15';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4;
@@ -1095,7 +1245,7 @@ export function drawBee(
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-  } else if (bee.speciesId === 'spicy') {
+  } else if (speciesId === 'spicy') {
     ctx.fillStyle = '#FB923C';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.3;
@@ -1108,14 +1258,14 @@ export function drawBee(
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-  } else if (bee.speciesId === 'bubble' || bee.speciesId === 'tadpole') {
+  } else if (speciesId === 'bubble' || speciesId === 'tadpole') {
     fillStrokeCircle(ctx, 5, -13.5, 3.8, THEME.characters.beeBubbleTint, '#0284C7', 1.2);
     fillStrokeCircle(ctx, -7, -12.5, 2.8, THEME.characters.beeBubbleTint, '#0284C7', 1.1);
-    if (bee.speciesId === 'tadpole') {
+    if (speciesId === 'tadpole') {
       fillStrokeCircle(ctx, 6.2, -9.5, 3, '#38BDF8', INK, 1.2);
       fillStrokeCircle(ctx, 10.6, -9.5, 2.8, '#38BDF8', INK, 1.2);
     }
-  } else if (bee.speciesId === 'tabby') {
+  } else if (speciesId === 'tabby') {
     ctx.fillStyle = '#EA580C';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4;
@@ -1128,10 +1278,10 @@ export function drawBee(
     ctx.lineTo(12.6, -8.5);
     ctx.fill();
     ctx.stroke();
-  } else if (bee.speciesId === 'gummy') {
+  } else if (speciesId === 'gummy') {
     fillStrokeCircle(ctx, 4.2, -10.5, 3.4, '#F472B6', INK, 1.2);
     fillStrokeCircle(ctx, 10.2, -10.5, 3.4, '#2DD4BF', INK, 1.2);
-  } else if (bee.speciesId === 'vicious') {
+  } else if (speciesId === 'vicious') {
     ctx.fillStyle = THEME.characters.viciousSpike;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4;
@@ -1144,10 +1294,10 @@ export function drawBee(
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-  } else if (bee.speciesId === 'windy') {
+  } else if (speciesId === 'windy') {
     fillStrokeCircle(ctx, 3, -11, 3.8, '#FFFFFF', '#7DD3FC', 1.2);
     fillStrokeCircle(ctx, 8, -11.5, 3.4, '#E0F2FE', '#7DD3FC', 1.2);
-  } else if (bee.speciesId === 'festive') {
+  } else if (speciesId === 'festive') {
     ctx.fillStyle = '#DC2626';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4;
@@ -1160,7 +1310,8 @@ export function drawBee(
     ctx.stroke();
     fillStrokeRoundRect(ctx, 0.5, -11, 12, 3.4, 1.6, '#FFFFFF', INK, 1.1);
     fillStrokeCircle(ctx, 6.5, -19.5, 2.6, '#FFFFFF', INK, 1.1);
-  } else if (bee.speciesId === 'music') {
+  } else if (speciesId === 'music') {
+    fillStrokeCircle(ctx, -1, -2, 3.8, '#22D3EE', INK, 1.2);
     fillStrokeCircle(ctx, 3.5, -14.5, 2.3, '#22D3EE', INK, 1.1);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.6;
@@ -1169,8 +1320,8 @@ export function drawBee(
     ctx.lineTo(5.5, -20);
     ctx.lineTo(9.5, -18.5);
     ctx.stroke();
-  } else if (bee.speciesId === 'rad' || bee.speciesId === 'hasty') {
-    ctx.fillStyle = bee.speciesId === 'rad' ? '#FB7185' : '#FACC15';
+  } else if (speciesId === 'rad' || speciesId === 'hasty') {
+    ctx.fillStyle = speciesId === 'rad' ? '#FB7185' : '#FACC15';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -1200,17 +1351,43 @@ export function drawBee(
     ctx.fill();
     ctx.stroke();
   }
+}
 
-  // Carried pollen orb when shuttling to hive during conversion
-  if ((bee.convertPollenCarry ?? 0) > 0) {
-    fillStrokeCircle(ctx, 2, 12.5, 5.2, '#FACC15', INK, 1.4);
-    ctx.fillStyle = '#FEF9C3';
-    ctx.beginPath();
-    ctx.arc(0.5, 11.2, 1.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
+function getBeeBodySprite(speciesId: BeeSpeciesId, gifted: boolean): HTMLCanvasElement | null {
+  const key = `${speciesId}|${gifted ? 1 : 0}`;
+  const cached = beeBodySpriteCache.get(key);
+  if (cached) return cached;
+  const created = createOffscreenSprite(48, 44, 24, 24, (sctx) => {
+    drawBeeBodyStatic(sctx, speciesId, gifted);
+  });
+  if (created) beeBodySpriteCache.set(key, created);
+  return created;
+}
 
+function drawHiveCellBeeMiniature(
+  ctx: CanvasRenderingContext2D,
+  speciesId: BeeSpeciesId,
+  gifted: boolean,
+) {
+  const sp = BEE_SPECIES[speciesId];
+  ctx.save();
+  ctx.scale(1.18, 1.18);
+  const wingFill = speciesId === 'photon' ? 'rgba(254, 240, 138, 0.9)' : sp.wingTint;
+  fillStrokeEllipse(ctx, -5.5, -9.2, 6, 3.8, -0.38, wingFill, INK, 1.2);
+  fillStrokeEllipse(ctx, -1, -11.2, 8.2, 4.6, -0.2, wingFill, INK, 1.3);
+  drawBeeBodyStatic(ctx, speciesId, gifted);
   ctx.restore();
+}
+
+function getHiveCellBeeSprite(speciesId: BeeSpeciesId, gifted: boolean): HTMLCanvasElement | null {
+  const key = `${speciesId}|${gifted ? 1 : 0}`;
+  const cached = hiveCellSpriteCache.get(key);
+  if (cached) return cached;
+  const created = createOffscreenSprite(54, 44, 27, 25, (sctx) => {
+    drawHiveCellBeeMiniature(sctx, speciesId, gifted);
+  });
+  if (created) hiveCellSpriteCache.set(key, created);
+  return created;
 }
 
 const WORLD_HIVE_COLS = 5;
@@ -1307,39 +1484,13 @@ export function drawBssHive(
   const panelW = WORLD_HIVE_COLS * WORLD_HIVE_CELL_X + 68;
   const panelH = visibleRows * WORLD_HIVE_CELL_Y + 68;
 
-  ctx.fillStyle = THEME.world.hiveShadow;
-  ctx.beginPath();
-  ctx.ellipse(hx, hyBase + 14, panelW * 0.56, 22, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Side timber support buttresses with dark outline
-  fillStrokeRoundRect(ctx, hx - panelW * 0.5 - 14, hyBase - 78, 20, 84, 6, '#92400E', INK, 2.2);
-  fillStrokeRoundRect(ctx, hx + panelW * 0.5 - 6, hyBase - 78, 20, 84, 6, '#92400E', INK, 2.2);
-
-  // Outer amber frame + bevel
-  fillStrokeRoundRect(ctx, hx - panelW * 0.5, hyBase - panelH, panelW, panelH, 18, THEME.world.hiveFrameOuter, INK, 2.6);
-  ctx.fillStyle = THEME.world.hiveFrameBevel;
-  ctx.beginPath();
-  ctx.roundRect(hx - panelW * 0.5 + 5, hyBase - panelH + 5, panelW - 10, panelH - 14, 14);
-  ctx.fill();
-
-  // Warm honeycomb interior backplate
-  fillStrokeRoundRect(ctx, hx - panelW * 0.5 + 12, hyBase - panelH + 14, panelW - 24, panelH - 24, 11, THEME.world.hiveBackplate, '#713F12', 2);
-
-  // Gabled Hive Roof Cap with golden honey drips
-  fillStrokeRoundRect(ctx, hx - panelW * 0.5 - 14, hyBase - panelH - 14, panelW + 28, 22, 9, THEME.world.hiveRoof, INK, 2.4);
-  for (const dripX of [-155, -105, -55, -5, 45, 95, 145]) {
-    fillStrokeRoundRect(
-      ctx,
-      hx + dripX,
-      hyBase - panelH + 4,
-      12,
-      14 + ((Math.abs(dripX) & 3) * 3),
-      4,
-      '#FEF08A',
-      '#B45309',
-      1.5,
-    );
+  const wallW = panelW + 40;
+  const wallH = panelH + 64;
+  const wallSprite = getHiveWallSprite(visibleRows, panelW, panelH, wallW, wallH);
+  if (wallSprite) {
+    ctx.drawImage(wallSprite, hx - wallW * 0.5, hyBase - panelH - 22, wallW, wallH);
+  } else {
+    drawHiveWallStatic(ctx, hx, hyBase, panelW, panelH);
   }
 
   const slotMap = getHiveSlotMap(save.bees, MAX_HIVE_SLOTS);
@@ -1385,26 +1536,25 @@ export function drawBssHive(
     ctx.stroke();
 
     if (owned && sp) {
-      // Large crisp BSS bee portrait inside the enlarged honeycomb slot
-      fillStrokeRoundRect(ctx, cx - 17, cy - 13.5, 34, 22, 6.5, sp.bodyColor, INK, 2.0);
-      ctx.fillStyle = sp.stripeColor;
-      ctx.fillRect(cx - 12, cy - 11.8, 6, 18.5);
-      ctx.fillRect(cx - 2.5, cy - 11.8, 5.2, 18.5);
-      fillStrokeEllipse(ctx, cx - 3, cy - 16.5, 9.5, 4.8, -0.2, sp.wingTint, INK, 1.4);
-      ctx.fillStyle = owned.speciesId === 'vicious' ? '#38BDF8' : '#0F172A';
-      ctx.beginPath();
-      ctx.arc(cx + 6.5, cy - 4, 2.4, 0, Math.PI * 2);
-      ctx.arc(cx + 12.2, cy - 4, 2.2, 0, Math.PI * 2);
-      ctx.fill();
+      const isGifted = Boolean(owned.gifted);
+      const cellSprite = getHiveCellBeeSprite(owned.speciesId, isGifted);
+      if (cellSprite) {
+        ctx.drawImage(cellSprite, cx - 27, cy - 27, 54, 44);
+      } else {
+        ctx.save();
+        ctx.translate(cx, cy - 2);
+        drawHiveCellBeeMiniature(ctx, owned.speciesId, isGifted);
+        ctx.restore();
+      }
 
       ctx.font = '900 13.5px "Rubik", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 3.6;
-      ctx.strokeText(`${owned.level}`, cx, cy + 14.5);
+      ctx.strokeText(`${owned.level}`, cx, cy + 15);
       ctx.fillStyle = '#FEF9C3';
-      ctx.fillText(`${owned.level}`, cx, cy + 14.5);
+      ctx.fillText(`${owned.level}`, cx, cy + 15);
 
       if (owned.gifted) {
         fillStrokeCircle(ctx, cx + hexR * 0.56, cy - hexR * 0.52, 5.0, THEME.world.hiveGiftedBorder, INK, 1.3);
@@ -1532,14 +1682,17 @@ export function drawMobs(
     ctx.save();
     ctx.translate(0, bob);
     ctx.scale(1.18, 1.18);
-    const fillBody = mob.hitFlash > 0
-      ? THEME.characters.mobHitFlash
-      : mob.windupTimer && mob.windupTimer > 0
-        ? '#FB923C'
-        : def.bodyColor;
+    const tintKey: 'n' | 'h' | 'w' =
+      mob.hitFlash > 0 ? 'h' : mob.windupTimer && mob.windupTimer > 0 ? 'w' : 'n';
+    const fillBody =
+      tintKey === 'h'
+        ? THEME.characters.mobHitFlash
+        : tintKey === 'w'
+          ? '#FB923C'
+          : def.bodyColor;
 
+    // Animated limbs & appendages stay live while core body sprite is cached
     if (mob.kind === 'spider') {
-      // 8 jointed spider legs
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4.4;
       ctx.lineCap = 'round';
@@ -1567,30 +1720,7 @@ export function drawMobs(
         ctx.lineTo(23, leg * 8 + 2 - w);
         ctx.stroke();
       }
-      fillStrokeCircle(ctx, 0, -5, 11.5, fillBody, INK, 1.8);
-      fillStrokeCircle(ctx, 0, 4, 13.5, fillBody, INK, 1.8);
-      // Fangs + 4 red eyes
-      ctx.fillStyle = '#F8FAFC';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(-5, 12);
-      ctx.lineTo(-3, 19);
-      ctx.lineTo(-1, 13);
-      ctx.moveTo(5, 12);
-      ctx.lineTo(3, 19);
-      ctx.lineTo(1, 13);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = THEME.characters.mobEyeDark;
-      ctx.beginPath();
-      ctx.arc(-5, 0, 2.2, 0, Math.PI * 2);
-      ctx.arc(5, 0, 2.2, 0, Math.PI * 2);
-      ctx.arc(-2.5, 4, 1.6, 0, Math.PI * 2);
-      ctx.arc(2.5, 4, 1.6, 0, Math.PI * 2);
-      ctx.fill();
     } else if (mob.kind === 'mantis') {
-      // Segmented emerald praying mantis with scythe forelegs
       ctx.strokeStyle = INK;
       ctx.lineWidth = 4;
       ctx.lineCap = 'round';
@@ -1610,140 +1740,49 @@ export function drawMobs(
         ctx.lineTo(side * 12, 11 + legWiggle * 0.4 * side);
         ctx.stroke();
       }
-      fillStrokeEllipse(ctx, 0, 4, 13, 11, 0, fillBody, INK, 1.8);
-      fillStrokeRoundRect(ctx, -8, -13, 16, 13, 5, fillBody, INK, 1.7);
-      fillStrokeCircle(ctx, -6, -9, 3.2, '#FEF08A', INK, 1.2);
-      fillStrokeCircle(ctx, 6, -9, 3.2, '#FEF08A', INK, 1.2);
-    } else {
-      // Outlined scuttling legs
-      if (
-        mob.kind === 'ladybug' ||
-        mob.kind === 'rhino_beetle' ||
-        mob.kind === 'scorpion' ||
-        mob.kind === 'ant' ||
-        mob.kind === 'mini_crab'
-      ) {
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 3.2;
-        ctx.lineCap = 'round';
-        for (const side of [-1, 1]) {
-          for (const oy of [-5, 1, 7]) {
-            ctx.beginPath();
-            ctx.moveTo(side * 12, oy);
-            ctx.lineTo(side * 19, oy + 2 + legWiggle * 0.4 * side);
-            ctx.stroke();
-          }
+    } else if (
+      mob.kind === 'ladybug' ||
+      mob.kind === 'rhino_beetle' ||
+      mob.kind === 'scorpion' ||
+      mob.kind === 'ant' ||
+      mob.kind === 'mini_crab'
+    ) {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        for (const oy of [-5, 1, 7]) {
+          ctx.beginPath();
+          ctx.moveTo(side * 12, oy);
+          ctx.lineTo(side * 19, oy + 2 + legWiggle * 0.4 * side);
+          ctx.stroke();
         }
       }
+    }
 
-      fillStrokeEllipse(ctx, 0, 0, 16.5, 13.5, 0, fillBody, INK, 1.8);
+    const mobSprite = getMobBodySprite(mob.kind, tintKey, fillBody);
+    if (mobSprite) {
+      ctx.drawImage(mobSprite, -32, -34, 64, 64);
+    } else {
+      drawMobBodyStatic(ctx, mob.kind, fillBody);
+    }
 
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
-      ctx.beginPath();
-      ctx.ellipse(-2, -4.5, 10, 4.8, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (mob.kind === 'ladybug') {
-        // Wing center seam & spots
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo(0, -11);
-        ctx.lineTo(0, 13);
-        ctx.stroke();
-        fillStrokeEllipse(ctx, 0, -9.5, 9.5, 4.5, 0, '#1E293B', INK, 1.4);
-        ctx.fillStyle = THEME.characters.mobLadybugSpot;
-        ctx.beginPath();
-        ctx.arc(-6.5, -1, 2.7, 0, Math.PI * 2);
-        ctx.arc(6.5, -1, 2.7, 0, Math.PI * 2);
-        ctx.arc(-4.5, 6.5, 2.4, 0, Math.PI * 2);
-        ctx.arc(4.5, 6.5, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (mob.kind === 'rhino_beetle') {
-        ctx.fillStyle = THEME.characters.mobRhinoHorn;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-4, -10);
-        ctx.lineTo(0, -25);
-        ctx.lineTo(4, -10);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-      } else if (mob.kind === 'scorpion') {
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 7.2;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(0, -10);
-        ctx.quadraticCurveTo(11, -22, 0, -21);
-        ctx.stroke();
-        ctx.strokeStyle = fillBody;
-        ctx.lineWidth = 4.6;
-        ctx.beginPath();
-        ctx.moveTo(0, -10);
-        ctx.quadraticCurveTo(11, -22, 0, -21);
-        ctx.stroke();
-        fillStrokeCircle(ctx, 0, -21, 5, THEME.characters.mobScorpionStinger, INK, 1.5);
-        fillStrokeCircle(ctx, -16, 4, 4.6, fillBody, INK, 1.4);
-        fillStrokeCircle(ctx, 16, 4, 4.6, fillBody, INK, 1.4);
-      } else if (mob.kind === 'werewolf') {
-        ctx.fillStyle = fillBody;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-12.5, -8);
-        ctx.lineTo(-16.5, -24);
-        ctx.lineTo(-5, -12.5);
-        ctx.moveTo(12.5, -8);
-        ctx.lineTo(16.5, -24);
-        ctx.lineTo(5, -12.5);
-        ctx.fill();
-        ctx.stroke();
-        fillStrokeEllipse(ctx, 0, 5, 7, 4.8, 0, '#94A3B8', INK, 1.3);
-      } else if (mob.kind === 'ant') {
-        ctx.fillStyle = THEME.characters.mobAntMandible;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(-6, 9);
-        ctx.lineTo(-11, 18.5);
-        ctx.lineTo(-2, 11);
-        ctx.moveTo(6, 9);
-        ctx.lineTo(11, 18.5);
-        ctx.lineTo(2, 11);
-        ctx.fill();
-        ctx.stroke();
-        fillStrokeCircle(ctx, 0, -13, 6.8, fillBody, INK, 1.6);
-      } else if (mob.kind === 'cave_monster') {
-        ctx.fillStyle = THEME.characters.mobCaveCrystal;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-10, -8);
-        ctx.lineTo(-6, -24);
-        ctx.lineTo(-1, -10);
-        ctx.moveTo(2, -10);
-        ctx.lineTo(7, -25);
-        ctx.lineTo(11, -8);
-        ctx.fill();
-        ctx.stroke();
-      } else if (mob.kind === 'mini_crab') {
-        fillStrokeCircle(ctx, -19, -4, 6.8, THEME.characters.mobCrabClaw, INK, 1.6);
-        fillStrokeCircle(ctx, 19, -4, 6.8, THEME.characters.mobCrabClaw, INK, 1.6);
-      }
-
-      ctx.fillStyle =
-        mob.kind === 'werewolf' || mob.kind === 'cave_monster' || mob.kind === 'scorpion'
-          ? THEME.characters.mobEyeDark
-          : THEME.characters.mobEyeLight;
+    if (mob.kind === 'scorpion') {
+      const sway = legWiggle * 0.35;
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 7.2;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(-5, -3.5, 2.5, 0, Math.PI * 2);
-      ctx.arc(5, -3.5, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(0, -10);
+      ctx.quadraticCurveTo(11 + sway, -22, sway * 0.5, -21);
       ctx.stroke();
+      ctx.strokeStyle = fillBody;
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.quadraticCurveTo(11 + sway, -22, sway * 0.5, -21);
+      ctx.stroke();
+      fillStrokeCircle(ctx, sway * 0.5, -21, 5, THEME.characters.mobScorpionStinger, INK, 1.5);
     }
 
     ctx.restore();
@@ -1789,6 +1828,192 @@ export function drawMobs(
     ctx.restore();
   }
   ctx.restore();
+}
+
+function drawMobBodyStatic(
+  ctx: CanvasRenderingContext2D,
+  kind: MobKind,
+  fillBody: string,
+) {
+  if (kind === 'spider') {
+    fillStrokeCircle(ctx, 0, -5, 11.5, fillBody, INK, 1.8);
+    fillStrokeCircle(ctx, 0, 4, 13.5, fillBody, INK, 1.8);
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.moveTo(-3.5, 2);
+    ctx.lineTo(3.5, 2);
+    ctx.lineTo(0, 6);
+    ctx.lineTo(3.5, 10);
+    ctx.lineTo(-3.5, 10);
+    ctx.lineTo(0, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#F8FAFC';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-5, 12);
+    ctx.lineTo(-3, 19);
+    ctx.lineTo(-1, 13);
+    ctx.moveTo(5, 12);
+    ctx.lineTo(3, 19);
+    ctx.lineTo(1, 13);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = THEME.characters.mobEyeDark;
+    ctx.beginPath();
+    ctx.arc(-5, 0, 2.2, 0, Math.PI * 2);
+    ctx.arc(5, 0, 2.2, 0, Math.PI * 2);
+    ctx.arc(-2.5, 4, 1.6, 0, Math.PI * 2);
+    ctx.arc(2.5, 4, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  if (kind === 'mantis') {
+    fillStrokeEllipse(ctx, 0, 4, 13, 11, 0, fillBody, INK, 1.8);
+    ctx.strokeStyle = '#15803D';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -4);
+    ctx.lineTo(0, 13);
+    ctx.stroke();
+    fillStrokeRoundRect(ctx, -8, -13, 16, 13, 5, fillBody, INK, 1.7);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-3, -13);
+    ctx.lineTo(-7, -20);
+    ctx.moveTo(3, -13);
+    ctx.lineTo(7, -20);
+    ctx.stroke();
+    fillStrokeCircle(ctx, -6, -9, 3.2, '#FEF08A', INK, 1.2);
+    fillStrokeCircle(ctx, 6, -9, 3.2, '#FEF08A', INK, 1.2);
+    return;
+  }
+
+  fillStrokeEllipse(ctx, 0, 0, 16.5, 13.5, 0, fillBody, INK, 1.8);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(-2, -4.5, 10, 4.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (kind === 'ladybug') {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(0, 13);
+    ctx.stroke();
+    fillStrokeEllipse(ctx, 0, -9.5, 9.5, 4.5, 0, '#1E293B', INK, 1.4);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-3, -13);
+    ctx.lineTo(-6, -18);
+    ctx.moveTo(3, -13);
+    ctx.lineTo(6, -18);
+    ctx.stroke();
+    ctx.fillStyle = THEME.characters.mobLadybugSpot;
+    ctx.beginPath();
+    ctx.arc(-6.5, -1, 2.7, 0, Math.PI * 2);
+    ctx.arc(6.5, -1, 2.7, 0, Math.PI * 2);
+    ctx.arc(-4.5, 6.5, 2.4, 0, Math.PI * 2);
+    ctx.arc(4.5, 6.5, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'rhino_beetle') {
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-12, -2);
+    ctx.quadraticCurveTo(0, 3, 12, -2);
+    ctx.stroke();
+    ctx.fillStyle = THEME.characters.mobRhinoHorn;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-4, -10);
+    ctx.lineTo(0, -26);
+    ctx.lineTo(4, -10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === 'scorpion') {
+    fillStrokeCircle(ctx, -16, 4, 4.6, fillBody, INK, 1.4);
+    fillStrokeCircle(ctx, 16, 4, 4.6, fillBody, INK, 1.4);
+  } else if (kind === 'werewolf') {
+    ctx.fillStyle = fillBody;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-12.5, -8);
+    ctx.lineTo(-16.5, -24);
+    ctx.lineTo(-5, -12.5);
+    ctx.moveTo(12.5, -8);
+    ctx.lineTo(16.5, -24);
+    ctx.lineTo(5, -12.5);
+    ctx.fill();
+    ctx.stroke();
+    fillStrokeEllipse(ctx, 0, 5, 7.5, 5.2, 0, '#CBD5E1', INK, 1.3);
+    fillStrokeCircle(ctx, 0, 3.2, 2, INK, INK, 0.8);
+  } else if (kind === 'ant') {
+    ctx.fillStyle = THEME.characters.mobAntMandible;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-6, 9);
+    ctx.lineTo(-11, 18.5);
+    ctx.lineTo(-2, 11);
+    ctx.moveTo(6, 9);
+    ctx.lineTo(11, 18.5);
+    ctx.lineTo(2, 11);
+    ctx.fill();
+    ctx.stroke();
+    fillStrokeCircle(ctx, 0, -13, 6.8, fillBody, INK, 1.6);
+  } else if (kind === 'cave_monster') {
+    ctx.fillStyle = THEME.characters.mobCaveCrystal;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-10, -8);
+    ctx.lineTo(-6, -24);
+    ctx.lineTo(-1, -10);
+    ctx.moveTo(2, -10);
+    ctx.lineTo(7, -25);
+    ctx.lineTo(11, -8);
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === 'mini_crab') {
+    fillStrokeCircle(ctx, -19, -4, 6.8, THEME.characters.mobCrabClaw, INK, 1.6);
+    fillStrokeCircle(ctx, 19, -4, 6.8, THEME.characters.mobCrabClaw, INK, 1.6);
+  }
+
+  ctx.fillStyle =
+    kind === 'werewolf' || kind === 'cave_monster' || kind === 'scorpion'
+      ? THEME.characters.mobEyeDark
+      : THEME.characters.mobEyeLight;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(-5, -3.5, 2.5, 0, Math.PI * 2);
+  ctx.arc(5, -3.5, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+}
+
+function getMobBodySprite(
+  kind: MobKind,
+  tintKey: 'n' | 'h' | 'w',
+  fillBody: string,
+): HTMLCanvasElement | null {
+  const key = `${kind}|${tintKey}`;
+  const cached = mobBodySpriteCache.get(key);
+  if (cached) return cached;
+  const created = createOffscreenSprite(64, 64, 32, 34, (sctx) => {
+    drawMobBodyStatic(sctx, kind, fillBody);
+  });
+  if (created) mobBodySpriteCache.set(key, created);
+  return created;
 }
 
 export function drawBosses(

@@ -1,6 +1,7 @@
 import {
   BLENDER_RECIPE_BY_ID,
   BLENDER_STATION_POS,
+  BOSSES,
   FIELD_BY_ID,
   FIELD_NECTAR_MAP,
   FIELDS,
@@ -33,57 +34,57 @@ import type {
 import type { RoadRect } from './types';
 
 export const ROAD_SEGMENTS: RoadRect[] = [
-  // Central North-South Spine: Mountain Top (-2780) <-> Hive Plaza (-110) <-> Dandelion (420)
-  { x1: -56, y1: -2790, x2: 56, y2: 432 },
-  // Central East-West Spine: West Trunk (-760) <-> Hive Plaza <-> East Trunk (760)
-  { x1: -760, y1: -160, x2: 760, y2: -50 },
+  // Central North-South Spine: Mountain Top (-3585) <-> Hive Plaza (-110) <-> Dandelion (610)
+  { x1: -56, y1: -3595, x2: 56, y2: 622 },
+  // Central East-West Spine: West Trunk (-945) <-> Hive Plaza <-> East Trunk (945)
+  { x1: -950, y1: -160, x2: 950, y2: -50 },
   // West N-S Trunk Corridor
-  { x1: -810, y1: -2080, x2: -700, y2: 1400 },
+  { x1: -1000, y1: -2635, x2: -890, y2: 1750 },
   // Sunflower east gate <-> West Trunk
-  { x1: -910, y1: 305, x2: -700, y2: 415 },
+  { x1: -1250, y1: 395, x2: -890, y2: 505 },
   // Strawberry east gate <-> West Trunk
-  { x1: -2310, y1: -655, x2: -700, y2: -545 },
+  { x1: -3010, y1: -805, x2: -890, y2: -695 },
   // Spider south gate <-> Strawberry-West road
-  { x1: -1415, y1: -830, x2: -1305, y2: -545 },
+  { x1: -1755, y1: -1130, x2: -1645, y2: -695 },
   // Commando Chick lair west of Spider Field
-  { x1: -2220, y1: -1250, x2: -1850, y2: -1150 },
+  { x1: -2760, y1: -1550, x2: -2190, y2: -1450 },
   // Pineapple east gate <-> West Trunk
-  { x1: -2370, y1: 1145, x2: -700, y2: 1255 },
+  { x1: -3100, y1: 1445, x2: -890, y2: 1555 },
   // Coconut north gate loop around Pineapple Field
-  { x1: -2575, y1: 1960, x2: -2465, y2: 2330 },
-  { x1: -2575, y1: 1960, x2: -2060, y2: 2070 },
-  { x1: -2170, y1: 1145, x2: -2060, y2: 2070 },
+  { x1: -3205, y1: 2450, x2: -3095, y2: 3020 },
+  { x1: -3205, y1: 2450, x2: -2590, y2: 2560 },
+  { x1: -2700, y1: 1445, x2: -2590, y2: 2560 },
   // NW Plateau: Pumpkin / Cactus / Wind Shrine / Central Spine
-  { x1: -2995, y1: -2120, x2: 56, y2: -2010 },
-  { x1: -2995, y1: -2150, x2: -2885, y2: -2010 },
-  { x1: -1675, y1: -2270, x2: -1565, y2: -2010 },
+  { x1: -3730, y1: -2635, x2: 56, y2: -2525 },
+  { x1: -3730, y1: -2780, x2: -3620, y2: -2525 },
+  { x1: -2080, y1: -2930, x2: -1970, y2: -2525 },
   // Wind Shrine plateau pass between Cactus & Mountain Top
-  { x1: -970, y1: -3280, x2: -870, y2: -2010 },
+  { x1: -1200, y1: -4100, x2: -1100, y2: -2525 },
   // East N-S Trunk Corridor
-  { x1: 700, y1: -2120, x2: 810, y2: 1400 },
+  { x1: 890, y1: -2635, x2: 1000, y2: 1750 },
   // Blue Flower west gate <-> East Trunk
-  { x1: 700, y1: -475, x2: 910, y2: -365 },
+  { x1: 890, y1: -580, x2: 1250, y2: -470 },
   // Mushroom west gate <-> East Trunk
-  { x1: 700, y1: 625, x2: 910, y2: 735 },
+  { x1: 890, y1: 795, x2: 1250, y2: 905 },
   // Rose avenue weaving between Blue Flower & Mushroom
-  { x1: 700, y1: 45, x2: 2235, y2: 155 },
-  { x1: 2125, y1: -395, x2: 2235, y2: 155 },
-  { x1: 2125, y1: -395, x2: 2530, y2: -285 },
+  { x1: 890, y1: 70, x2: 2780, y2: 180 },
+  { x1: 2670, y1: -480, x2: 2780, y2: 180 },
+  { x1: 2670, y1: -480, x2: 3305, y2: -370 },
   // South Bear Clearing: Clover <-> King Beetle <-> Stump approach
-  { x1: -915, y1: 1290, x2: 2235, y2: 1400 },
-  { x1: -915, y1: 1290, x2: -805, y2: 1470 },
-  { x1: 505, y1: 1290, x2: 615, y2: 1840 },
-  { x1: 2125, y1: 1290, x2: 2235, y2: 1575 },
-  { x1: 2125, y1: 1465, x2: 2350, y2: 1575 },
+  { x1: -1130, y1: 1640, x2: 2780, y2: 1750 },
+  { x1: -1130, y1: 1640, x2: -1020, y2: 1930 },
+  { x1: 645, y1: 1640, x2: 755, y2: 2300 },
+  { x1: 2670, y1: 1640, x2: 2780, y2: 1955 },
+  { x1: 2670, y1: 1845, x2: 3080, y2: 1955 },
   // Bamboo south gate <-> Pine Tree south gate corridor
-  { x1: 700, y1: -1150, x2: 2975, y2: -1040 },
-  { x1: 1305, y1: -1190, x2: 1415, y2: -1040 },
-  { x1: 2865, y1: -1990, x2: 2975, y2: -1040 },
+  { x1: 890, y1: -1425, x2: 3705, y2: -1315 },
+  { x1: 1645, y1: -1580, x2: 1755, y2: -1315 },
+  { x1: 3595, y1: -2595, x2: 3705, y2: -1315 },
   // Pepper plateau avenue
-  { x1: -56, y1: -2120, x2: 810, y2: -2010 },
-  { x1: 700, y1: -2360, x2: 810, y2: -2010 },
-  { x1: 700, y1: -2360, x2: 1575, y2: -2250 },
-  { x1: 1465, y1: -2670, x2: 1575, y2: -2250 },
+  { x1: -56, y1: -2635, x2: 1000, y2: -2525 },
+  { x1: 890, y1: -2950, x2: 1000, y2: -2525 },
+  { x1: 890, y1: -2950, x2: 1955, y2: -2840 },
+  { x1: 1845, y1: -3445, x2: 1955, y2: -2840 },
 ];
 
 // Vivid, clean stylized lawn palettes per field
@@ -136,6 +137,15 @@ function isClearDecorSpot(wx: number, wy: number, wallInset: number): boolean {
       wy >= f.cy - f.halfH - 82 &&
       wy <= f.cy + f.halfH + 82
     ) {
+      return false;
+    }
+  }
+  for (let i = 0; i < BOSSES.length; i++) {
+    const b = BOSSES[i];
+    if ((b.spawnMode ?? 'fixed') !== 'fixed') continue;
+    const dx = wx - b.x;
+    const dy = wy - b.y;
+    if (dx * dx + dy * dy < 105 * 105) {
       return false;
     }
   }
@@ -226,7 +236,7 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
     bctx.restore();
   }
 
-  // Outer Park Hedge Wall around 8640x8640 map edge with leafy scallops
+  // Outer Park Hedge Wall around 10800x10800 map edge with leafy scallops
   const wallInset = WORLD_HALF_SIZE - 56;
   bctx.fillStyle = THEME.world.outerWall;
   if (baseX < -wallInset) {
@@ -602,7 +612,10 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
       const gx = cx * subCount + sx;
       const gy = cy * subCount + sy;
       const roll = hash2D(gx, gy);
-      if (roll > 0.42) continue;
+      const nearMapEdge =
+        Math.abs(baseX + sx * decorGrid + decorGrid * 0.5) > WORLD_HALF_SIZE - 680 ||
+        Math.abs(baseY + sy * decorGrid + decorGrid * 0.5) > WORLD_HALF_SIZE - 680;
+      if (roll > (nearMapEdge ? 0.56 : 0.42)) continue;
 
       const lx = sx * decorGrid + 12 + hash2D(gx * 19 + 7, gy * 37 - 11) * (decorGrid - 24);
       const ly = sy * decorGrid + 12 + hash2D(gx * 43 - 5, gy * 29 + 13) * (decorGrid - 24);
@@ -612,8 +625,8 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
 
       const kindRoll = hash2D(gx * 53 - 3, gy * 71 + 17);
       const scale = 0.82 + hash2D(gx * 83 + 11, gy * 61 - 19) * 0.44;
-      const isAlpine = wy < -1750;
-      const isSouth = wy > 1100;
+      const isAlpine = wy < -2190;
+      const isSouth = wy > 1375;
 
       bctx.save();
       bctx.translate(lx, ly);
@@ -2035,51 +2048,96 @@ export function drawBlenderStation(
   // Outlined pedestal base
   ctx.strokeStyle = WORLD_INK;
   ctx.lineWidth = 2;
-  ctx.fillStyle = '#524434';
+  ctx.fillStyle = '#334155';
   ctx.beginPath();
-  ctx.roundRect(-28, -14, 56, 26, 8);
+  ctx.roundRect(-30, -14, 60, 27, 8);
   ctx.fill();
   ctx.stroke();
 
   ctx.fillStyle = '#D97706';
   ctx.beginPath();
-  ctx.roundRect(-24, -18, 48, 18, 6);
+  ctx.roundRect(-26, -18, 52, 18, 6);
   ctx.fill();
   ctx.stroke();
 
-  // Control dial button
-  ctx.fillStyle = ready ? '#4ADE80' : job ? '#38BDF8' : '#FDE047';
+  // Stainless collar under jar
+  ctx.fillStyle = '#CBD5E1';
   ctx.beginPath();
-  ctx.arc(-10, -9, 4, 0, Math.PI * 2);
+  ctx.roundRect(-21, -22, 42, 7, 3.5);
   ctx.fill();
   ctx.stroke();
+
+  // Control dial + pedestal progress bar
+  ctx.fillStyle = ready ? '#4ADE80' : job ? '#38BDF8' : '#FDE047';
+  ctx.beginPath();
+  ctx.arc(-14, -9, 3.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#1E293B';
+  ctx.beginPath();
+  ctx.roundRect(-6, -12, 26, 6, 3);
+  ctx.fill();
+  if (job) {
+    ctx.fillStyle = ready ? '#4ADE80' : '#38BDF8';
+    const pFill = Math.max(4, Math.round((24 * (ready ? 100 : pct)) / 100));
+    ctx.beginPath();
+    ctx.roundRect(-5, -11, pFill, 4, 2);
+    ctx.fill();
+  }
 
   // Glass blender jar
   ctx.fillStyle = '#E0F2FE';
   ctx.beginPath();
-  ctx.roundRect(-20, -64, 40, 48, 10);
+  ctx.roundRect(-20, -64, 40, 44, 10);
   ctx.fill();
   ctx.stroke();
 
   // Animated liquid inside jar
-  const fillH = job ? (ready ? 36 : Math.max(12, Math.round(34 * (pct / 100)))) : 16;
+  const fillH = job ? (ready ? 34 : Math.max(12, Math.round(32 * (pct / 100)))) : 15;
   const wobble = job && !ready ? Math.sin(elapsedSec * 9) * 2.5 : 0;
   ctx.fillStyle = liquidColor;
   ctx.beginPath();
-  ctx.roundRect(-16, -20 - fillH + wobble * 0.4, 32, fillH - wobble * 0.4, 6);
+  ctx.roundRect(-16.5, -22 - fillH + wobble * 0.35, 33, fillH - wobble * 0.35, 6);
   ctx.fill();
 
-  // Spinning blades + bubbling effect when active
+  // Rotating blender blade cross + swirling ingredients when brewing
+  const bladeSpin = job && !ready ? elapsedSec * 14 : 0.4;
+  ctx.save();
+  ctx.translate(0, -28);
+  ctx.rotate(bladeSpin);
+  ctx.fillStyle = '#E2E8F0';
+  ctx.strokeStyle = WORLD_INK;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.roundRect(-9.5, -2, 19, 4, 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
   if (job && !ready) {
-    const bob = Math.sin(elapsedSec * 7) * 4;
+    const bobA = Math.sin(elapsedSec * 7.5) * 4.5;
+    const bobB = Math.cos(elapsedSec * 6.8) * 4;
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.arc(-6, -34 + bob, 3, 0, Math.PI * 2);
-    ctx.arc(7, -42 - bob, 2.5, 0, Math.PI * 2);
+    ctx.arc(-7, -36 + bobA, 2.8, 0, Math.PI * 2);
+    ctx.arc(8, -44 - bobA, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = outDef?.color ?? '#FACC15';
+    ctx.beginPath();
+    ctx.arc(bobB, -40 + bobA * 0.6, 3.2, 0, Math.PI * 2);
     ctx.fill();
   }
 
+  // Vertical glass highlight streak
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+  ctx.beginPath();
+  ctx.roundRect(-15, -59, 4.5, 32, 2.2);
+  ctx.fill();
+
   // Blender lid + handle
+  ctx.strokeStyle = WORLD_INK;
+  ctx.lineWidth = 2;
   ctx.fillStyle = '#78350F';
   ctx.beginPath();
   ctx.roundRect(-23, -72, 46, 10, 5);
@@ -2248,6 +2306,12 @@ export function drawPlanters(
       ctx.beginPath();
       ctx.arc(0, -8, pulse, 0, Math.PI * 2);
       ctx.fill();
+    } else if (nectar) {
+      ctx.strokeStyle = `${nectar.color}55`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 15, 29, 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     ctx.fillStyle = THEME.world.fieldShadow;
@@ -2258,20 +2322,83 @@ export function drawPlanters(
     ctx.strokeStyle = WORLD_INK;
     ctx.lineWidth = 1.8;
     ctx.fillStyle = def.color;
+    const isClay = entry.planterId === 'blue_clay' || entry.planterId === 'red_clay';
     ctx.beginPath();
-    ctx.moveTo(-18, -5);
-    ctx.lineTo(18, -5);
-    ctx.lineTo(13, 15);
-    ctx.lineTo(-13, 15);
+    if (isClay) {
+      ctx.moveTo(-18, -5);
+      ctx.quadraticCurveTo(-21, 7, -11, 15.5);
+      ctx.lineTo(11, 15.5);
+      ctx.quadraticCurveTo(21, 7, 18, -5);
+    } else {
+      ctx.moveTo(-18, -5);
+      ctx.lineTo(18, -5);
+      ctx.lineTo(13, 15);
+      ctx.lineTo(-13, 15);
+    }
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-    ctx.beginPath();
-    ctx.roundRect(-12, -2, 6, 14, 3);
-    ctx.fill();
+    // Planter-specific pot ornamentation
+    if (entry.planterId === 'candy') {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-12, -3);
+      ctx.lineTo(-6, 13);
+      ctx.moveTo(-2, -3);
+      ctx.lineTo(4, 13);
+      ctx.moveTo(8, -3);
+      ctx.lineTo(12, 9);
+      ctx.stroke();
+    } else if (isClay) {
+      ctx.strokeStyle = def.accentColor;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-15, 4);
+      ctx.lineTo(15, 4);
+      ctx.stroke();
+      ctx.fillStyle = '#FEF08A';
+      ctx.strokeStyle = WORLD_INK;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(4, 5);
+      ctx.lineTo(0, 10);
+      ctx.lineTo(-4, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (entry.planterId === 'ticket') {
+      ctx.fillStyle = '#FFFBEB';
+      ctx.strokeStyle = WORLD_INK;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(-8, 1, 16, 9, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = def.accentColor;
+      ctx.beginPath();
+      ctx.arc(0, 5.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (entry.planterId === 'plastic') {
+      ctx.strokeStyle = '#BAE6FD';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-15, 2);
+      ctx.lineTo(15, 2);
+      ctx.moveTo(-13, 8);
+      ctx.lineTo(13, 8);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.beginPath();
+      ctx.roundRect(-12, -2, 6, 14, 3);
+      ctx.fill();
+    }
 
+    ctx.strokeStyle = WORLD_INK;
+    ctx.lineWidth = 1.8;
     ctx.fillStyle = def.accentColor;
     ctx.beginPath();
     ctx.roundRect(-21, -11, 42, 8.5, 4);

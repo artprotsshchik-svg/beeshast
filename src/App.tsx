@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig } from 'motion/react';
 import { soundEngine } from './game/audio';
 import {
   BADGE_BY_ID,
@@ -235,6 +236,7 @@ export default function App() {
       pollen: s.pollen,
       tickets: s.tickets,
       capacity: getBackpackCapacity(s),
+      backpackId: backpack.id,
       backpackName: backpack.name,
       isBackpackFull: isBackpackFull(s),
       inHiveZone: true,
@@ -257,7 +259,7 @@ export default function App() {
       worldMeters: { x: 0, y: 0 },
       playerWorldPos: { x: 0, y: -20 },
       pollenMultiplier: getGatherCoefficient(s),
-      pollenByColor: s.stats.pollenByColor,
+      pollenByColor: { white: Math.round(s.pollen), blue: 0, red: 0 },
       buffs: [],
       hotbarSlots: getHotbarSlots(s),
       hotbarCounts,
@@ -1315,241 +1317,267 @@ export default function App() {
   };
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#162419]">
-      <canvas
-        ref={canvasRef}
-        data-testid="game-canvas"
-        onPointerDown={(e) => {
-          pointerDownRef.current = true;
-          engineRef.current?.handlePointerDown(e.clientX, e.clientY);
-        }}
-        onPointerMove={(e) => {
-          engineRef.current?.handlePointerMove(
-            e.clientX,
-            e.clientY,
-            pointerDownRef.current,
-          );
-        }}
-        onPointerUp={() => {
-          pointerDownRef.current = false;
-          engineRef.current?.handlePointerUp();
-        }}
-        onPointerCancel={() => {
-          pointerDownRef.current = false;
-          engineRef.current?.handlePointerUp();
-        }}
-        onWheel={(e) => {
-          if (phaseRef.current !== 'playing') return;
-          engineRef.current?.adjustZoom(e.deltaY < 0 ? 0.1 : -0.1);
-        }}
-        className="block w-full h-full cursor-pointer touch-none"
-      />
-
-      {phase === 'title' && (
-        <TitleScreen
-          onStart={startGame}
-          hasSavedProgress={initialRef.current.hasSaved}
+    <MotionConfig reducedMotion="user">
+      <main className="relative w-screen h-screen overflow-hidden bg-[#162419]">
+        <canvas
+          ref={canvasRef}
+          data-testid="game-canvas"
+          onPointerDown={(e) => {
+            pointerDownRef.current = true;
+            engineRef.current?.handlePointerDown(e.clientX, e.clientY);
+          }}
+          onPointerMove={(e) => {
+            engineRef.current?.handlePointerMove(
+              e.clientX,
+              e.clientY,
+              pointerDownRef.current,
+            );
+          }}
+          onPointerUp={() => {
+            pointerDownRef.current = false;
+            engineRef.current?.handlePointerUp();
+          }}
+          onPointerCancel={() => {
+            pointerDownRef.current = false;
+            engineRef.current?.handlePointerUp();
+          }}
+          onWheel={(e) => {
+            if (phaseRef.current !== 'playing') return;
+            engineRef.current?.adjustZoom(e.deltaY < 0 ? 0.1 : -0.1);
+          }}
+          className="block w-full h-full cursor-pointer touch-none"
         />
-      )}
 
-      {phase !== 'title' && (
-        <HudOverlay
-          hud={hud}
-          tabBadges={tabBadges}
-          activeTab={activeTab}
-          onToggleTab={handleToggleTab}
-          onOpenMapTab={handleOpenMapTab}
-          onOpenRoboPanel={handleOpenRoboPanel}
-          onConvert={() => engineRef.current?.startConversion()}
-          onPause={() => setPhase((p) => (p === 'playing' ? 'paused' : 'playing'))}
-          muted={save.muted}
-          onToggleMute={() =>
-            updateSave((prev) => ({ ...prev, muted: !prev.muted }))
-          }
-          onUseHotbarSlot={(slot) => engineRef.current?.useHotbarSlot(slot)}
-          onInteractNearby={() => engineRef.current?.interactNearby()}
-          onSetZoomScale={(z) => engineRef.current?.setZoomScale(z)}
-          inspectEntity={inspectEntity}
-          onCloseInspectEntity={() => setInspectEntity(null)}
-          draggingAssignableItem={draggingAssignableItem}
-          onAssignHotbarSlot={handleAssignHotbarSlot}
-        />
-      )}
+        <AnimatePresence>
+          {phase === 'title' && (
+            <TitleScreen
+              key="title-screen"
+              onStart={startGame}
+              hasSavedProgress={initialRef.current.hasSaved}
+            />
+          )}
+        </AnimatePresence>
 
-      {phase === 'playing' && activeTab && (
-        <WorkshopDrawer
-          tab={activeTab}
-          save={save}
-          tabBadges={tabBadges}
-          currentFieldId={hud.fieldId}
-          playerWorldPos={hud.playerWorldPos}
-          rogueHint={hud.rogueHint}
-          hud={hud}
-          openRoboSectionTrigger={openRoboSectionTrigger}
-          selectedBeeUid={selectedBeeUid}
-          onSelectBeeUid={setSelectedBeeUid}
-          swapSourceUid={swapSourceUid}
-          onSetSwapSourceUid={setSwapSourceUid}
-          replaceSelectedSlot={replaceSelectedSlot}
-          onSetReplaceSelectedSlot={setReplaceSelectedSlot}
-          onClose={() => setActiveTab(null)}
-          onSwitchTab={handleSwitchTab}
-          onBuyAndHatchEgg={handleBuyAndHatchEgg}
-          onHatchInventoryEgg={handleHatchInventoryEgg}
-          onBuyHiveSlot={handleBuyHiveSlot}
-          onBuyTreats={handleBuyTreats}
-          onBuyStarTreat={handleBuyStarTreat}
-          onSwapHiveBees={handleSwapHiveBees}
-          onMoveBeeToHiveSlot={handleMoveBeeToHiveSlot}
-          onDraggingAssignableChange={setDraggingAssignableItem}
-          onBuyOrEquipTool={handleBuyOrEquipTool}
-          onBuyOrEquipBackpack={handleBuyOrEquipBackpack}
-          onBuyOrEquipSprinkler={handleBuyOrEquipSprinkler}
-          onBuyOrEquipMask={handleBuyOrEquipMask}
-          onBuyOrEquipBoots={handleBuyOrEquipBoots}
-          onBuyOrEquipBelt={handleBuyOrEquipBelt}
-          onBuyOrEquipGuard={handleBuyOrEquipGuard}
-          onForgeAmulet={handleForgeAmulet}
-          onBuyConsumable={handleBuyConsumable}
-          onBuySpecialItem={handleBuySpecialItem}
-          onBuyPlanter={handleBuyPlanter}
-          onPlantPlanter={handlePlantPlanter}
-          onHarvestPlanter={handleHarvestPlanter}
-          onReclaimPlanter={handleReclaimPlanter}
-          onStartBlenderCraft={handleStartBlenderCraft}
-          onCollectBlenderCraft={handleCollectBlenderCraft}
-          onSpeedUpBlender={handleSpeedUpBlender}
-          onUseBoostItem={handleUseBoostItem}
-          onAssignHotbarSlot={handleAssignHotbarSlot}
-          onSwapHotbarSlots={handleSwapHotbarSlots}
-          onTeleportToField={handleTeleportToField}
-          onTeleportToHive={handleTeleportToHive}
-          onPlantMagicBean={handlePlantMagicBean}
-          onStartHoneystorm={handleStartHoneystorm}
-          onStartStickBug={handleStartStickBug}
-          onStartMeteorShower={handleStartMeteorShower}
-          onStartGumdropRain={handleStartGumdropRain}
-          onOpenMemoryMatch={handleOpenMemoryMatch}
-          onClaimFreeAntPass={handleClaimFreeAntPass}
-          onBuyAntPass={handleBuyAntPass}
-          onStartAntChallenge={handleStartAntChallenge}
-          onBuyBeequip={handleBuyBeequip}
-          onBuyWax={handleBuyWax}
-          onEquipBeequip={handleEquipBeequip}
-          onUnequipBeequip={handleUnequipBeequip}
-          onApplyWax={handleApplyWax}
-          onClaimBadge={handleClaimBadge}
-          onClaimFreeRoboPass={handleClaimFreeRoboPass}
-          onBuyRoboPass={handleBuyRoboPass}
-          onStartRoboChallenge={handleStartRoboChallenge}
-          onBuyRoboUpgrade={handleBuyRoboUpgrade}
-          onSkipRoboUpgrade={handleSkipRoboUpgrade}
-          onRerollRoboUpgrades={handleRerollRoboUpgrades}
-          onAbandonRoboChallenge={handleAbandonRoboChallenge}
-          onBuyRoboDrive={handleBuyRoboDrive}
-          onUnlockDigitalBee={handleUnlockDigitalBee}
-          onEnhanceDigitalBee={handleEnhanceDigitalBee}
-          onStackSticker={handleStackSticker}
-          onBuySticker={handleBuySticker}
-          onClaimMetaMilestone={handleClaimMetaMilestone}
-        />
-      )}
-
-      {phase === 'playing' &&
-        selectedBeeUid &&
-        !hatchResult &&
-        !pendingAmuletDrop &&
-        !memoryMatchSession && (
-          <BeeInspectorPanel
-            save={save}
-            beeUid={selectedBeeUid}
-            swapSourceUid={swapSourceUid}
-            replaceSelectedSlot={replaceSelectedSlot}
-            onSetReplaceSelectedSlot={setReplaceSelectedSlot}
-            onStartSwap={(uid) => {
-              setSwapSourceUid((prev) => (prev === uid ? null : uid));
-              setActiveTab('swarm');
-            }}
-            onFeedBee={handleFeedBee}
-            onGiveStarTreat={handleGiveStarTreat}
-            onHatchInventoryEgg={handleHatchInventoryEgg}
-            onTransformBeeWithJelly={handleTransformBeeWithJelly}
-            onAutoTransformBeeWithJelly={handleAutoTransformBeeWithJelly}
-            onFeedNeonberry={handleFeedNeonberry}
-            onFeedBitterberry={handleFeedBitterberry}
-            onEquipBeequip={handleEquipBeequip}
-            onUnequipBeequip={handleUnequipBeequip}
-            onApplyWax={handleApplyWax}
-            onClose={() => setSelectedBeeUid(null)}
+        {phase !== 'title' && (
+          <HudOverlay
+            hud={hud}
+            tabBadges={tabBadges}
+            activeTab={activeTab}
+            onToggleTab={handleToggleTab}
+            onOpenMapTab={handleOpenMapTab}
+            onOpenRoboPanel={handleOpenRoboPanel}
+            onConvert={() => engineRef.current?.startConversion()}
+            onPause={() => setPhase((p) => (p === 'playing' ? 'paused' : 'playing'))}
+            muted={save.muted}
+            onToggleMute={() =>
+              updateSave((prev) => ({ ...prev, muted: !prev.muted }))
+            }
+            onUseHotbarSlot={(slot) => engineRef.current?.useHotbarSlot(slot)}
+            onInteractNearby={() => engineRef.current?.interactNearby()}
+            onSetZoomScale={(z) => engineRef.current?.setZoomScale(z)}
+            inspectEntity={inspectEntity}
+            onCloseInspectEntity={() => setInspectEntity(null)}
+            draggingAssignableItem={draggingAssignableItem}
+            onAssignHotbarSlot={handleAssignHotbarSlot}
           />
         )}
 
-      {phase === 'playing' && hatchResult && (
-        <EggHatchModal
-          result={hatchResult}
-          onClose={() => setHatchResult(null)}
-        />
-      )}
+        <AnimatePresence>
+          {phase === 'playing' && activeTab && (
+            <WorkshopDrawer
+              key="workshop-drawer"
+              tab={activeTab}
+              save={save}
+              tabBadges={tabBadges}
+              currentFieldId={hud.fieldId}
+              playerWorldPos={hud.playerWorldPos}
+              rogueHint={hud.rogueHint}
+              hud={hud}
+              openRoboSectionTrigger={openRoboSectionTrigger}
+              selectedBeeUid={selectedBeeUid}
+              onSelectBeeUid={setSelectedBeeUid}
+              swapSourceUid={swapSourceUid}
+              onSetSwapSourceUid={setSwapSourceUid}
+              replaceSelectedSlot={replaceSelectedSlot}
+              onSetReplaceSelectedSlot={setReplaceSelectedSlot}
+              onClose={() => setActiveTab(null)}
+              onSwitchTab={handleSwitchTab}
+              onBuyAndHatchEgg={handleBuyAndHatchEgg}
+              onHatchInventoryEgg={handleHatchInventoryEgg}
+              onBuyHiveSlot={handleBuyHiveSlot}
+              onBuyTreats={handleBuyTreats}
+              onBuyStarTreat={handleBuyStarTreat}
+              onSwapHiveBees={handleSwapHiveBees}
+              onMoveBeeToHiveSlot={handleMoveBeeToHiveSlot}
+              onDraggingAssignableChange={setDraggingAssignableItem}
+              onBuyOrEquipTool={handleBuyOrEquipTool}
+              onBuyOrEquipBackpack={handleBuyOrEquipBackpack}
+              onBuyOrEquipSprinkler={handleBuyOrEquipSprinkler}
+              onBuyOrEquipMask={handleBuyOrEquipMask}
+              onBuyOrEquipBoots={handleBuyOrEquipBoots}
+              onBuyOrEquipBelt={handleBuyOrEquipBelt}
+              onBuyOrEquipGuard={handleBuyOrEquipGuard}
+              onForgeAmulet={handleForgeAmulet}
+              onBuyConsumable={handleBuyConsumable}
+              onBuySpecialItem={handleBuySpecialItem}
+              onBuyPlanter={handleBuyPlanter}
+              onPlantPlanter={handlePlantPlanter}
+              onHarvestPlanter={handleHarvestPlanter}
+              onReclaimPlanter={handleReclaimPlanter}
+              onStartBlenderCraft={handleStartBlenderCraft}
+              onCollectBlenderCraft={handleCollectBlenderCraft}
+              onSpeedUpBlender={handleSpeedUpBlender}
+              onUseBoostItem={handleUseBoostItem}
+              onAssignHotbarSlot={handleAssignHotbarSlot}
+              onSwapHotbarSlots={handleSwapHotbarSlots}
+              onTeleportToField={handleTeleportToField}
+              onTeleportToHive={handleTeleportToHive}
+              onPlantMagicBean={handlePlantMagicBean}
+              onStartHoneystorm={handleStartHoneystorm}
+              onStartStickBug={handleStartStickBug}
+              onStartMeteorShower={handleStartMeteorShower}
+              onStartGumdropRain={handleStartGumdropRain}
+              onOpenMemoryMatch={handleOpenMemoryMatch}
+              onClaimFreeAntPass={handleClaimFreeAntPass}
+              onBuyAntPass={handleBuyAntPass}
+              onStartAntChallenge={handleStartAntChallenge}
+              onBuyBeequip={handleBuyBeequip}
+              onBuyWax={handleBuyWax}
+              onEquipBeequip={handleEquipBeequip}
+              onUnequipBeequip={handleUnequipBeequip}
+              onApplyWax={handleApplyWax}
+              onClaimBadge={handleClaimBadge}
+              onClaimFreeRoboPass={handleClaimFreeRoboPass}
+              onBuyRoboPass={handleBuyRoboPass}
+              onStartRoboChallenge={handleStartRoboChallenge}
+              onBuyRoboUpgrade={handleBuyRoboUpgrade}
+              onSkipRoboUpgrade={handleSkipRoboUpgrade}
+              onRerollRoboUpgrades={handleRerollRoboUpgrades}
+              onAbandonRoboChallenge={handleAbandonRoboChallenge}
+              onBuyRoboDrive={handleBuyRoboDrive}
+              onUnlockDigitalBee={handleUnlockDigitalBee}
+              onEnhanceDigitalBee={handleEnhanceDigitalBee}
+              onStackSticker={handleStackSticker}
+              onBuySticker={handleBuySticker}
+              onClaimMetaMilestone={handleClaimMetaMilestone}
+            />
+          )}
+        </AnimatePresence>
 
-      {phase === 'playing' && pendingAmuletDrop && !hatchResult && (
-        <AmuletDropModal
-          offer={pendingAmuletDrop}
-          onEquipNew={() => handleResolveBossAmuletDrop('equip')}
-          onKeepOld={() => handleResolveBossAmuletDrop('keep_old')}
-        />
-      )}
+        <AnimatePresence>
+          {phase === 'playing' &&
+            selectedBeeUid &&
+            !hatchResult &&
+            !pendingAmuletDrop &&
+            !memoryMatchSession && (
+              <BeeInspectorPanel
+                key="bee-inspector-panel"
+                save={save}
+                beeUid={selectedBeeUid}
+                swapSourceUid={swapSourceUid}
+                replaceSelectedSlot={replaceSelectedSlot}
+                onSetReplaceSelectedSlot={setReplaceSelectedSlot}
+                onStartSwap={(uid) => {
+                  setSwapSourceUid((prev) => (prev === uid ? null : uid));
+                  setActiveTab('swarm');
+                }}
+                onFeedBee={handleFeedBee}
+                onGiveStarTreat={handleGiveStarTreat}
+                onHatchInventoryEgg={handleHatchInventoryEgg}
+                onTransformBeeWithJelly={handleTransformBeeWithJelly}
+                onAutoTransformBeeWithJelly={handleAutoTransformBeeWithJelly}
+                onFeedNeonberry={handleFeedNeonberry}
+                onFeedBitterberry={handleFeedBitterberry}
+                onEquipBeequip={handleEquipBeequip}
+                onUnequipBeequip={handleUnequipBeequip}
+                onApplyWax={handleApplyWax}
+                onClose={() => setSelectedBeeUid(null)}
+              />
+            )}
+        </AnimatePresence>
 
-      {phase === 'playing' && showBlenderModal && (
-        <BlenderModal
-          save={save}
-          hudBlenderQueue={hud.blenderQueue}
-          onStartCraft={handleStartBlenderCraft}
-          onCollectCraft={handleCollectBlenderCraft}
-          onSpeedUpCraft={handleSpeedUpBlender}
-          onClose={() => setShowBlenderModal(false)}
-        />
-      )}
+        <AnimatePresence>
+          {phase === 'playing' && hatchResult && (
+            <EggHatchModal
+              key="egg-hatch-modal"
+              result={hatchResult}
+              onClose={() => setHatchResult(null)}
+            />
+          )}
+        </AnimatePresence>
 
-      {phase === 'playing' && memoryMatchSession && (
-        <MemoryMatchModal
-          tierId={memoryMatchSession.tierId}
-          cards={memoryMatchSession.cards}
-          onComplete={handleCompleteMemoryMatch}
-          onClose={() => setMemoryMatchSession(null)}
-        />
-      )}
+        <AnimatePresence>
+          {phase === 'playing' && pendingAmuletDrop && !hatchResult && (
+            <AmuletDropModal
+              key="amulet-drop-modal"
+              offer={pendingAmuletDrop}
+              onEquipNew={() => handleResolveBossAmuletDrop('equip')}
+              onKeepOld={() => handleResolveBossAmuletDrop('keep_old')}
+            />
+          )}
+        </AnimatePresence>
 
-      {phase === 'paused' && (
-        <PauseModal
-          save={save}
-          onResume={() => setPhase('playing')}
-          onTitle={() => {
-            setActiveTab(null);
-            setSelectedBeeUid(null);
-            setSwapSourceUid(null);
-            setInspectEntity(null);
-            setPhase('title');
-          }}
-          onReset={handleResetProgress}
-          onToggleMute={() =>
-            updateSave((prev) => ({ ...prev, muted: !prev.muted }))
-          }
-          onToggleScreenShake={() =>
-            updateSave((prev) => ({
-              ...prev,
-              screenShake: prev.screenShake === false,
-            }))
-          }
-          onToggleClickToMove={() =>
-            updateSave((prev) => ({
-              ...prev,
-              clickToMove: !prev.clickToMove,
-            }))
-          }
-          onManualSave={handleManualSave}
-          onImportSave={handleImportSave}
-        />
-      )}
-    </main>
+        <AnimatePresence>
+          {phase === 'playing' && showBlenderModal && (
+            <BlenderModal
+              key="blender-modal"
+              save={save}
+              hudBlenderQueue={hud.blenderQueue}
+              onStartCraft={handleStartBlenderCraft}
+              onCollectCraft={handleCollectBlenderCraft}
+              onSpeedUpCraft={handleSpeedUpBlender}
+              onClose={() => setShowBlenderModal(false)}
+            />
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {phase === 'playing' && memoryMatchSession && (
+            <MemoryMatchModal
+              key="memory-match-modal"
+              tierId={memoryMatchSession.tierId}
+              cards={memoryMatchSession.cards}
+              onComplete={handleCompleteMemoryMatch}
+              onClose={() => setMemoryMatchSession(null)}
+            />
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {phase === 'paused' && (
+            <PauseModal
+              key="pause-modal"
+              save={save}
+              onResume={() => setPhase('playing')}
+              onTitle={() => {
+                setActiveTab(null);
+                setSelectedBeeUid(null);
+                setSwapSourceUid(null);
+                setInspectEntity(null);
+                setPhase('title');
+              }}
+              onReset={handleResetProgress}
+              onToggleMute={() =>
+                updateSave((prev) => ({ ...prev, muted: !prev.muted }))
+              }
+              onToggleScreenShake={() =>
+                updateSave((prev) => ({
+                  ...prev,
+                  screenShake: prev.screenShake === false,
+                }))
+              }
+              onToggleClickToMove={() =>
+                updateSave((prev) => ({
+                  ...prev,
+                  clickToMove: !prev.clickToMove,
+                }))
+              }
+              onManualSave={handleManualSave}
+              onImportSave={handleImportSave}
+            />
+          )}
+        </AnimatePresence>
+      </main>
+    </MotionConfig>
   );
 }

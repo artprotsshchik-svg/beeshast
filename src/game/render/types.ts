@@ -6,10 +6,13 @@ import type {
   BossKind,
   FieldId,
   FlowerSpecialType,
+  FlowerStyle,
   MobKind,
+  PlacedSprinkler,
   PollenColor,
   RoboMobKind,
   SproutTierId,
+  ToolDef,
   ToolZoneShape,
 } from '../types';
 
@@ -27,10 +30,21 @@ export type FloatGroupKey =
   | 'pollen_red'
   | 'honey';
 
+export type FlowerPhase =
+  | 'full'
+  | 'mid'
+  | 'low'
+  | 'empty'
+  | 'sprout'
+  | 'bud'
+  | 'bloomPop';
+
 export interface FlowerEntity {
   key: string;
   id: number;
   fieldId: FieldId;
+  style: FlowerStyle;
+  tier: 0 | 1 | 2;
   pollenColor: PollenColor;
   x: number;
   y: number;
@@ -46,6 +60,32 @@ export interface FlowerEntity {
   wiltedKey: string;
   drawSize: number;
   bounce: number;
+  bloomPop: number;
+}
+
+export interface FlowerToolHighlight {
+  active: boolean;
+  playerX: number;
+  playerY: number;
+  lookAngle: number;
+  tool: ToolDef;
+  backpackFull: boolean;
+}
+
+export interface FlowerRenderCtx {
+  ctx: CanvasRenderingContext2D;
+  activeFlowers: FlowerEntity[];
+  sprites: Map<string, HTMLCanvasElement>;
+  viewMinX: number;
+  viewMaxX: number;
+  viewMinY: number;
+  viewMaxY: number;
+  playerY: number;
+  elapsedSec: number;
+  drawPlayerFn: () => void;
+  placedSprinklers?: PlacedSprinkler[];
+  boostedFieldIds?: Set<FieldId>;
+  toolHighlight?: FlowerToolHighlight;
 }
 
 export interface WorldChunk {

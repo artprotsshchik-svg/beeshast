@@ -19,7 +19,7 @@
 - [x] D2 — Плантеры (проверка и расширение существующих planters: бонус пыльцы поля `getPlanterFieldBonusMult`, возврат `reclaimPlanter`, выбор открытого поля в UI, подсказка `[E]` в `HudOverlay` и помощь пчёл в росте)
 - [x] D3 — Блендер в мире на площади улья + модалка BlenderModal + craftRecipe (`BLENDER_STATION_POS`, `drawBlenderStation`, подсказка/клик `[E]`, `BlenderModal`, экспорт `craftRecipe`)
 - [x] D4 — Стикеры (расширение существующих stickers: покупка в Магазин → Товары за билеты: `STICKER_TICKET_COST_BY_RARITY`, `getStickerTicketPrice`, `buyStickerWithTickets` и витрина в `Магазин → Товары`)
-- [ ] E1 — Расширение карты (WORLD_HALF_SIZE ×~1.25, поля/боссы/мобы/дороги) + тесты
+- [x] E1 — Расширение карты (`WORLD_HALF_SIZE = 5400`, центры всех 17 полей, 7 боссов, `WIND_SHRINE_POS` и `ROAD_SEGMENTS` раздвинуты ×1.25 при сохранении `HIVE_PLAZA`, размеров полей и ширины дорог, обновлены биомные пороги декора и тесты границ/дорог)
 
 ## Реестр
 *(обновляется по мере выполнения подпунктов)*
@@ -41,6 +41,7 @@
 - `getPlanterFieldBonusMult`, `reclaimPlanter`, `HudSnapshot.nearReadyPlanter`, кнопка сбора `[E]` и удалённая посадка/снятие в `WorkshopDrawer` → `src/game/systems/planters.ts`, `src/game/types.ts`, `src/game/engine.ts`, `src/components/HudOverlay.tsx`, `src/components/WorkshopDrawer.tsx`, `src/App.tsx`, `src/game/logic.test.ts` → плантаторы дают пассивный бонус пыльцы поля, ускоряются от сбора пчёл и могут сниматься или высаживаться на свободное поле.
 - `BLENDER_STATION_POS`, `craftRecipe`, `drawBlenderStation`, `HudSnapshot.nearBlender`, `BlenderModal` → `src/game/catalog/constants.ts`, `src/game/systems/crafting.ts`, `src/game/render/world.ts`, `src/game/types.ts`, `src/game/engine.ts`, `src/components/HudOverlay.tsx`, `src/components/BlenderModal.tsx`, `src/App.tsx`, `src/game/logic.test.ts` → интерактивная станция блендера на площади улья с крафтом и сбором по `[E]`/клику.
 - `STICKER_TICKET_COST_BY_RARITY`, `getStickerTicketPrice`, `buyStickerWithTickets`, витрина стикеров в `Магазин → Товары` → `src/game/catalog/stickers.ts`, `src/game/systems/stickers.ts`, `src/game/types.ts`, `src/components/WorkshopDrawer.tsx`, `src/App.tsx`, `src/game/logic.test.ts` → покупка любых коллекционных стикеров за билеты напрямую из вкладки «Товары».
+- `WORLD_HALF_SIZE = 5400`, масштабирование ×1.25 центров `FIELDS`, `BOSSES`, `WIND_SHRINE_POS`, `ROAD_SEGMENTS` (без растяжения ширины дорог и с сохранением `HIVE_PLAZA`), обновление `isClearDecorSpot`/биомных порогов (`-2190`/`1375`) и теста границ/пересечений дорог → `src/game/catalog/constants.ts`, `src/game/catalog/world.ts`, `src/game/catalog/entities.ts`, `src/game/catalog/windShrine.ts`, `src/game/render/world.ts`, `src/game/logic.test.ts`.
 
 ## Допущения
 1. В проекте уже реализованы `SAVE_VERSION = 10`, скрипт `"test": "tsx --test src/game/logic.test.ts"` в `package.json`, а также системы амулетов, плантаторов, блендера и стикеров (`src/game/systems/{amulets,planters,crafting,stickers}.ts`). Согласно правилу не ломать сейвы и расширять существующие модули, текущая `SAVE_VERSION = 10` сохраняется, а задачи D1–D4 будут расширять уже имеющиеся модули и UI.

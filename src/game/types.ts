@@ -1405,6 +1405,7 @@ export interface HudSnapshot {
   pollen: number;
   tickets: number;
   capacity: number;
+  backpackId?: BackpackId;
   backpackName: string;
   isBackpackFull: boolean;
   inHiveZone: boolean;
@@ -1536,6 +1537,14 @@ export interface HudSnapshot {
   } | null;
   antPassCount?: number;
   readyEventsCount?: number;
+  debugStats?: {
+    fps: number;
+    frameMs: number;
+    spriteCount: number;
+    chunkCount: number;
+    beeCount: number;
+    mobCount: number;
+  } | null;
 }
 
 export interface MasteryBonuses {

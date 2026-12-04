@@ -9,7 +9,9 @@ import {
   HIVE_PLAZA,
   PLAYER_BASE_SPEED,
   PLAYER_SWING_YIELD_MULT,
+  WIND_SHRINE_POS,
 } from './catalog';
+import { ROAD_SEGMENTS } from './render/world';
 import type { GameSaveState } from './types';
 import {
   addColoredPollenBatch,
@@ -583,10 +585,10 @@ test('world contains all 17 BSS fields inside 5120x5120 map without overlaps and
   assert.equal(getField('cactus').dominantColor, 'mixed');
   assert.equal(getField('cactus').requiredBees, 15);
 
-  assert.equal(getFieldAt(0, 760)?.id, 'dandelion');
-  assert.equal(getFieldAt(-1620, -2640)?.id, 'cactus');
-  assert.equal(getFieldAt(-2520, 2760)?.id, 'coconut');
-  assert.equal(getFieldAt(1520, -3100)?.id, 'pepper');
+  assert.equal(getFieldAt(0, 950)?.id, 'dandelion');
+  assert.equal(getFieldAt(-2025, -3300)?.id, 'cactus');
+  assert.equal(getFieldAt(-3150, 3450)?.id, 'coconut');
+  assert.equal(getFieldAt(1900, -3875)?.id, 'pepper');
 
   // Verify every field stays strictly inside WORLD_HALF_SIZE and no two fields overlap
   for (let i = 0; i < FIELDS.length; i++) {
@@ -3010,5 +3012,40 @@ test('D4 sticker shop buys stickers with tickets and feeds into Sticker Stack bo
   assert.equal(stacked.ok, true);
   assert.equal(isStickerStacked(stacked.state, 'diamond_crown'), true);
 });
+
+test('E1 expanded world keeps HIVE_PLAZA centered, unstretched road widths, and valid field/boss/road bounds', () => {
+  assert.equal(WORLD_HALF_SIZE, 5400);
+  assert.equal(HIVE_PLAZA.cx, 0);
+  assert.equal(HIVE_PLAZA.cy, -120);
+  assert.ok(Math.abs(WIND_SHRINE_POS.x) <= WORLD_HALF_SIZE - 100);
+  assert.ok(Math.abs(WIND_SHRINE_POS.y) <= WORLD_HALF_SIZE - 100);
+
+  for (const boss of BOSSES) {
+    assert.ok(Math.abs(boss.x) <= WORLD_HALF_SIZE - 100, `boss ${boss.kind} x out of bounds`);
+    assert.ok(Math.abs(boss.y) <= WORLD_HALF_SIZE - 100, `boss ${boss.kind} y out of bounds`);
+  }
+
+  for (let idx = 0; idx < ROAD_SEGMENTS.length; idx++) {
+    const r = ROAD_SEGMENTS[idx];
+    const w = r.x2 - r.x1;
+    const h = r.y2 - r.y1;
+    assert.ok(w > 0 && h > 0, `road ${idx} has non-positive dimensions`);
+    assert.ok(Math.min(w, h) <= 112, `road ${idx} minor width ${Math.min(w, h)} exceeds unstretched 112px`);
+    assert.ok(r.x1 >= -WORLD_HALF_SIZE + 80 && r.x2 <= WORLD_HALF_SIZE - 80, `road ${idx} X out of bounds`);
+    assert.ok(r.y1 >= -WORLD_HALF_SIZE + 80 && r.y2 <= WORLD_HALF_SIZE - 80, `road ${idx} Y out of bounds`);
+
+    for (const f of FIELDS) {
+      const ix = Math.min(r.x2, f.cx + f.halfW) - Math.max(r.x1, f.cx - f.halfW);
+      const iy = Math.min(r.y2, f.cy + f.halfH) - Math.max(r.y1, f.cy - f.halfH);
+      if (ix > 0 && iy > 0) {
+        assert.ok(
+          Math.min(ix, iy) <= 20,
+          `road ${idx} overlaps field ${f.id} interior by ${Math.min(ix, iy)}px`,
+        );
+      }
+    }
+  }
+});
+
 
 

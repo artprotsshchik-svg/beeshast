@@ -100,6 +100,7 @@ import {
   drawMobs,
   drawPlayer,
   drawRoboMobs,
+  getCharacterSpriteCacheStats,
   getEntityInfoHotspots,
   getHiveCellWorldPosition,
 } from './render/characters';
@@ -278,6 +279,7 @@ export class SwarmCanvasEngine {
   private fieldCheckAccum = 0;
 
   private flowerSprites: Map<string, HTMLCanvasElement>;
+  private boostedFieldsCache = new Set<FieldId>();
 
   private particles: Particle[] = [];
   private particleCursor = 0;
@@ -300,6 +302,14 @@ export class SwarmCanvasEngine {
   private lastHudKey = '';
   private resizeObserver: ResizeObserver | null = null;
   private started = false;
+  private readonly isDebugMode =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('debug') === '1';
+  private debugFpsAccum = 0;
+  private debugFrames = 0;
+  private debugCpuAccum = 0;
+  private debugFps = 60;
+  private debugFrameMs = 0;
 
   constructor(canvas: HTMLCanvasElement, callbacks: EngineCallbacks) {
     this.canvas = canvas;
@@ -699,9 +709,11 @@ export class SwarmCanvasEngine {
                 );
                 f.pollen = f.maxPollen;
                 f.layers = f.maxLayers;
+                f.bloomPop = 1.0;
               } else {
                 f.pollen = 0;
                 f.layers = 0;
+                f.bloomPop = 0;
                 f.regrowTimer = hc.until - this.elapsedSec;
               }
             }
@@ -827,6 +839,8 @@ export class SwarmCanvasEngine {
           key: fKey,
           id: this.nextEntityId++,
           fieldId: field.id,
+          style: specialType === 'golden' ? 'dandelion' : style,
+          tier: kind as 0 | 1 | 2,
           pollenColor,
           x: fx,
           y: fy,
@@ -842,6 +856,7 @@ export class SwarmCanvasEngine {
           wiltedKey,
           drawSize: baseDraw,
           bounce: 0,
+          bloomPop: 0,
         });
         idx++;
       }
@@ -939,8 +954,26 @@ export class SwarmCanvasEngine {
     }
 
     this.renderedPausedFrame = false;
-    this.update(dt);
-    this.render();
+    if (this.isDebugMode) {
+      const cpuStart = performance.now();
+      this.update(dt);
+      this.render();
+      const cpuMs = performance.now() - cpuStart;
+      this.debugFpsAccum += Math.max(0.001, rawDt);
+      this.debugCpuAccum += cpuMs;
+      this.debugFrames += 1;
+      if (this.debugFpsAccum >= 0.4) {
+        this.debugFps = Math.max(1, Math.round(this.debugFrames / this.debugFpsAccum));
+        this.debugFrameMs = Math.round((this.debugCpuAccum / this.debugFrames) * 10) / 10;
+        this.debugFpsAccum = 0;
+        this.debugCpuAccum = 0;
+        this.debugFrames = 0;
+        this.emitHudSnapshot();
+      }
+    } else {
+      this.update(dt);
+      this.render();
+    }
     this.rafId = requestAnimationFrame(this.tick);
   };
 
@@ -1428,6 +1461,9 @@ export class SwarmCanvasEngine {
       if (f.bounce > 0) {
         f.bounce = Math.max(0, f.bounce - dt * 5.2);
       }
+      if (f.bloomPop > 0) {
+        f.bloomPop = Math.max(0, f.bloomPop - dt * 2.8);
+      }
       if (f.pollen <= 0 && f.regrowTimer > 0) {
         const regrowBoost = this.sprinklerCtrl.getRegrowBoostAt(f.fieldId, f.x, f.y);
         const cloudBoost =
@@ -1443,6 +1479,7 @@ export class SwarmCanvasEngine {
           );
           f.pollen = f.maxPollen;
           f.layers = f.maxLayers;
+          f.bloomPop = 1.0;
         }
       }
     }
@@ -2907,9 +2944,23 @@ export class SwarmCanvasEngine {
 
     const eventsKey = `${activeSproutSnap ? `${activeSproutSnap.tierId}:${activeSproutSnap.pollenRemaining}:${activeSproutSnap.remainingSec}` : 'no'}|hs:${honeystormRemainingSec}/${honeystormCooldownSec}|sb:${stickBugSnap ? `${stickBugSnap.hp}:${stickBugSnap.totalDamage}:${stickBugSnap.remainingSec}:${stickBugSnap.totemsAlive}` : `cd${stickBugCooldownSec}`}|mb:${magicBeanCount}|bl:${blenderKey}:nb:${this.nearBlender ? 1 : 0}|rc:${roboKey}|cg:${cogs}|rp:${roboPassCount}|st:${stickerBonuses.stackedCount}/${stickerBonuses.totalOwnedCount}|${windKey}|${phase7EventsKey}`;
 
+    const debugStats = this.isDebugMode
+      ? {
+          fps: this.debugFps,
+          frameMs: this.debugFrameMs,
+          spriteCount: getCharacterSpriteCacheStats().total + this.flowerSprites.size,
+          chunkCount: this.visibleChunks.length,
+          beeCount: this.swarmCtrl.beeActors.length,
+          mobCount: this.mobBossCtrl.mobs.filter((m) => m.hp > 0).length,
+        }
+      : null;
+    const debugKey = debugStats
+      ? `|dbg:${debugStats.fps}:${debugStats.frameMs}:${debugStats.spriteCount}:${debugStats.chunkCount}:${debugStats.mobCount}`
+      : '';
+
     const pColor = this.backpackPollenColors;
     const hotbarKey = hotbarSlots.map((id) => `${id}:${hotbarCounts[id]}`).join(',');
-    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${save.tickets}|${tool.id}|${save.guardId ?? 'noguard'}|${save.sprinklerId ?? 'none'}:${this.sprinklerCtrl.placedSprinklers.length}|${Math.round(this.mobBossCtrl.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|z:${this.userZoomScale.toFixed(2)}|sb:${this.selectedBeeUid ?? ''}|${buffKey}|${bannerKey}|${bossKey}|${rogueKey}|${hotbarKey}|${nectarKey}|${plantersKey}|${eventsKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}`;
+    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${backpack.id}|${save.tickets}|${tool.id}|${save.guardId ?? 'noguard'}|${save.sprinklerId ?? 'none'}:${this.sprinklerCtrl.placedSprinklers.length}|${Math.round(this.mobBossCtrl.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|z:${this.userZoomScale.toFixed(2)}|sb:${this.selectedBeeUid ?? ''}|${buffKey}|${bannerKey}|${bossKey}|${rogueKey}|${hotbarKey}|${nectarKey}|${plantersKey}|${eventsKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}${debugKey}`;
     if (key === this.lastHudKey) return;
     this.lastHudKey = key;
 
@@ -2918,6 +2969,7 @@ export class SwarmCanvasEngine {
       pollen: save.pollen,
       tickets: save.tickets,
       capacity,
+      backpackId: backpack.id,
       backpackName: backpack.name,
       isBackpackFull: full,
       inHiveZone,
@@ -2992,6 +3044,7 @@ export class SwarmCanvasEngine {
       antChallenge: antChallengeSnap,
       antPassCount,
       readyEventsCount,
+      debugStats,
     });
   }
 
@@ -3118,17 +3171,39 @@ export class SwarmCanvasEngine {
       );
     }
 
-    drawVisibleFlowersAndPlayer(
+    this.boostedFieldsCache.clear();
+    if (getActiveBuffStacks(this.buffs, 'field_boost', this.elapsedSec) > 0) {
+      if (save.fieldBoosterFieldId) this.boostedFieldsCache.add(save.fieldBoosterFieldId);
+      if (save.fieldBoosterExtraFieldId) {
+        this.boostedFieldsCache.add(save.fieldBoosterExtraFieldId);
+      }
+    }
+    const activeWinds = getActiveFieldWindsList(save, Date.now());
+    for (let w = 0; w < activeWinds.length; w++) {
+      this.boostedFieldsCache.add(activeWinds[w].fieldId);
+    }
+
+    drawVisibleFlowersAndPlayer({
       ctx,
-      this.activeFlowers,
-      this.flowerSprites,
+      activeFlowers: this.activeFlowers,
+      sprites: this.flowerSprites,
       viewMinX,
       viewMaxX,
       viewMinY,
       viewMaxY,
-      this.playerY,
-      this.elapsedSec,
-      () =>
+      playerY: this.playerY,
+      elapsedSec: this.elapsedSec,
+      placedSprinklers: this.sprinklerCtrl.placedSprinklers,
+      boostedFieldIds: this.boostedFieldsCache,
+      toolHighlight: {
+        active: this.phase === 'playing' && !this.converting,
+        playerX: this.playerX,
+        playerY: this.playerY,
+        lookAngle: this.lookAngle,
+        tool: getCurrentTool(save),
+        backpackFull: isBackpackFull(save),
+      },
+      drawPlayerFn: () =>
         drawPlayer(
           ctx,
           save,
@@ -3148,7 +3223,7 @@ export class SwarmCanvasEngine {
           this.backpackPollenColors,
           this.playerAltitude,
         ),
-    );
+    });
 
     drawLockedFieldOverlays(
       ctx,

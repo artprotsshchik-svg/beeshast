@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import {
   X,
   Check,
@@ -77,12 +78,14 @@ import {
   getAntAmuletEligibleTier,
   getBadgeBonuses,
   getBadgeViews,
+  getBackpackCapacity,
   getBeequipScale,
   getBlenderSpeedMultiplier,
   getBlenderSpeedupTicketCost,
   getClaimableBadgesCount,
   getCogAmuletEligibleTier,
   getCollectionProgress,
+  getCurrentBackpack,
   getDigitalDriveBonuses,
   getHotbarSlots,
   getItemCount,
@@ -136,9 +139,11 @@ import type {
   WaxItemId,
 } from '../game/types';
 import {
+  AmuletSvgIcon,
   BackpackSvgIcon,
   BadgeMedalSvgIcon,
   BeeAvatarIcon,
+  BeequipSvgIcon,
   BeequipTabSvgIcon,
   BeltSvgIcon,
   BlenderTabSvgIcon,
@@ -146,7 +151,9 @@ import {
   CogIcon,
   GuardSvgIcon,
   HotbarItemSvgIcon,
+  ItemSvgIcon,
   MaskSvgIcon,
+  PlanterSvgIcon,
   PlanterTabSvgIcon,
   SprinklerSvgIcon,
   StickerSvgIcon,
@@ -156,6 +163,20 @@ import {
 } from './Icons';
 import { HivePanel } from './HivePanel';
 import { TAB_META, type WorkshopTab } from './HudOverlay';
+import {
+  Badge,
+  BUY_BTN_DISABLED,
+  BUY_BTN_READY,
+  Button,
+  Card,
+  Chip,
+  EQUIP_BTN,
+  EQUIPPED_BADGE,
+  ProgressBar,
+  SectionTitle,
+  StatRow,
+  type CardTone,
+} from './ui';
 import { WorldMapPanel } from './WorldMapPanel';
 
 interface WorkshopDrawerProps {
@@ -237,48 +258,33 @@ interface WorkshopDrawerProps {
 
 const RARITY_STYLES: Record<
   RarityTier,
-  { border: string; bg: string; labelColor: string }
+  { tone: CardTone; labelColor: string }
 > = {
   common: {
-    border: 'border-[#BFA882]',
-    bg: 'bg-[#F7EFE0]',
-    labelColor: 'text-[#4A3E31]',
+    tone: 'default',
+    labelColor: 'text-[#CDB68A]',
   },
   rare: {
-    border: 'border-sky-400',
-    bg: 'bg-[#E9F2F8]',
-    labelColor: 'text-[#0369A1]',
+    tone: 'info',
+    labelColor: 'text-[#4DB8FF]',
   },
   epic: {
-    border: 'border-amber-400',
-    bg: 'bg-[#F9ECCB]',
-    labelColor: 'text-[#8A4200]',
+    tone: 'gold',
+    labelColor: 'text-[#FFC83D]',
   },
   legendary: {
-    border: 'border-cyan-400',
-    bg: 'bg-[#E5F4F2]',
-    labelColor: 'text-[#0E7490]',
+    tone: 'info',
+    labelColor: 'text-[#75CAFF]',
   },
   mythic: {
-    border: 'border-purple-400',
-    bg: 'bg-[#F2E7F7]',
-    labelColor: 'text-[#6B21A8]',
+    tone: 'mythic',
+    labelColor: 'text-[#D58CFF]',
   },
   event: {
-    border: 'border-emerald-400',
-    bg: 'bg-[#E5F2DF]',
-    labelColor: 'text-[#046C4E]',
+    tone: 'success',
+    labelColor: 'text-[#3DDC6B]',
   },
 };
-
-const BUY_BTN_READY =
-  'px-3.5 py-2 rounded-xl bss-gloss bg-gradient-to-b from-[#FDE047] to-[#EA8C00] hover:brightness-105 active:translate-y-0.5 text-[#1A130C] border border-[#78350F] shadow-[0_2px_6px_rgba(245,158,11,0.28)] font-display font-bold text-[13px] font-num whitespace-nowrap shrink-0 cursor-pointer transition-[transform,filter] duration-150';
-const BUY_BTN_DISABLED =
-  'px-3.5 py-2 rounded-xl bg-[#DDD0B8] text-[#524434] border border-[#B8A382] font-display font-bold text-[13px] font-num whitespace-nowrap shrink-0 cursor-not-allowed';
-const EQUIP_BTN =
-  'px-3.5 py-2 rounded-xl bss-gloss bg-gradient-to-b from-[#16A34A] to-[#15803D] hover:brightness-105 active:translate-y-0.5 text-white border border-[#064E3B] shadow-[0_2px_6px_rgba(4,108,78,0.28)] font-display font-bold text-[13px] whitespace-nowrap shrink-0 cursor-pointer transition-[transform,filter] duration-150';
-const EQUIPPED_BADGE =
-  'px-3 py-1.5 rounded-xl bg-emerald-50 text-[#046C4E] border border-emerald-400 text-[13px] font-display font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1';
 
 type InventoryFilter = 'all' | 'boost' | 'craft' | 'bee' | 'egg_planter' | 'stickers';
 
@@ -484,37 +490,42 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
     Boolean(selectedBeeUid && save.bees.some((b) => b.uid === selectedBeeUid));
 
   return (
-    <aside
+    <motion.aside
+      initial={{ opacity: 0, x: -20 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -20 }}
+      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
       aria-label={titles[tab]}
       className={`fixed top-[92px] md:top-[102px] bottom-20 left-2.5 md:left-3.5 z-20 w-[calc(100%-20px)] ${
         hasSelectedInspector
           ? 'md:w-[calc(50%-18px)] lg:w-[min(740px,calc(100%-520px))] max-w-[740px]'
           : 'max-w-[760px]'
-      } sheet-shell rounded-2xl flex flex-col overflow-hidden pointer-events-auto text-[#1A130C]`}
+      } chunky-panel rounded-2xl flex flex-col overflow-hidden pointer-events-auto text-[#FFF4D6]`}
     >
-      {/* Classic BSS Dark Charcoal Header + Red Close Button */}
-      <div className="flex items-center justify-between px-5 py-3 bg-[#26201B] border-b border-black/50 text-white bss-gloss">
+      {/* Chunky Honeycomb Header + Red Close Button */}
+      <div className="chunky-header flex items-center justify-between px-5 py-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <h2 className="font-display font-extrabold text-base md:text-lg text-white hud-text-shadow tracking-tight">
+          <h2 className="font-display font-extrabold text-base md:text-lg text-[#FFF4D6] hud-text-shadow tracking-tight">
             {titles[tab]}
           </h2>
-          <span className="px-2.5 py-0.5 rounded-lg bg-black/45 border border-white/20 text-[13px] font-bold font-num text-[#FDE047] shrink-0">
+          <Badge tone="gold" size="md">
             {formatNum(save.honey)} мёда · {save.tickets} 🎫
-          </span>
+          </Badge>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="danger"
+          size="sm"
           onClick={onClose}
           aria-label="Закрыть панель"
-          className="w-8 h-8 flex items-center justify-center rounded-lg bg-gradient-to-b from-rose-500 to-red-600 hover:brightness-110 active:translate-y-0.5 border border-red-900 text-white cursor-pointer shrink-0 transition-[filter,transform] duration-150 shadow-sm bss-gloss"
+          className="!px-2 !py-1.5"
         >
           <X className="w-4.5 h-4.5" />
-        </button>
+        </Button>
       </div>
 
       {/* 4 Main Sub-Tabs */}
-      <div className="px-4 pt-2.5 pb-2.5 border-b border-[#BFA882] bg-[#EFE5D2]">
-        <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#DFD1B8]">
+      <div className="px-4 pt-2.5 pb-2.5 border-b-2 border-[#6E4B2E] bg-[#23150C] shrink-0">
+        <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#180E08] border border-[#6E4B2E]/60">
           {TAB_META.map(({ id, label, shortLabel, Icon }) => {
             const badge = tabBadges[id];
             const active = tab === id;
@@ -530,16 +541,16 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 }}
                 className={`relative h-9 flex items-center justify-center gap-1.5 px-2 rounded-lg transition-[background-color,color,box-shadow] duration-150 cursor-pointer ${
                   active
-                    ? 'bg-[#F7EFE0] text-[#1A130C] shadow-[0_1px_3px_rgba(26,19,12,0.16)] border border-[#BFA882]'
-                    : 'text-[#4A3E31] hover:text-[#1A130C]'
+                    ? 'bg-gradient-to-b from-[#FFE066] to-[#F5B731] text-[#2A1809] shadow-[0_2px_0_#9E6B10] font-extrabold'
+                    : 'text-[#CDB68A] hover:text-[#FFF4D6] hover:bg-[#2F1D11]'
                 }`}
               >
-                <Icon className={`w-4.5 h-4.5 shrink-0 ${active ? 'text-[#8A4200]' : ''}`} />
+                <Icon className={`w-4.5 h-4.5 shrink-0 ${active ? 'text-[#2A1809]' : ''}`} />
                 <span className="text-[13px] font-display font-bold truncate hidden sm:inline">
                   {shortLabel}
                 </span>
                 {badge > 0 && (
-                  <span className="absolute -top-1.5 -right-1 min-w-[21px] h-[21px] px-1.5 rounded-full bg-[#15803D] text-white font-num font-black text-xs flex items-center justify-center leading-none shadow-sm border-2 border-[#F7EFE0]">
+                  <span className="absolute -top-1.5 -right-1 min-w-[21px] h-[21px] px-1.5 rounded-full bg-[#3DDC6B] text-[#0C2B14] font-num font-black text-xs flex items-center justify-center leading-none shadow-sm border-2 border-[#23150C]">
                     {badge > 9 ? '9+' : badge}
                   </span>
                 )}
@@ -552,9 +563,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
       {/* Scrollable Body */}
       <div className="flex-1 overflow-y-auto ui-scroll p-4 sm:p-5 space-y-5">
         {recentActionNotice && (
-          <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-400 text-[13px] font-bold text-[#046C4E] font-num">
+          <Card tone="success" radius="md" className="px-3.5 py-2.5 text-[13px] font-bold text-[#3DDC6B] font-num">
             {recentActionNotice}
-          </div>
+          </Card>
         )}
 
         {/* TAB 1: SWARM & ENLARGED HIVE */}
@@ -578,7 +589,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
         {/* TAB 2: SHOP */}
         {tab === 'shop' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#E5D8BF] border border-[#BFA882]">
+            <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#1A0F08] border-2 border-[#6E4B2E]">
               {shopTabs.map((st) => {
                 const active = shopSection === st.id;
                 return (
@@ -589,20 +600,20 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     className={`relative flex items-center gap-2 p-2 rounded-xl text-left cursor-pointer transition-[background-color,color,box-shadow,transform] duration-150 ${
                       st.roboStyle
                         ? active
-                          ? 'bg-[#0F172A] text-[#67E8F9] shadow-sm ring-2 ring-cyan-400'
-                          : 'bg-[#1E293B] text-cyan-200 hover:bg-[#0F172A]'
+                          ? 'bg-[#0C2538] text-[#75CAFF] shadow-sm ring-2 ring-[#4DB8FF]'
+                          : 'bg-[#162133] text-[#75CAFF] hover:bg-[#0C2538]'
                         : active
-                          ? 'bg-[#F7EFE0] text-[#1A130C] shadow-[0_2px_6px_rgba(26,19,12,0.16)] ring-2 ring-[#8A4200]'
-                          : 'bg-[#F7EFE0]/70 text-[#4A3E31] hover:bg-[#F7EFE0] hover:text-[#1A130C]'
+                          ? 'bg-[#3D2717] text-[#FFF4D6] shadow-[0_2px_0_#1D1108] ring-2 ring-[#FFC83D]'
+                          : 'bg-[#28180E] text-[#CDB68A] hover:bg-[#352113] hover:text-[#FFF4D6]'
                     }`}
                   >
                     <div
                       className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                         st.roboStyle
-                          ? 'bg-cyan-950/90 border border-cyan-500/45'
+                          ? 'bg-[#082F49] border border-[#4DB8FF]/45'
                           : active
-                            ? 'bg-amber-100 border border-[#BFA882]'
-                            : 'bg-[#EADCC4] border border-[#BFA882]'
+                            ? 'bg-[#54341C] border border-[#FFC83D]/70'
+                            : 'bg-[#1C1009] border border-[#6E4B2E]'
                       }`}
                     >
                       {st.icon}
@@ -615,10 +626,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         <div
                           className={`text-xs font-num font-bold truncate ${
                             st.roboStyle
-                              ? 'text-cyan-300'
+                              ? 'text-[#4DB8FF]'
                               : active
-                                ? 'text-[#8A4200]'
-                                : 'text-[#4A3E31]'
+                                ? 'text-[#FFC83D]'
+                                : 'text-[#CDB68A]'
                           }`}
                         >
                           {st.meta}
@@ -626,7 +637,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       )}
                     </div>
                     {st.alert && (
-                      <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#15803D] ring-2 ring-[#F7EFE0]" />
+                      <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#3DDC6B] ring-2 ring-[#23150C]" />
                     )}
                   </button>
                 );
@@ -635,8 +646,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
             {shopSection === 'tools' && (
               <section className="space-y-2.5">
-                <div className="flex items-center gap-2 text-[13px] font-semibold text-[#4A3E31]">
-                  <ShoppingBag className="w-4 h-4 text-[#8A4200] shrink-0" />
+                <div className="flex items-center gap-2 text-[13px] font-semibold text-[#CDB68A]">
+                  <ShoppingBag className="w-4 h-4 text-[#FFC83D] shrink-0" />
                   <span>Инструмент собирает пыльцу перед героем.</span>
                 </div>
                 {TOOLS.map((tool) => {
@@ -644,32 +655,27 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                   const equipped = save.toolId === tool.id;
                   const canAfford = save.honey >= tool.cost;
                   return (
-                    <div
+                    <Card
                       key={tool.id}
-                      className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
-                        equipped
-                          ? 'border-amber-500 bg-[#FFF8DC]'
-                          : unlocked
-                            ? 'border-emerald-500/75 bg-[#E5F2DF]'
-                            : 'border-[#BFA882] bg-[#F7EFE0]'
-                      }`}
+                      tone={equipped ? 'gold' : unlocked ? 'success' : 'default'}
+                      className="flex items-center justify-between gap-3 p-3.5"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-14 h-14 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-center shrink-0">
+                        <div className="w-14 h-14 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
                           <ToolSvgIcon toolId={tool.id} className="w-10 h-10" />
                         </div>
                         <div className="min-w-0">
-                          <div className="font-display font-bold text-[15px] text-[#1A130C] leading-snug">
+                          <div className="font-display font-extrabold text-[15px] text-[#FFF4D6] leading-snug">
                             {tool.name}
                           </div>
-                          <div className="text-[13px] font-bold text-[#046C4E] font-num">
+                          <div className="text-[13px] font-bold text-[#3DDC6B] font-num">
                             Сила {tool.power} · {tool.cooldown.toFixed(2)}с
                           </div>
-                          <div className="text-[13px] text-[#4A3E31] leading-snug">
+                          <div className="text-[13px] text-[#CDB68A] leading-snug">
                             {tool.shapeLabel}
                           </div>
                           {tool.passiveDesc && (
-                            <div className="text-[13px] font-bold text-[#6B21A8] leading-snug mt-0.5">
+                            <div className="text-[13px] font-bold text-[#D58CFF] leading-snug mt-0.5">
                               ✦ Пассив: {tool.passiveDesc}
                             </div>
                           )}
@@ -705,125 +711,201 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           {formatNum(tool.cost)} мёда
                         </button>
                       )}
-                    </div>
+                    </Card>
                   );
                 })}
               </section>
             )}
 
-            {shopSection === 'backpacks' && (
-              <section className="space-y-2.5">
-                {BACKPACKS.map((bp, idx) => {
-                  const unlocked = save.unlockedBackpacks.includes(bp.id);
-                  const equipped = save.backpackId === bp.id;
-                  const canAfford = save.honey >= bp.cost;
-                  const prevCap = idx > 0 ? BACKPACKS[idx - 1].capacity : bp.capacity;
-                  const ratioLabel = idx > 0 ? `×${(bp.capacity / prevCap).toFixed(1)}` : 'Старт';
-                  return (
-                    <div
-                      key={bp.id}
-                      className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
-                        equipped
-                          ? 'border-amber-500 bg-[#FFF8DC]'
-                          : unlocked
-                            ? 'border-emerald-500/75 bg-[#E5F2DF]'
-                            : 'border-[#BFA882] bg-[#F7EFE0]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-14 h-14 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-center shrink-0">
-                          <BackpackSvgIcon backpackId={bp.id} className="w-10 h-10" />
+            {shopSection === 'backpacks' && (() => {
+              const currentBp = getCurrentBackpack(save);
+              const totalCapacity = getBackpackCapacity(save);
+              const maxBpCapacity = BACKPACKS[BACKPACKS.length - 1]?.capacity ?? 1;
+
+              return (
+                <section className="space-y-3" data-testid="shop-backpacks-section">
+                  <Card tone="gold" className="p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-12 rounded-xl bg-[#1C1009] border-2 border-[#F5B731]/70 flex items-center justify-center shrink-0">
+                        <BackpackSvgIcon backpackId={currentBp.id} className="w-9 h-9" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-display font-bold text-[#FFC83D] uppercase tracking-wider">
+                          Текущий рюкзак: {currentBp.name}
                         </div>
-                        <div className="min-w-0">
-                          <div className="font-display font-bold text-[15px] text-[#1A130C] leading-snug">
-                            {bp.name}
-                          </div>
-                          <div className="text-[13px] font-bold text-[#046C4E] font-num">
-                            {formatNum(bp.capacity)} ({ratioLabel})
-                          </div>
-                          <div className="text-[13px] text-[#4A3E31] leading-snug">
-                            {bp.description}
-                          </div>
+                        <div className="font-display font-extrabold text-sm text-[#FFF4D6] font-num">
+                          База: {formatNum(currentBp.capacity)} · С бонусами: {formatNum(totalCapacity)}
                         </div>
                       </div>
-
-                      {equipped ? (
-                        <span className={EQUIPPED_BADGE}>
-                          <Check className="w-3.5 h-3.5" />
-                          Надето
-                        </span>
-                      ) : unlocked ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRecentActionNotice(`Надет рюкзак: ${bp.name} (${formatNum(bp.capacity)})`);
-                            onBuyOrEquipBackpack(bp.id);
-                          }}
-                          className={EQUIP_BTN}
-                        >
-                          Надеть
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!canAfford}
-                          onClick={() => {
-                            setRecentActionNotice(`Куплен рюкзак ${bp.name}: ${formatNum(bp.capacity)} пыльцы!`);
-                            onBuyOrEquipBackpack(bp.id);
-                          }}
-                          className={canAfford ? BUY_BTN_READY : BUY_BTN_DISABLED}
-                        >
-                          {formatNum(bp.cost)} мёда
-                        </button>
-                      )}
                     </div>
-                  );
-                })}
-              </section>
-            )}
+                    <Badge tone="gold" size="md" className="font-num">
+                      Открыто {save.unlockedBackpacks.length}/{BACKPACKS.length}
+                    </Badge>
+                  </Card>
+
+                  {BACKPACKS.map((bp, idx) => {
+                    const unlocked = save.unlockedBackpacks.includes(bp.id);
+                    const equipped = save.backpackId === bp.id;
+                    const canAfford = save.honey >= bp.cost;
+                    const honeyShortfall = Math.max(0, bp.cost - save.honey);
+                    const prevCap = idx > 0 ? BACKPACKS[idx - 1].capacity : bp.capacity;
+                    const ratioLabel =
+                      idx > 0
+                        ? `×${(bp.capacity / Math.max(1, prevCap)).toFixed(1)} к пред.`
+                        : 'Старт';
+                    const deltaFromCurrent = bp.capacity - currentBp.capacity;
+                    const maxSharePct = Math.max(
+                      0,
+                      Math.min(100, (bp.capacity / Math.max(1, maxBpCapacity)) * 100),
+                    );
+                    const maxShareLabel =
+                      maxSharePct >= 1 ? `${Math.round(maxSharePct)}%` : `${maxSharePct.toFixed(2)}%`;
+
+                    return (
+                      <Card
+                        key={bp.id}
+                        tone={equipped ? 'gold' : unlocked ? 'success' : 'default'}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5"
+                      >
+                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0 shadow-inner">
+                            <BackpackSvgIcon
+                              backpackId={bp.id}
+                              className="w-12 h-12 sm:w-14 sm:h-14"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-display font-extrabold text-[15px] text-[#FFF4D6] leading-snug">
+                                {bp.name}
+                              </span>
+                              <Badge tone={idx > 0 ? 'info' : 'neutral'} size="sm" className="font-num">
+                                {ratioLabel}
+                              </Badge>
+                              {!equipped && (
+                                <Badge
+                                  tone={deltaFromCurrent > 0 ? 'success' : 'neutral'}
+                                  size="sm"
+                                  className="font-num"
+                                >
+                                  {deltaFromCurrent > 0
+                                    ? `+${formatNum(deltaFromCurrent)} к текущему`
+                                    : deltaFromCurrent < 0
+                                      ? `${formatNum(deltaFromCurrent)} к текущему`
+                                      : 'Равно текущему'}
+                                </Badge>
+                              )}
+                            </div>
+
+                            <div className="text-[13px] font-bold text-[#3DDC6B] font-num">
+                              Вместимость: {formatNum(bp.capacity)} пыльцы
+                            </div>
+
+                            <div className="space-y-1">
+                              <ProgressBar
+                                value={bp.capacity}
+                                max={maxBpCapacity}
+                                tone={equipped ? 'gold' : unlocked ? 'success' : 'info'}
+                                height="sm"
+                              />
+                              <div className="flex items-center justify-between text-[11px] font-num text-[#CDB68A]">
+                                <span>Прогресс до макс. рюкзака</span>
+                                <span className="font-bold text-[#FFF4D6]">{maxShareLabel}</span>
+                              </div>
+                            </div>
+
+                            <div className="text-[13px] text-[#CDB68A] leading-snug">
+                              {bp.description}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-1.5 shrink-0">
+                          {equipped ? (
+                            <Badge tone="gold" size="md">
+                              <Check className="w-3.5 h-3.5" />
+                              Надето
+                            </Badge>
+                          ) : unlocked ? (
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              onClick={() => {
+                                setRecentActionNotice(
+                                  `Надет рюкзак: ${bp.name} (${formatNum(bp.capacity)})`,
+                                );
+                                onBuyOrEquipBackpack(bp.id);
+                              }}
+                            >
+                              Надеть
+                            </Button>
+                          ) : (
+                            <>
+                              <Button
+                                variant="buy"
+                                size="sm"
+                                disabled={!canAfford}
+                                onClick={() => {
+                                  setRecentActionNotice(
+                                    `Куплен рюкзак ${bp.name}: ${formatNum(bp.capacity)} пыльцы!`,
+                                  );
+                                  onBuyOrEquipBackpack(bp.id);
+                                }}
+                              >
+                                {formatNum(bp.cost)} мёда
+                              </Button>
+                              {!canAfford && (
+                                <span className="text-[11px] font-num font-bold text-[#FF8A8E] text-right">
+                                  Не хватает {formatNum(honeyShortfall)} мёда
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </section>
+              );
+            })()}
 
             {shopSection === 'sprinklers' && (
               <section className="space-y-2.5">
-                <div className="text-[13px] font-semibold text-[#0369A1]">
-                  Ставьте спринклер в поле клавишей <span className="font-bold">[1]</span> — он поливает и собирает пыльцу.
+                <div className="text-[13px] font-semibold text-[#4DB8FF]">
+                  Ставьте спринклер в поле клавишей <span className="font-bold text-[#FFF4D6]">[1]</span> — он поливает и собирает пыльцу.
                 </div>
                 {SPRINKLERS.map((sp) => {
                   const unlocked = save.unlockedSprinklers.includes(sp.id);
                   const equipped = save.sprinklerId === sp.id;
                   const canAfford = save.honey >= sp.cost;
                   return (
-                    <div
+                    <Card
                       key={sp.id}
-                      className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
-                        equipped
-                          ? 'border-sky-500 bg-[#EDF6FC]'
-                          : unlocked
-                            ? 'border-emerald-500/75 bg-[#E5F2DF]'
-                            : 'border-[#BFA882] bg-[#F7EFE0]'
-                      }`}
+                      tone={equipped ? 'info' : unlocked ? 'success' : 'default'}
+                      className="flex items-center justify-between gap-3 p-3.5"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-14 h-14 rounded-xl bg-[#EDF6FC] border border-sky-400 flex items-center justify-center shrink-0">
+                        <div className="w-14 h-14 rounded-xl bg-[#0D2134] border-2 border-[#4DB8FF]/60 flex items-center justify-center shrink-0">
                           <SprinklerSvgIcon sprinklerId={sp.id} className="w-10 h-10" />
                         </div>
                         <div className="min-w-0">
-                          <div className="font-display font-bold text-[15px] text-[#1A130C] leading-snug">
+                          <div className="font-display font-extrabold text-[15px] text-[#FFF4D6] leading-snug">
                             {sp.name}
                           </div>
-                          <div className="text-[13px] font-bold text-[#0369A1] font-num">
+                          <div className="text-[13px] font-bold text-[#4DB8FF] font-num">
                             Лимит {sp.maxPlaced} шт. · {sp.powerPerSec}/с · Рост ×{sp.regrowBoost}
                           </div>
-                          <div className="text-[13px] text-[#4A3E31] leading-snug">
+                          <div className="text-[13px] text-[#CDB68A] leading-snug">
                             {sp.description}
                           </div>
                         </div>
                       </div>
 
                       {equipped ? (
-                        <span className="px-3 py-1.5 rounded-xl bg-sky-50 text-[#0369A1] border border-sky-400 text-[13px] font-display font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1">
+                        <Badge tone="info" size="md">
                           <Check className="w-3.5 h-3.5" />
                           Выбран
-                        </span>
+                        </Badge>
                       ) : unlocked ? (
                         <button
                           type="button"
@@ -848,7 +930,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           {formatNum(sp.cost)} мёда
                         </button>
                       )}
-                    </div>
+                    </Card>
                   );
                 })}
               </section>
@@ -856,7 +938,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
             {shopSection === 'gear' && (
               <section className="space-y-4">
-                <div className="text-[13px] font-semibold text-[#4A3E31]">
+                <div className="text-[13px] font-semibold text-[#CDB68A]">
                   Снаряжение усиливает сбор, скорость, атаку роя, защиту и вместимость.
                 </div>
 
@@ -864,306 +946,295 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 {(() => {
                   const activeSets = getActiveEquipmentSets(save);
                   return (
-                    <div className="p-3.5 sheet-card space-y-2 text-[13px]">
-                      <div className="font-display font-bold text-[#1A130C] flex items-center justify-between">
+                    <Card tone={activeSets.length > 0 ? 'success' : 'subtle'} className="p-3.5 space-y-2 text-[13px]">
+                      <div className="font-display font-bold text-[#FFF4D6] flex items-center justify-between gap-2">
                         <span>Комплекты экипировки</span>
-                        <span className="font-num text-[#046C4E]">Активно: {activeSets.length}/4</span>
+                        <Badge tone={activeSets.length > 0 ? 'success' : 'neutral'} className="font-num">
+                          Активно: {activeSets.length}/4
+                        </Badge>
                       </div>
                       {activeSets.length === 0 ? (
-                        <div className="text-[#4A3E31]">
+                        <div className="text-[#CDB68A]">
                           Надевайте сочетающиеся маски, щиты, пояса и ботинки для бонуса комплекта!
                         </div>
                       ) : (
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           {activeSets.map((s) => (
-                            <div key={s.id} className="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-400 text-[#046C4E] font-semibold">
-                              <span className="font-bold">{s.name}:</span> {s.description}
+                            <div
+                              key={s.id}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#0C2616] border border-[#3DDC6B]/45 text-[#86EFAC] font-semibold"
+                            >
+                              <span className="font-bold text-[#FFF4D6]">{s.name}:</span> {s.description}
                             </div>
                           ))}
                         </div>
                       )}
-                    </div>
+                    </Card>
                   );
                 })()}
 
                 {/* Shoulder Guards */}
                 <div className="space-y-2 pt-1">
-                  <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#B91C1C] flex items-center gap-1.5">
-                    <Shield className="w-4 h-4 shrink-0" />
-                    <span>Наплечники / Щиты ({(save.unlockedGuards ?? []).length}/{GUARDS.length})</span>
-                  </h3>
+                  <SectionTitle
+                    icon={<Shield className="w-4 h-4 text-[#FF8A8E]" />}
+                    className="text-[#FF8A8E]"
+                  >
+                    Наплечники / Щиты ({(save.unlockedGuards ?? []).length}/{GUARDS.length})
+                  </SectionTitle>
                   {GUARDS.map((guard) => {
                     const unlocked = (save.unlockedGuards ?? []).includes(guard.id);
                     const equipped = save.guardId === guard.id;
                     const canAfford = save.honey >= guard.cost;
                     const priceParts = [`${formatNum(guard.cost)} мёда`];
                     return (
-                      <div
+                      <Card
                         key={guard.id}
-                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
-                          equipped
-                            ? 'border-amber-500 bg-[#FFF8DC]'
-                            : unlocked
-                              ? 'border-emerald-500/75 bg-[#E5F2DF]'
-                              : 'border-[#BFA882] bg-[#F7EFE0]'
-                        }`}
+                        tone={equipped ? 'gold' : unlocked ? 'success' : 'default'}
+                        className="flex items-center justify-between gap-3 p-3.5"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-14 h-14 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-center shrink-0">
+                          <div className="w-14 h-14 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
                             <GuardSvgIcon guardId={guard.id} className="w-10 h-10" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-[15px] text-[#1A130C] leading-snug">
+                            <div className="font-display font-bold text-[15px] text-[#FFF4D6] leading-snug">
                               {guard.name}
                             </div>
-                            <div className="text-[13px] text-[#4A3E31] leading-snug mt-0.5">
+                            <div className="text-[13px] text-[#CDB68A] leading-snug mt-0.5">
                               {guard.description}
                             </div>
                           </div>
                         </div>
                         {equipped ? (
-                          <span className={EQUIPPED_BADGE}>
+                          <Badge tone="gold" className="shrink-0">
                             <Check className="w-3.5 h-3.5" />
                             Надето
-                          </span>
+                          </Badge>
                         ) : unlocked ? (
-                          <button
-                            type="button"
+                          <Button
+                            variant="info"
+                            size="sm"
                             onClick={() => {
                               setRecentActionNotice(`Надет щит: ${guard.name}`);
                               onBuyOrEquipGuard(guard.id);
                             }}
-                            className={EQUIP_BTN}
                           >
                             Надеть
-                          </button>
+                          </Button>
                         ) : (
-                          <button
-                            type="button"
+                          <Button
+                            variant="buy"
+                            size="sm"
                             disabled={!canAfford}
                             onClick={() => {
                               setRecentActionNotice(`Куплен и надет: ${guard.name}`);
                               onBuyOrEquipGuard(guard.id);
                             }}
-                            className={canAfford ? BUY_BTN_READY : BUY_BTN_DISABLED}
                           >
                             {priceParts.join(' + ')}
-                          </button>
+                          </Button>
                         )}
-                      </div>
+                      </Card>
                     );
                   })}
                 </div>
 
                 {/* Masks */}
-                <div className="space-y-2 pt-3 border-t border-[#BFA882]">
-                  <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#8A4200]">
+                <div className="space-y-2 pt-3 border-t-2 border-[#6E4B2E]">
+                  <SectionTitle className="text-[#FFC83D]">
                     Маски ({save.unlockedMasks.length}/{MASKS.length})
-                  </h3>
+                  </SectionTitle>
                   {MASKS.map((mask) => {
                     const unlocked = save.unlockedMasks.includes(mask.id);
                     const equipped = save.maskId === mask.id;
                     const canAfford = save.honey >= mask.cost;
                     return (
-                      <div
+                      <Card
                         key={mask.id}
-                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
-                          equipped
-                            ? 'border-amber-500 bg-[#FFF8DC]'
-                            : unlocked
-                              ? 'border-emerald-500/75 bg-[#E5F2DF]'
-                              : 'border-[#BFA882] bg-[#F7EFE0]'
-                        }`}
+                        tone={equipped ? 'gold' : unlocked ? 'success' : 'default'}
+                        className="flex items-center justify-between gap-3 p-3.5"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-14 h-14 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-center shrink-0">
+                          <div className="w-14 h-14 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
                             <MaskSvgIcon maskId={mask.id} className="w-10 h-10" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-[15px] text-[#1A130C] leading-snug">
+                            <div className="font-display font-bold text-[15px] text-[#FFF4D6] leading-snug">
                               {mask.name}
                             </div>
-                            <div className="text-[13px] text-[#4A3E31] leading-snug mt-0.5">
+                            <div className="text-[13px] text-[#CDB68A] leading-snug mt-0.5">
                               {mask.description}
                             </div>
                           </div>
                         </div>
                         {equipped ? (
-                          <span className={EQUIPPED_BADGE}>
+                          <Badge tone="gold" className="shrink-0">
                             <Check className="w-3.5 h-3.5" />
                             Надето
-                          </span>
+                          </Badge>
                         ) : unlocked ? (
-                          <button
-                            type="button"
+                          <Button
+                            variant="info"
+                            size="sm"
                             onClick={() => {
                               setRecentActionNotice(`Надета маска: ${mask.name}`);
                               onBuyOrEquipMask(mask.id);
                             }}
-                            className={EQUIP_BTN}
                           >
                             Надеть
-                          </button>
+                          </Button>
                         ) : (
-                          <button
-                            type="button"
+                          <Button
+                            variant="buy"
+                            size="sm"
                             disabled={!canAfford}
                             onClick={() => {
                               setRecentActionNotice(`Куплена и надета: ${mask.name}`);
                               onBuyOrEquipMask(mask.id);
                             }}
-                            className={canAfford ? BUY_BTN_READY : BUY_BTN_DISABLED}
                           >
                             {formatNum(mask.cost)} мёда
-                          </button>
+                          </Button>
                         )}
-                      </div>
+                      </Card>
                     );
                   })}
                 </div>
 
                 {/* Boots */}
-                <div className="space-y-2 pt-3 border-t border-[#BFA882]">
-                  <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#0369A1]">
+                <div className="space-y-2 pt-3 border-t-2 border-[#6E4B2E]">
+                  <SectionTitle className="text-[#4DB8FF]">
                     Ботинки ({save.unlockedBoots.length}/{BOOTS.length})
-                  </h3>
+                  </SectionTitle>
                   {BOOTS.map((boots) => {
                     const unlocked = save.unlockedBoots.includes(boots.id);
                     const equipped = save.bootsId === boots.id;
                     const canAfford = save.honey >= boots.cost;
                     return (
-                      <div
+                      <Card
                         key={boots.id}
-                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
-                          equipped
-                            ? 'border-sky-500 bg-[#EDF6FC]'
-                            : unlocked
-                              ? 'border-emerald-500/75 bg-[#E5F2DF]'
-                              : 'border-[#BFA882] bg-[#F7EFE0]'
-                        }`}
+                        tone={equipped ? 'info' : unlocked ? 'success' : 'default'}
+                        className="flex items-center justify-between gap-3 p-3.5"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-14 h-14 rounded-xl bg-[#EDF6FC] border border-sky-400 flex items-center justify-center shrink-0">
+                          <div className="w-14 h-14 rounded-xl bg-[#0D2134] border-2 border-[#4DB8FF]/60 flex items-center justify-center shrink-0">
                             <BootsSvgIcon bootsId={boots.id} className="w-10 h-10" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-[15px] text-[#1A130C] leading-snug">
+                            <div className="font-display font-bold text-[15px] text-[#FFF4D6] leading-snug">
                               {boots.name}
                             </div>
-                            <div className="text-[13px] text-[#4A3E31] leading-snug mt-0.5">
+                            <div className="text-[13px] text-[#CDB68A] leading-snug mt-0.5">
                               {boots.description}
                             </div>
                           </div>
                         </div>
                         {equipped ? (
-                          <span className={EQUIPPED_BADGE}>
+                          <Badge tone="info" className="shrink-0">
                             <Check className="w-3.5 h-3.5" />
                             Надето
-                          </span>
+                          </Badge>
                         ) : unlocked ? (
-                          <button
-                            type="button"
+                          <Button
+                            variant="info"
+                            size="sm"
                             onClick={() => {
                               setRecentActionNotice(`Надеты: ${boots.name}`);
                               onBuyOrEquipBoots(boots.id);
                             }}
-                            className={EQUIP_BTN}
                           >
                             Надеть
-                          </button>
+                          </Button>
                         ) : (
-                          <button
-                            type="button"
+                          <Button
+                            variant="buy"
+                            size="sm"
                             disabled={!canAfford}
                             onClick={() => {
                               setRecentActionNotice(`Куплены и надеты: ${boots.name}`);
                               onBuyOrEquipBoots(boots.id);
                             }}
-                            className={canAfford ? BUY_BTN_READY : BUY_BTN_DISABLED}
                           >
                             {formatNum(boots.cost)} мёда
-                          </button>
+                          </Button>
                         )}
-                      </div>
+                      </Card>
                     );
                   })}
                 </div>
 
                 {/* Belts */}
-                <div className="space-y-2 pt-3 border-t border-[#BFA882]">
-                  <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#046C4E]">
+                <div className="space-y-2 pt-3 border-t-2 border-[#6E4B2E]">
+                  <SectionTitle className="text-[#3DDC6B]">
                     Пояса ({save.unlockedBelts.length}/{BELTS.length})
-                  </h3>
+                  </SectionTitle>
                   {BELTS.map((belt) => {
                     const unlocked = save.unlockedBelts.includes(belt.id);
                     const equipped = save.beltId === belt.id;
                     const canAfford = save.honey >= belt.cost;
                     return (
-                      <div
+                      <Card
                         key={belt.id}
-                        className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
-                          equipped
-                            ? 'border-emerald-500 bg-[#E8F8EE]'
-                            : unlocked
-                              ? 'border-emerald-500/75 bg-[#E5F2DF]'
-                              : 'border-[#BFA882] bg-[#F7EFE0]'
-                        }`}
+                        tone={equipped ? 'success' : unlocked ? 'success' : 'default'}
+                        className="flex items-center justify-between gap-3 p-3.5"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-14 h-14 rounded-xl bg-emerald-50 border border-emerald-400 flex items-center justify-center shrink-0">
+                          <div className="w-14 h-14 rounded-xl bg-[#0C2616] border-2 border-[#3DDC6B]/60 flex items-center justify-center shrink-0">
                             <BeltSvgIcon beltId={belt.id} className="w-10 h-10" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-[15px] text-[#1A130C] leading-snug">
+                            <div className="font-display font-bold text-[15px] text-[#FFF4D6] leading-snug">
                               {belt.name}
                             </div>
-                            <div className="text-[13px] text-[#4A3E31] leading-snug mt-0.5">
+                            <div className="text-[13px] text-[#CDB68A] leading-snug mt-0.5">
                               {belt.description}
                             </div>
                           </div>
                         </div>
                         {equipped ? (
-                          <span className={EQUIPPED_BADGE}>
+                          <Badge tone="success" className="shrink-0">
                             <Check className="w-3.5 h-3.5" />
                             Надето
-                          </span>
+                          </Badge>
                         ) : unlocked ? (
-                          <button
-                            type="button"
+                          <Button
+                            variant="info"
+                            size="sm"
                             onClick={() => {
                               setRecentActionNotice(`Надет пояс: ${belt.name}`);
                               onBuyOrEquipBelt(belt.id);
                             }}
-                            className={EQUIP_BTN}
                           >
                             Надеть
-                          </button>
+                          </Button>
                         ) : (
-                          <button
-                            type="button"
+                          <Button
+                            variant="buy"
+                            size="sm"
                             disabled={!canAfford}
                             onClick={() => {
                               setRecentActionNotice(`Куплен и надет: ${belt.name}`);
                               onBuyOrEquipBelt(belt.id);
                             }}
-                            className={canAfford ? BUY_BTN_READY : BUY_BTN_DISABLED}
                           >
                             {formatNum(belt.cost)} мёда
-                          </button>
+                          </Button>
                         )}
-                      </div>
+                      </Card>
                     );
                   })}
                 </div>
 
                 {/* Amulets Forge & Summary */}
-                <div className="space-y-2 pt-3 border-t border-[#BFA882]">
-                  <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#6B21A8] flex items-center justify-between gap-2 flex-wrap">
-                    <span>Амулеты пасеки</span>
-                    <span className="text-[13px] font-num font-bold text-[#4A3E31] normal-case tracking-normal">
+                <div className="space-y-2 pt-3 border-t-2 border-[#6E4B2E]">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <SectionTitle className="text-[#D58CFF]">
+                      Амулеты пасеки
+                    </SectionTitle>
+                    <span className="text-[12px] font-num font-bold text-[#CDB68A]">
                       {formatAmuletBonusesSummary(getAmuletBonuses(save))}
                     </span>
-                  </h3>
+                  </div>
                   {AMULET_KINDS.map((kind) => {
                     const meta = AMULET_META[kind];
                     const equipped = save.amulets?.[kind];
@@ -1216,43 +1287,49 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         : 'Нужен Раунд 3+ в Робо-Челлендже';
                     }
                     return (
-                      <div
+                      <Card
                         key={kind}
-                        className="p-3.5 sheet-card flex items-center justify-between gap-2.5"
-                        style={{ borderColor: meta.color }}
+                        tone={equipped ? 'mythic' : 'default'}
+                        className="p-3.5 flex items-center justify-between gap-2.5"
                       >
-                        <div className="min-w-0">
-                          <div className="font-display font-bold text-sm text-[#1A130C] flex items-center gap-1.5 flex-wrap">
-                            <span
-                              className="w-3 h-3 rounded-full shrink-0"
-                              style={{ backgroundColor: meta.color }}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-12 h-12 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                            <AmuletSvgIcon
+                              kind={kind}
+                              tier={equipped?.tier ?? 1}
+                              color={equipped ? undefined : meta.color}
+                              className="w-9 h-9"
                             />
-                            <span>{meta.name}</span>
-                            {equipped && (
-                              <span className="px-2 py-0.5 rounded-md bg-purple-100 border border-purple-400 text-[#6B21A8] text-xs font-num">
-                                {equipped.tierName} (ролл #{equipped.rolls})
-                              </span>
-                            )}
                           </div>
-                          <div className="text-[13px] font-semibold text-[#046C4E] mt-0.5">
-                            {equipped ? formatAmuletBonusesSummary(equipped.bonuses) : eligibleText}
+                          <div className="min-w-0">
+                            <div className="font-display font-bold text-sm text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
+                              <span>{meta.name}</span>
+                              {equipped && (
+                                <Badge tone="mythic" className="font-num">
+                                  {equipped.tierName} (ролл #{equipped.rolls})
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-[13px] font-semibold text-[#3DDC6B] mt-0.5">
+                              {equipped ? formatAmuletBonusesSummary(equipped.bonuses) : eligibleText}
+                            </div>
                           </div>
                         </div>
                         {kind === 'shell' ? (
-                          <span className="px-3 py-1.5 rounded-xl bg-[#E5F2DF] text-[#046C4E] border border-emerald-400 text-xs font-display font-bold whitespace-nowrap shrink-0">
+                          <Badge tone={equipped ? 'success' : 'neutral'} className="whitespace-nowrap shrink-0">
                             {equipped ? 'Трофей босса' : 'Дроп с боссов'}
-                          </span>
+                          </Badge>
                         ) : (
-                          <button
-                            type="button"
+                          <Button
+                            variant="buy"
+                            size="sm"
                             disabled={!canForge}
                             onClick={() => onForgeAmulet(kind)}
-                            className={canForge ? BUY_BTN_READY : BUY_BTN_DISABLED}
                           >
                             {equipped ? `Реролл · ${costLabel}` : costLabel}
-                          </button>
+                          </Button>
                         )}
-                      </div>
+                      </Card>
                     );
                   })}
                 </div>
@@ -1260,16 +1337,18 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 {/* Stickers Ticket Shop */}
                 <div
                   data-testid="shop-stickers-section"
-                  className="pt-2 border-t border-[#BFA882] space-y-2.5"
+                  className="pt-3 border-t-2 border-[#6E4B2E] space-y-2.5"
                 >
-                  <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-display font-bold text-[#6B21A8] flex items-center gap-1.5">
-                      <TicketIcon className="w-4 h-4" />
-                      <span>Стикеры коллекции (за билеты)</span>
-                    </span>
-                    <span className="font-num font-bold text-[#1A130C]">
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <SectionTitle
+                      icon={<TicketIcon className="w-4 h-4 text-[#D58CFF]" />}
+                      className="text-[#D58CFF]"
+                    >
+                      Стикеры коллекции (за билеты)
+                    </SectionTitle>
+                    <Badge tone="mythic" className="font-num">
                       В стопке: {save.stickers?.stacked?.length ?? 0}/{STICKERS.length}
-                    </span>
+                    </Badge>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -1278,33 +1357,36 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       const owned = getStickerCount(save, st.id);
                       const stacked = isStickerStacked(save, st.id);
                       const canBuy = save.tickets >= cost;
-                      const rarityBadge =
+                      const rarityTone =
                         st.rarity === 'legendary'
-                          ? 'text-cyan-800'
+                          ? 'text-[#4DB8FF]'
                           : st.rarity === 'epic'
-                            ? 'text-purple-800'
+                            ? 'text-[#D58CFF]'
                             : st.rarity === 'rare'
-                              ? 'text-sky-800'
-                              : 'text-[#4A3E31]';
+                              ? 'text-[#7DD3FC]'
+                              : 'text-[#CDB68A]';
 
                       return (
-                        <div
+                        <Card
                           key={st.id}
-                          className="p-3 sheet-card flex items-center justify-between gap-2.5"
-                          style={{ borderColor: st.color }}
+                          tone={stacked ? 'success' : 'default'}
+                          className="p-3 flex items-center justify-between gap-2.5"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-11 h-11 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-center shrink-0">
+                            <div
+                              className="w-11 h-11 rounded-xl bg-[#1C1009] border-2 flex items-center justify-center shrink-0"
+                              style={{ borderColor: st.color }}
+                            >
                               <StickerSvgIcon stickerId={st.id} className="w-8 h-8" />
                             </div>
                             <div className="min-w-0">
-                              <div className="font-display font-bold text-[14px] text-[#1A130C] truncate">
+                              <div className="font-display font-bold text-[14px] text-[#FFF4D6] truncate">
                                 {st.name}
                               </div>
-                              <div className={`text-[11px] font-bold ${rarityBadge}`}>
+                              <div className={`text-[11px] font-bold ${rarityTone}`}>
                                 {st.rarityLabel} · {st.stackBonusLabel}
                               </div>
-                              <div className="text-[11px] font-num font-semibold text-[#046C4E]">
+                              <div className="text-[11px] font-num font-semibold text-[#3DDC6B]">
                                 {stacked
                                   ? `В стопке${owned > 0 ? ` · запас ${owned}` : ''}`
                                   : owned > 0
@@ -1314,22 +1396,19 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             </div>
                           </div>
 
-                          <button
-                            type="button"
+                          <Button
+                            variant="primary"
+                            size="sm"
                             disabled={!canBuy || !onBuySticker}
                             onClick={() => {
                               setRecentActionNotice(`Куплен стикер: ${st.name}`);
                               onBuySticker?.(st.id);
                             }}
-                            className={`px-3 py-1.5 rounded-xl font-display font-bold text-[13px] font-num border whitespace-nowrap shrink-0 ${
-                              canBuy && onBuySticker
-                                ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#1A130C] border-[#78350F] shadow-xs hover:brightness-105 cursor-pointer'
-                                : 'bg-[#DDD0B8] text-[#524434] border-[#B8A382] cursor-not-allowed'
-                            }`}
+                            className="font-num shrink-0"
                           >
                             {cost} 🎫
-                          </button>
-                        </div>
+                          </Button>
+                        </Card>
                       );
                     })}
                   </div>
@@ -1365,24 +1444,24 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               return (
                 <section className="space-y-4">
                   {/* Location & Active Planters Summary */}
-                  <div className="p-3.5 sheet-card space-y-2.5 text-[13px]">
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-display font-bold text-[#046C4E]">
+                  <Card tone="default" className="p-3.5 space-y-2.5 text-[13px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 font-display font-bold text-[#3DDC6B]">
                       <span className="inline-flex items-center gap-1.5">
                         <Sprout className="w-4 h-4 shrink-0" />
                         <span>Активные плантаторы: {activePlanters.length}/{MAX_ACTIVE_PLANTERS}</span>
                       </span>
                       {curField && targetFieldNectar ? (
-                        <span className="text-[13px] font-semibold text-[#4A3E31]">
+                        <span className="text-[13px] font-semibold text-[#CDB68A]">
                           Текущее поле: {curField.shortName} ({targetFieldNectar.shortName})
                         </span>
                       ) : unlockedFreeFields.length > 0 && targetField ? (
-                        <label className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#4A3E31]">
+                        <label className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#CDB68A]">
                           <span>Поле:</span>
                           <select
                             aria-label="Поле для посадки плантатора"
                             value={targetField.id}
                             onChange={(e) => setSelectedPlanterFieldId(e.target.value as FieldId)}
-                            className="px-2 py-1 rounded-lg bg-[#FAF6ED] border border-[#BFA882] text-[#1A130C] font-display font-bold text-xs cursor-pointer"
+                            className="px-2 py-1 rounded-lg bg-[#1C1009] border-2 border-[#6E4B2E] text-[#FFF4D6] font-display font-bold text-xs cursor-pointer focus:outline-none focus:border-[#FFC83D]"
                           >
                             {unlockedFreeFields.map((f) => (
                               <option key={f.id} value={f.id}>
@@ -1392,14 +1471,14 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           </select>
                         </label>
                       ) : (
-                        <span className="text-[13px] font-semibold text-[#8A4200]">
+                        <span className="text-[13px] font-semibold text-[#FFC83D]">
                           Нет свободных полей для посадки
                         </span>
                       )}
                     </div>
 
                     {activePlanters.length === 0 ? (
-                      <div className="text-[#4A3E31]">
+                      <div className="text-[#CDB68A]">
                         Посадите плантатор на любом открытом поле — он даёт +10–24% пыльцы на своём поле, растёт оффлайн и ускоряется от сбора!
                       </div>
                     ) : (
@@ -1418,52 +1497,54 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             (getPlanterFieldBonusMult(save, entry.fieldId) - 1) * 100,
                           );
                           return (
-                            <div
+                            <Card
                               key={entry.slot}
-                              className={`p-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
-                                ready
-                                  ? 'bg-emerald-50 border-emerald-400'
-                                  : 'bg-[#FAF6ED] border-[#BFA882]'
-                              }`}
+                              tone={ready ? 'success' : 'subtle'}
+                              className="p-2.5 flex flex-wrap items-center justify-between gap-2"
                             >
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex items-center justify-between gap-1 text-[13px] font-bold text-[#1A130C]">
+                              <div className="w-11 h-11 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                                <PlanterSvgIcon
+                                  planterId={entry.planterId as PlanterId}
+                                  ready={ready}
+                                  className="w-8 h-8"
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="flex items-center justify-between gap-1 text-[13px] font-bold text-[#FFF4D6]">
                                   <span>
                                     {pDef?.name ?? entry.planterId} · {fDef?.shortName ?? entry.fieldId}
                                   </span>
-                                  <span className="font-num text-[#046C4E] shrink-0">
+                                  <span className={`font-num shrink-0 ${ready ? 'text-[#3DDC6B]' : 'text-[#FFC83D]'}`}>
                                     {ready ? 'Готово!' : `${remSec}с (${pct}%)`}
                                   </span>
                                 </div>
-                                <div className="w-full h-2 bg-[#DFD1B8] rounded-full overflow-hidden">
-                                  <div
-                                    className="h-full transition-[width] duration-200 rounded-full"
-                                    style={{
-                                      width: `${pct}%`,
-                                      backgroundColor: ready ? '#15803D' : (nDef?.color ?? '#D97706'),
-                                    }}
-                                  />
-                                </div>
-                                <div className="text-xs text-[#4A3E31] font-semibold">
-                                  Нектар: {nDef?.name ?? 'Нектар'} · Бонус поля: +{bonusPct}% пыльцы
+                                <ProgressBar
+                                  value={pct}
+                                  max={100}
+                                  tone={ready ? 'success' : 'gold'}
+                                  height="sm"
+                                />
+                                <div className="text-xs text-[#CDB68A] font-semibold">
+                                  Нектар: {nDef?.name ?? 'Нектар'} · Бонус поля: <span className="text-[#3DDC6B]">+{bonusPct}%</span> пыльцы
                                 </div>
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
                                 {ready && (
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="info"
+                                    size="sm"
                                     onClick={() => {
                                       setRecentActionNotice(`Собран ${pDef?.name ?? 'плантатор'}!`);
                                       onHarvestPlanter(entry.slot);
                                     }}
-                                    className={EQUIP_BTN}
                                   >
                                     Собрать!
-                                  </button>
+                                  </Button>
                                 )}
                                 {onReclaimPlanter && (
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
                                     onClick={() => {
                                       setRecentActionNotice(`Убран плантатор: ${pDef?.name ?? 'плантатор'}`);
                                       onReclaimPlanter(entry.slot);
@@ -1473,63 +1554,62 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                         ? 'Убрать одноразовый плантатор с поля (без урожая)'
                                         : 'Вернуть многоразовый плантатор в инвентарь'
                                     }
-                                    className="px-2.5 py-2 rounded-xl bg-[#EFE6D4] hover:bg-[#E4D5BC] text-[#4A3E31] border border-[#BFA882] font-display font-bold text-xs whitespace-nowrap shrink-0 cursor-pointer"
                                   >
                                     Убрать
-                                  </button>
+                                  </Button>
                                 )}
                               </div>
-                            </div>
+                            </Card>
                           );
                         })}
                       </div>
                     )}
-                  </div>
+                  </Card>
 
                   {/* Nectars Overview */}
                   <div className="space-y-2">
-                    <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#4A3E31]">
+                    <SectionTitle>
                       Нектары (до {Math.round(NECTAR_CAP_SEC / 3600)} ч запаса)
-                    </h3>
-                    <div className="sheet-card divide-y divide-[#D9C7A8]">
+                    </SectionTitle>
+                    <Card tone="subtle" className="divide-y divide-[#6E4B2E] p-0 overflow-hidden">
                       {NECTARS.map((nec) => {
                         const sec = Math.max(0, save.nectars?.[nec.id] ?? 0);
                         const mins = Math.floor(sec / 60);
                         const pct = Math.min(100, Math.round((sec / NECTAR_CAP_SEC) * 100));
                         return (
-                          <div key={nec.id} className="p-3 space-y-1">
+                          <div key={nec.id} className="p-3 space-y-1.5">
                             <div className="flex items-center justify-between gap-2 text-[13px]">
-                              <span className="font-display font-bold text-[#1A130C] flex items-center gap-1.5">
+                              <span className="font-display font-bold text-[#FFF4D6] flex items-center gap-1.5">
                                 <span
-                                  className="w-3 h-3 rounded-full inline-block shrink-0"
+                                  className="w-3 h-3 rounded-full inline-block shrink-0 border border-white/30"
                                   style={{ backgroundColor: nec.color }}
                                 />
                                 <span>{nec.name}</span>
                               </span>
-                              <span className="font-num font-bold text-[#8A4200]">
+                              <span className="font-num font-bold text-[#FFC83D]">
                                 {sec > 0 ? `${mins} мин (${pct}%)` : 'Нет'}
                               </span>
                             </div>
-                            <div className="w-full h-2 bg-[#DFD1B8] rounded-full overflow-hidden">
-                              <div
-                                className="h-full rounded-full"
-                                style={{ width: `${pct}%`, backgroundColor: nec.color }}
-                              />
-                            </div>
-                            <div className="text-[13px] text-[#4A3E31]">
+                            <ProgressBar
+                              value={pct}
+                              max={100}
+                              tone={sec > 0 ? 'gold' : 'info'}
+                              height="sm"
+                            />
+                            <div className="text-[13px] text-[#CDB68A]">
                               {nec.description}
                             </div>
                           </div>
                         );
                       })}
-                    </div>
+                    </Card>
                   </div>
 
                   {/* Planter Catalog */}
-                  <div className="space-y-2 pt-2 border-t border-[#BFA882]">
-                    <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#4A3E31]">
+                  <div className="space-y-2 pt-2 border-t-2 border-[#6E4B2E]">
+                    <SectionTitle>
                       Магазин плантаторов
-                    </h3>
+                    </SectionTitle>
                     {PLANTERS.map((p) => {
                       const owned = getPlanterOwnedCount(save, p.id);
                       const planted = isPlanterPlanted(save, p.id);
@@ -1566,27 +1646,26 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       if ((p.costTickets ?? 0) > 0) priceParts.push(`${p.costTickets} 🎫`);
 
                       return (
-                        <div
+                        <Card
                           key={p.id}
-                          className="p-3.5 sheet-card space-y-2.5"
-                          style={{ borderColor: p.accentColor }}
+                          tone={planted ? 'success' : reusableOwned ? 'gold' : 'default'}
+                          className="p-3.5 space-y-2.5"
                         >
-                          <div className="flex items-start justify-between gap-2.5">
-                            <div className="min-w-0">
-                              <div className="font-display font-bold text-[15px] text-[#1A130C] flex items-center gap-1.5 flex-wrap">
-                                <span
-                                  className="w-3.5 h-3.5 rounded-sm inline-block shrink-0"
-                                  style={{ backgroundColor: p.color }}
-                                />
+                          <div className="flex items-start gap-3">
+                            <div className="w-13 h-13 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                              <PlanterSvgIcon planterId={p.id} className="w-10 h-10" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                                 <span>{p.name}</span>
-                                <span className="text-xs font-num font-bold px-2 py-0.5 rounded-md bg-[#FAF6ED] border border-[#BFA882] text-[#8A4200]">
+                                <Badge tone={planted ? 'success' : owned > 0 ? 'gold' : 'neutral'} className="font-num">
                                   {p.consumable ? `В сумке: ${owned}` : planted ? 'Посажен' : owned > 0 ? 'Куплен' : 'Многораз.'}
-                                </span>
+                                </Badge>
                               </div>
-                              <div className="text-[13px] text-[#4A3E31] mt-0.5">
+                              <div className="text-[13px] text-[#CDB68A] mt-0.5">
                                 {p.description}
                               </div>
-                              <div className="text-[13px] font-num font-bold text-[#046C4E] mt-1">
+                              <div className="text-[13px] font-num font-bold text-[#3DDC6B] mt-1">
                                 Рост {p.durationSec}с · Нектар ×{p.nectarMult} · Добыча ×{p.lootMult}
                                 {ingLabels.length > 0 ? ` · ${ingLabels.join(', ')}` : ''}
                               </div>
@@ -1595,26 +1674,27 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             {reusableOwned ? (
-                              <span className={EQUIPPED_BADGE}>
+                              <Badge tone={planted ? 'success' : 'gold'}>
                                 <Check className="w-3.5 h-3.5" />
                                 {planted ? 'На поле' : 'В наличии'}
-                              </span>
+                              </Badge>
                             ) : (
-                              <button
-                                type="button"
+                              <Button
+                                variant="buy"
+                                size="sm"
                                 disabled={!canBuy}
                                 onClick={() => {
                                   setRecentActionNotice(`Куплен плантатор: ${p.name}`);
                                   onBuyPlanter(p.id);
                                 }}
-                                className={canBuy ? BUY_BTN_READY : BUY_BTN_DISABLED}
                               >
                                 {priceParts.join(' + ')}
-                              </button>
+                              </Button>
                             )}
 
-                            <button
-                              type="button"
+                            <Button
+                              variant="info"
+                              size="sm"
                               disabled={!canPlant}
                               onClick={() => {
                                 if (!targetField) return;
@@ -1630,16 +1710,15 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                       ? `Максимум ${MAX_ACTIVE_PLANTERS} плантатора одновременно`
                                       : `Посадить на поле ${targetField.shortName}`
                               }
-                              className={canPlant ? EQUIP_BTN : BUY_BTN_DISABLED}
                             >
                               {curField
                                 ? 'Посадить здесь'
                                 : targetField
                                   ? `Посадить (${targetField.shortName})`
                                   : 'Посадить'}
-                            </button>
+                            </Button>
                           </div>
-                        </div>
+                        </Card>
                       );
                     })}
                   </div>
@@ -1665,89 +1744,82 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               return (
                 <section className="space-y-4">
                   {/* Blender Lab Header + Active Blender Queue */}
-                  <div className="p-3.5 rounded-2xl bg-gradient-to-b from-[#EDF6FC] to-[#DCEEFB] border border-sky-400 space-y-2.5">
+                  <Card tone="info" className="p-3.5 space-y-2.5">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-[#F7EFE0] border border-sky-400 flex items-center justify-center shrink-0 shadow-xs">
+                      <div className="w-12 h-12 rounded-xl bg-[#0D2134] border-2 border-[#4DB8FF]/60 flex items-center justify-center shrink-0">
                         <BlenderTabSvgIcon className="w-9 h-9" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-display font-bold text-[15px] text-[#075985] flex items-center justify-between gap-2">
+                        <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center justify-between gap-2">
                           <span>Лаборатория Блендера</span>
-                          <span className="px-2 py-0.5 rounded-md bg-[#F7EFE0] border border-sky-400 text-xs font-num font-bold text-[#0369A1]">
+                          <Badge tone="info" className="font-num">
                             Скорость +{speedPct}%
-                          </span>
+                          </Badge>
                         </div>
-                        <div className="text-[13px] text-[#0C4A6E]">
+                        <div className="text-[13px] text-[#CDB68A]">
                           Блендер варит бусты в реальном времени и оффлайн. Одарённые пчёлы ускоряют варку!
                         </div>
                       </div>
                     </div>
 
                     {job && jobOutDef && jobRecipe && (
-                      <div className="p-3 rounded-xl bg-[#F7EFE0] border border-sky-400 space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-[13px] font-display font-bold text-[#1A130C]">
-                          <span className="flex items-center gap-1.5">
-                            <span
-                              className="w-3 h-3 rounded-full"
-                              style={{ backgroundColor: jobOutDef.color }}
-                            />
+                      <Card tone={jobReady ? 'success' : 'subtle'} className="p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2 text-[13px] font-display font-bold text-[#FFF4D6]">
+                          <span className="flex items-center gap-2">
+                            <ItemSvgIcon itemId={jobRecipe.outputItemId} className="w-6 h-6 shrink-0" />
                             <span>
                               {jobOutDef.name} ×{jobRecipe.outputCount * job.count}
                             </span>
                           </span>
-                          <span className="font-num text-[#0369A1]">
+                          <span className={`font-num ${jobReady ? 'text-[#3DDC6B]' : 'text-[#4DB8FF]'}`}>
                             {jobReady ? 'Готово!' : `${Math.ceil(jobRemSec)}с (${jobPct}%)`}
                           </span>
                         </div>
-                        <div className="w-full h-2.5 bg-[#DFD1B8] rounded-full overflow-hidden">
-                          <div
-                            className="h-full transition-[width] duration-200 rounded-full"
-                            style={{
-                              width: `${jobReady ? 100 : jobPct}%`,
-                              backgroundColor: jobReady ? '#15803D' : '#0284C7',
-                            }}
-                          />
-                        </div>
+                        <ProgressBar
+                          value={jobReady ? 100 : jobPct}
+                          max={100}
+                          tone={jobReady ? 'success' : 'info'}
+                          height="sm"
+                        />
                         <div className="flex items-center justify-end gap-2">
                           {jobReady ? (
-                            <button
-                              type="button"
+                            <Button
+                              variant="info"
+                              size="sm"
                               onClick={() => {
                                 setRecentActionNotice(
                                   `Забрано из блендера: ${jobOutDef.name} ×${jobRecipe.outputCount * job.count}`,
                                 );
                                 onCollectBlenderCraft();
                               }}
-                              className={EQUIP_BTN}
                             >
                               Забрать!
-                            </button>
+                            </Button>
                           ) : (
-                            <button
-                              type="button"
+                            <Button
+                              variant="primary"
+                              size="sm"
                               disabled={save.tickets < speedupTickets}
                               onClick={() => {
                                 setRecentActionNotice('Блендер ускорен мгновенно!');
                                 onSpeedUpBlender();
                               }}
-                              className={`inline-flex items-center gap-1 ${
-                                save.tickets >= speedupTickets ? BUY_BTN_READY : BUY_BTN_DISABLED
-                              }`}
+                              className="font-num"
                             >
                               <FastForward className="w-3.5 h-3.5" />
                               <span>Ускорить · {speedupTickets} 🎫</span>
-                            </button>
+                            </Button>
                           )}
                         </div>
-                      </div>
+                      </Card>
                     )}
-                  </div>
+                  </Card>
 
                   {/* Crafting Materials Strip */}
-                  <div className="p-3.5 sheet-card space-y-1.5 text-[13px]">
-                    <div className="font-display font-bold text-[#4A3E31] uppercase tracking-wider text-xs">
+                  <Card tone="subtle" className="p-3.5 space-y-2 text-[13px]">
+                    <SectionTitle>
                       Материалы и ресурсы в сумке
-                    </div>
+                    </SectionTitle>
                     <div className="flex flex-wrap gap-1.5 font-num">
                       {(
                         [
@@ -1765,24 +1837,26 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         const def = UNIFIED_ITEM_DEFS[matId];
                         const count = getItemCount(save, matId);
                         return (
-                          <span
+                          <Chip
                             key={matId}
-                            className="px-2.5 py-1 rounded-lg bg-[#FAF6ED] border border-[#BFA882] font-semibold text-[#1A130C]"
+                            tone={count > 0 ? 'gold' : 'neutral'}
                             title={def.description}
                           >
-                            {def.shortName}: <b className="text-[#046C4E]">{count}</b>
-                          </span>
+                            <ItemSvgIcon itemId={matId} className="w-4 h-4 shrink-0" />
+                            <span>{def.shortName}: <b className={count > 0 ? 'text-[#3DDC6B]' : 'text-[#CDB68A]'}>{count}</b></span>
+                          </Chip>
                         );
                       })}
                     </div>
-                  </div>
+                  </Card>
 
                   {/* Blender Crafting Recipes */}
-                  <div className="space-y-2.5 pt-2 border-t border-[#BFA882]">
-                    <div className="flex items-center gap-2 text-[13px] font-display font-bold uppercase tracking-wider text-[#4A3E31]">
-                      <FlaskConical className="w-4 h-4 text-[#8A4200] shrink-0" />
-                      <span>Блендер — Крафт ({BLENDER_RECIPES.length} рецептов)</span>
-                    </div>
+                  <div className="space-y-2.5 pt-2 border-t-2 border-[#6E4B2E]">
+                    <SectionTitle
+                      icon={<FlaskConical className="w-4 h-4 text-[#FFC83D]" />}
+                    >
+                      Блендер — Крафт ({BLENDER_RECIPES.length} рецептов)
+                    </SectionTitle>
 
                     {BLENDER_RECIPES.map((recipe) => {
                       const outDef = UNIFIED_ITEM_DEFS[recipe.outputItemId];
@@ -1792,67 +1866,56 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       const can5 = !busy && canCraftRecipe(save, recipe.id, 5);
                       const adjSec = Math.max(2, Math.round(recipe.durationSec / speedMult));
                       return (
-                        <div
+                        <Card
                           key={recipe.id}
-                          className="p-3.5 sheet-card space-y-2"
+                          tone={can1 ? 'default' : 'subtle'}
+                          className="p-3.5 space-y-2"
                         >
-                          <div className="flex items-start justify-between gap-2.5">
-                            <div className="min-w-0">
-                              <div className="font-display font-bold text-[15px] text-[#1A130C] flex items-center gap-1.5 flex-wrap">
-                                <span
-                                  className="w-3.5 h-3.5 rounded-full inline-block shrink-0"
-                                  style={{ backgroundColor: outDef.color }}
-                                />
+                          <div className="flex items-start gap-3">
+                            <div className="w-11 h-11 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                              <ItemSvgIcon itemId={recipe.outputItemId} className="w-8 h-8" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                                 <span>
                                   {outDef.name} ×{recipe.outputCount}
                                 </span>
-                                <span className="text-[13px] font-num text-[#046C4E]">
+                                <span className="text-[13px] font-num text-[#3DDC6B]">
                                   (есть {ownedOut})
                                 </span>
-                                <span className="inline-flex items-center gap-0.5 text-xs font-num px-2 py-0.5 rounded-md bg-sky-50 border border-sky-400 text-[#0369A1]">
-                                  <Clock className="w-3.5 h-3.5" />
+                                <Badge tone="info" className="font-num">
+                                  <Clock className="w-3 h-3" />
                                   {adjSec}с
-                                </span>
+                                </Badge>
                               </div>
-                              <div className="text-[13px] text-[#4A3E31] mt-0.5">
+                              <div className="text-[13px] text-[#CDB68A] mt-0.5">
                                 {recipe.description}
                               </div>
                             </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5 text-xs font-num font-bold">
-                            <span
-                              className={`px-2 py-0.5 rounded-md border ${
-                                save.honey >= recipe.honeyCost
-                                  ? 'bg-emerald-50 border-emerald-400 text-[#046C4E]'
-                                  : 'bg-rose-50 border-rose-400 text-[#B91C1C]'
-                              }`}
-                            >
+                            <Chip tone={save.honey >= recipe.honeyCost ? 'success' : 'danger'}>
                               {formatNum(recipe.honeyCost)} мёда
-                            </span>
+                            </Chip>
                             {Object.entries(recipe.ingredients).map(([ingId, req]) => {
                               if (!req) return null;
                               const have = getItemCount(save, ingId);
                               const iDef = UNIFIED_ITEM_DEFS[ingId as ItemId];
                               const met = have >= req;
                               return (
-                                <span
-                                  key={ingId}
-                                  className={`px-2 py-0.5 rounded-md border ${
-                                    met
-                                      ? 'bg-emerald-50 border-emerald-400 text-[#046C4E]'
-                                      : 'bg-rose-50 border-rose-400 text-[#B91C1C]'
-                                  }`}
-                                >
-                                  {iDef?.shortName ?? ingId} {have}/{req}
-                                </span>
+                                <Chip key={ingId} tone={met ? 'success' : 'danger'}>
+                                  <ItemSvgIcon itemId={ingId as ItemId} className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{iDef?.shortName ?? ingId} {have}/{req}</span>
+                                </Chip>
                               );
                             })}
                           </div>
 
                           <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
+                            <Button
+                              variant="buy"
+                              size="sm"
                               disabled={!can1}
                               onClick={() => {
                                 setRecentActionNotice(
@@ -1860,12 +1923,12 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 );
                                 onStartBlenderCraft(recipe.id, 1);
                               }}
-                              className={can1 ? BUY_BTN_READY : BUY_BTN_DISABLED}
                             >
                               Варить ×1
-                            </button>
-                            <button
-                              type="button"
+                            </Button>
+                            <Button
+                              variant="buy"
+                              size="sm"
                               disabled={!can5}
                               onClick={() => {
                                 setRecentActionNotice(
@@ -1873,12 +1936,11 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 );
                                 onStartBlenderCraft(recipe.id, 5);
                               }}
-                              className={can5 ? BUY_BTN_READY : BUY_BTN_DISABLED}
                             >
                               ×5
-                            </button>
+                            </Button>
                           </div>
-                        </div>
+                        </Card>
                       );
                     })}
                   </div>
@@ -1889,84 +1951,83 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
             {shopSection === 'items' && (
               <section className="space-y-3">
                 {/* Honey Treats */}
-                <div className="p-3.5 sheet-card text-[13px] font-semibold text-[#4A3E31] flex items-center justify-between">
+                <Card tone="subtle" className="p-3.5 text-[13px] font-semibold text-[#CDB68A] flex items-center justify-between">
                   <span>Угощения:</span>
-                  <span className="font-num font-bold text-[#046C4E] text-[15px]">
+                  <span className="font-num font-bold text-[#3DDC6B] text-[15px]">
                     {formatNum(save.treats)} шт. · ★ {save.starTreats ?? 0}
                   </span>
-                </div>
+                </Card>
 
                 {TREAT_PACKS.map((pack) => {
                   const canAfford = save.honey >= pack.cost;
                   return (
-                    <div
+                    <Card
                       key={pack.id}
-                      className="flex items-center justify-between gap-3 p-3.5 sheet-card"
+                      tone="default"
+                      className="flex items-center justify-between gap-3 p-3.5"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-14 h-14 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-center shrink-0">
+                        <div className="w-14 h-14 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
                           <TreatSvgIcon className="w-10 h-10" />
                         </div>
                         <div>
-                          <div className="font-display font-bold text-[15px] text-[#1A130C]">
+                          <div className="font-display font-bold text-[15px] text-[#FFF4D6]">
                             {pack.label}
                           </div>
-                          <div className="text-[13px] text-[#4A3E31]">
+                          <div className="text-[13px] text-[#CDB68A]">
                             Для прокачки пчёл и слота [2]
                           </div>
                         </div>
                       </div>
-                      <button
-                        type="button"
+                      <Button
+                        variant="buy"
+                        size="sm"
                         disabled={!canAfford}
                         onClick={() => {
                           setRecentActionNotice(`Куплено: ${pack.label}`);
                           onBuyTreats(pack.amount, pack.cost);
                         }}
-                        className={canAfford ? BUY_BTN_READY : BUY_BTN_DISABLED}
                       >
                         {formatNum(pack.cost)} мёда
-                      </button>
-                    </div>
+                      </Button>
+                    </Card>
                   );
                 })}
 
-                <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-amber-500 bg-[#FFF8DC]">
+                <Card tone="gold" className="flex items-center justify-between gap-3 p-3.5">
                   <div className="flex items-center gap-3">
-                    <div className="w-14 h-14 rounded-xl bg-[#F7EFE0] border border-amber-400 flex items-center justify-center shrink-0">
+                    <div className="w-14 h-14 rounded-xl bg-[#1C1009] border-2 border-[#F5B731] flex items-center justify-center shrink-0">
                       <TreatSvgIcon star className="w-10 h-10" />
                     </div>
                     <div>
-                      <div className="font-display font-bold text-[15px] text-[#1A130C]">
+                      <div className="font-display font-bold text-[15px] text-[#FFF4D6]">
                         Звёздное угощение ★
                       </div>
-                      <div className="text-[13px] font-semibold text-[#8A4200]">
+                      <div className="text-[13px] font-semibold text-[#FFC83D]">
                         Делает пчелу Одарённой (Gifted)
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
+                  <Button
+                    variant="buy"
+                    size="sm"
                     disabled={save.honey < STAR_TREAT_COST_HONEY}
                     onClick={() => {
                       setRecentActionNotice('Куплено Звёздное угощение ★!');
                       onBuyStarTreat();
                     }}
-                    className={
-                      save.honey >= STAR_TREAT_COST_HONEY ? BUY_BTN_READY : BUY_BTN_DISABLED
-                    }
                   >
                     {formatNum(STAR_TREAT_COST_HONEY)}
-                  </button>
-                </div>
+                  </Button>
+                </Card>
 
                 {/* Jellies, Mutations & Magic Beans */}
-                <div className="pt-2 border-t border-[#BFA882] space-y-2.5">
-                  <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-display font-bold uppercase tracking-wider text-[#6B21A8]">
+                <div className="pt-2 border-t-2 border-[#6E4B2E] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <SectionTitle className="text-[#D58CFF]">
                       Желе, мутации и Волшебные бобы
-                    </span>
-                    <span className="font-num font-bold text-[#4A3E31]">
+                    </SectionTitle>
+                    <span className="font-num font-bold text-[#FFC83D]">
                       {formatNum(save.honey)} мёда · {save.tickets} 🎫
                     </span>
                   </div>
@@ -1985,24 +2046,23 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         ? `${formatNum(item.honeyCost)} мёда`
                         : `${item.ticketCost ?? 0} 🎫`;
                     return (
-                      <div
+                      <Card
                         key={item.id}
-                        className="flex items-center justify-between gap-2.5 p-3.5 sheet-card"
-                        style={{ borderColor: item.color }}
+                        tone="default"
+                        className="flex items-center justify-between gap-2.5 p-3.5"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-4 h-4 rounded-full shrink-0 border border-black/15"
-                            style={{ backgroundColor: item.color }}
-                          />
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-12 h-12 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                            <ItemSvgIcon itemId={item.id} className="w-8 h-8" />
+                          </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-[15px] text-[#1A130C] flex items-center gap-1.5 flex-wrap">
+                            <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                               <span>{item.name}</span>
-                              <span className="text-[13px] font-num text-[#046C4E] shrink-0">
+                              <span className="text-[13px] font-num text-[#3DDC6B] shrink-0">
                                 ({owned} шт.)
                               </span>
                             </div>
-                            <div className="text-[13px] text-[#4A3E31] leading-snug">
+                            <div className="text-[13px] text-[#CDB68A] leading-snug">
                               {item.description}
                             </div>
                           </div>
@@ -2010,49 +2070,47 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           {item.id === 'magic_bean' && owned > 0 && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="info"
+                              size="sm"
                               disabled={Boolean(hud?.activeSprout) || !currentFieldId}
                               onClick={() => {
                                 setRecentActionNotice('Волшебный боб посажен!');
                                 onPlantMagicBean();
                               }}
-                              className={
-                                !hud?.activeSprout && currentFieldId
-                                  ? EQUIP_BTN
-                                  : BUY_BTN_DISABLED
-                              }
                             >
                               Посадить
-                            </button>
+                            </Button>
                           )}
-                          <button
-                            type="button"
+                          <Button
+                            variant={item.ticketCost !== undefined ? 'primary' : 'buy'}
+                            size="sm"
                             disabled={!canBuy}
                             onClick={() => {
                               setRecentActionNotice(`Куплено: ${item.name}`);
                               onBuySpecialItem(item.id);
                             }}
-                            className={canBuy ? BUY_BTN_READY : BUY_BTN_DISABLED}
                           >
                             {priceText}
-                          </button>
+                          </Button>
                         </div>
-                      </div>
+                      </Card>
                     );
                   })}
                 </div>
 
                 {/* Ticket Shop for Hotbar Slots 3-7 */}
-                <div className="pt-2 border-t border-[#BFA882] space-y-2.5">
-                  <div className="flex items-center justify-between text-[13px]">
-                    <span className="font-display font-bold text-[#8A4200] flex items-center gap-1.5">
-                      <TicketIcon className="w-4 h-4" />
-                      <span>За билеты (слоты 3–7)</span>
-                    </span>
-                    <span className="font-num font-bold text-[#1A130C]">
+                <div className="pt-2 border-t-2 border-[#6E4B2E] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-[13px]">
+                    <SectionTitle
+                      icon={<TicketIcon className="w-4 h-4 text-[#FFC83D]" />}
+                      className="text-[#FFC83D]"
+                    >
+                      За билеты (слоты 3–7)
+                    </SectionTitle>
+                    <Badge tone="gold" className="font-num">
                       У вас: {save.tickets} билет.
-                    </span>
+                    </Badge>
                   </div>
 
                   {CONSUMABLE_ITEMS.map((itemId) => {
@@ -2062,60 +2120,55 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     const canBuy1 = save.tickets >= cost;
                     const canBuy5 = save.tickets >= cost * 5;
                     return (
-                      <div
+                      <Card
                         key={itemId}
-                        className="flex items-center justify-between gap-2.5 p-3.5 sheet-card"
+                        tone="default"
+                        className="flex items-center justify-between gap-2.5 p-3.5"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-12 h-12 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-center shrink-0">
+                          <div className="w-12 h-12 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
                             <HotbarItemSvgIcon itemId={itemId} className="w-8 h-8" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-[15px] text-[#1A130C] flex items-center gap-1.5 flex-wrap">
+                            <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                               <span>{meta.name}</span>
-                              <span className="text-[13px] font-num text-[#046C4E]">
+                              <span className="text-[13px] font-num text-[#3DDC6B]">
                                 ({owned} шт.)
                               </span>
                             </div>
-                            <div className="text-[13px] text-[#4A3E31] leading-snug">
+                            <div className="text-[13px] text-[#CDB68A] leading-snug">
                               [{meta.slot}] {meta.description}
                             </div>
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
+                          <Button
+                            variant="primary"
+                            size="sm"
                             disabled={!canBuy1}
                             onClick={() => {
                               setRecentActionNotice(`Куплено: ${meta.name} ×1`);
                               onBuyConsumable(itemId, 1);
                             }}
-                            className={`px-3 py-1.5 rounded-xl font-display font-bold text-[13px] font-num border ${
-                              canBuy1
-                                ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#1A130C] border-[#78350F] shadow-xs hover:brightness-105 cursor-pointer'
-                                : 'bg-[#DDD0B8] text-[#524434] border-[#B8A382] cursor-not-allowed'
-                            }`}
+                            className="font-num"
                           >
                             {cost} 🎫
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
                             disabled={!canBuy5}
                             onClick={() => {
                               setRecentActionNotice(`Куплено: ${meta.name} ×5`);
                               onBuyConsumable(itemId, 5);
                             }}
-                            className={`px-2.5 py-1.5 rounded-xl font-display font-bold text-[13px] font-num border ${
-                              canBuy5
-                                ? 'bg-gradient-to-b from-[#FDE047] to-[#F59E0B] text-[#1A130C] border-[#78350F] shadow-xs hover:brightness-105 cursor-pointer'
-                                : 'bg-[#DDD0B8] text-[#524434] border-[#B8A382] cursor-not-allowed'
-                            }`}
                             title={`Купить 5 шт. за ${cost * 5} билетов`}
+                            className="font-num"
                           >
                             ×5
-                          </button>
+                          </Button>
                         </div>
-                      </div>
+                      </Card>
                     );
                   })}
                 </div>
@@ -2128,29 +2181,29 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               const storageFull = ownedList.length >= MAX_BEEQUIP_STORAGE;
               return (
               <section className="space-y-4">
-                <div className="p-3.5 sheet-card space-y-1.5 text-[13px]">
-                  <div className="flex items-center justify-between font-display font-bold text-[#1A130C]">
+                <Card tone="default" className="p-3.5 space-y-1.5 text-[13px]">
+                  <div className="flex items-center justify-between font-display font-bold text-[#FFF4D6]">
                     <span className="inline-flex items-center gap-1.5">
-                      <Gem className="w-4 h-4 text-[#8A4200]" />
+                      <Gem className="w-4 h-4 text-[#FFC83D]" />
                       <span>Биквипы и Воски</span>
                     </span>
-                    <span className={`font-num ${storageFull ? 'text-[#B91C1C]' : 'text-[#4A3E31]'}`}>
+                    <Badge tone={storageFull ? 'danger' : 'gold'} className="font-num">
                       Сумка: {ownedList.length}/{MAX_BEEQUIP_STORAGE}
-                    </span>
+                    </Badge>
                   </div>
-                  <div className="text-[#4A3E31]">
+                  <div className="text-[#CDB68A]">
                     Надевайте биквипы на подходящих пчёл, усиливайте восками до Ур. {MAX_BEEQUIP_LEVEL} и реролльте Вихревым воском.
                   </div>
-                </div>
+                </Card>
 
                 {/* Owned Beequips */}
                 {sortedOwned.length > 0 && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#4A3E31]">
+                      <SectionTitle>
                         Ваши биквипы ({sortedOwned.length}/{MAX_BEEQUIP_STORAGE})
-                      </h3>
-                      <div className="flex items-center gap-1 p-0.5 rounded-xl bg-[#DFD1B8] text-xs">
+                      </SectionTitle>
+                      <div className="flex items-center gap-1 p-1 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] text-xs">
                         {(
                           [
                             ['equipped', 'Экип'],
@@ -2162,11 +2215,12 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           <button
                             key={mode}
                             type="button"
+                            aria-label={`Сортировка биквипов: ${lbl}`}
                             onClick={() => setBeequipSort(mode)}
-                            className={`px-2 py-0.5 rounded-lg font-display font-bold cursor-pointer ${
+                            className={`px-2.5 py-1 rounded-lg font-display font-bold cursor-pointer transition-colors ${
                               beequipSort === mode
-                                ? 'bg-[#F7EFE0] text-[#1A130C] shadow-2xs border border-[#BFA882]'
-                                : 'text-[#4A3E31] hover:text-[#1A130C]'
+                                ? 'bg-[#FFC83D] text-[#1A1006]'
+                                : 'text-[#CDB68A] hover:text-[#FFF4D6]'
                             }`}
                           >
                             {lbl}
@@ -2187,56 +2241,59 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         ? canEquipBeequipOnBee(entry.beequipId, selectedBee)
                         : { ok: false as const };
                       return (
-                        <div
+                        <Card
                           key={entry.uid}
-                          className="p-3.5 sheet-card space-y-2"
-                          style={{ borderColor: def.color }}
+                          tone={assignedBee ? 'success' : 'default'}
+                          className="p-3.5 space-y-2"
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="font-display font-bold text-[15px] text-[#1A130C] flex items-center gap-1.5 flex-wrap">
-                                <span>{def.name}</span>
-                                <span className="text-xs font-num px-2 py-0.5 rounded-md bg-[#FAF6ED] border border-[#BFA882] text-[#8A4200]">
-                                  Ур. {entry.level}/{MAX_BEEQUIP_LEVEL}
-                                </span>
-                                {assignedSp ? (
-                                  <span className="text-[13px] font-bold text-[#046C4E]">
-                                    На: {assignedSp.name}
-                                  </span>
-                                ) : (
-                                  <span className="text-[13px] font-semibold text-[#4A3E31]">
-                                    Свободен
-                                  </span>
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <div className="w-11 h-11 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                                <BeequipSvgIcon beequipId={def.id} className="w-8 h-8" />
+                              </div>
+                              <div className="min-w-0">
+                                <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
+                                  <span>{def.name}</span>
+                                  <Badge tone="gold" className="font-num">
+                                    Ур. {entry.level}/{MAX_BEEQUIP_LEVEL}
+                                  </Badge>
+                                  {assignedSp ? (
+                                    <span className="text-[13px] font-bold text-[#3DDC6B]">
+                                      На: {assignedSp.name}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[13px] font-semibold text-[#CDB68A]">
+                                      Свободен
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[13px] font-bold text-[#3DDC6B] font-num mt-0.5">
+                                  {formatBeequipBonusSummary(def, entry.level)}
+                                </div>
+                                {entry.rolls && entry.rolls.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 mt-1.5">
+                                    {entry.rolls.map((r, ri) => (
+                                      <Chip key={`${r.key}-${ri}`} tone="mythic" className="font-num">
+                                        +{Math.round(r.value * getBeequipScale(entry.level) * 100)}% {BEEQUIP_STAT_LABEL[r.key] ?? r.key}
+                                      </Chip>
+                                    ))}
+                                  </div>
                                 )}
                               </div>
-                              <div className="text-[13px] font-bold text-[#046C4E] font-num mt-0.5">
-                                {formatBeequipBonusSummary(def, entry.level)}
-                              </div>
-                              {entry.rolls && entry.rolls.length > 0 && (
-                                <div className="flex flex-wrap gap-1 mt-1">
-                                  {entry.rolls.map((r, ri) => (
-                                    <span
-                                      key={`${r.key}-${ri}`}
-                                      className="px-2 py-0.5 rounded-md bg-purple-100 border border-purple-400 text-xs font-num font-bold text-[#6B21A8]"
-                                    >
-                                      +{Math.round(r.value * getBeequipScale(entry.level) * 100)}% {BEEQUIP_STAT_LABEL[r.key] ?? r.key}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
                             </div>
                             <div className="shrink-0">
                               {assignedBee ? (
-                                <button
-                                  type="button"
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
                                   onClick={() => onUnequipBeequip(entry.uid)}
-                                  className="px-3 py-1.5 rounded-xl bg-[#FAF6ED] hover:bg-[#EFE5D2] border border-[#BFA882] text-[13px] font-display font-bold text-[#1A130C] cursor-pointer"
                                 >
                                   Снять
-                                </button>
+                                </Button>
                               ) : selectedBee && selectedSpecies ? (
-                                <button
-                                  type="button"
+                                <Button
+                                  variant="info"
+                                  size="sm"
                                   disabled={!compatSelected.ok}
                                   onClick={() => onEquipBeequip(entry.uid, selectedBee.uid)}
                                   title={
@@ -2244,10 +2301,9 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                       ? `Надеть на ${selectedSpecies.name}`
                                       : `Выберите в Улье совместимую пчелу (${def.minBeeLevel}+ ур.)`
                                   }
-                                  className={compatSelected.ok ? EQUIP_BTN : BUY_BTN_DISABLED}
                                 >
                                   На {selectedSpecies.name.split(' ')[0]}
-                                </button>
+                                </Button>
                               ) : null}
                             </div>
                           </div>
@@ -2264,30 +2320,31 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                     ? true
                                     : entry.level < MAX_BEEQUIP_LEVEL);
                               return (
-                                <button
+                                <Button
                                   key={offer.itemId}
-                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
                                   disabled={!canUse}
                                   onClick={() => onApplyWax(entry.uid, offer.itemId)}
                                   title={`${wDef.name}: ${offer.effectLabel}`}
-                                  className="px-2.5 py-1 rounded-lg bg-[#FAF6ED] hover:bg-[#EFE5D2] disabled:bg-[#DDD0B8] disabled:text-[#524434] disabled:border-[#B8A382] border border-[#BFA882] text-xs font-display font-bold font-num text-[#1A130C] cursor-pointer disabled:cursor-not-allowed"
+                                  className="font-num text-xs"
                                 >
                                   {wDef.shortName} ({count})
-                                </button>
+                                </Button>
                               );
                             })}
                           </div>
-                        </div>
+                        </Card>
                       );
                     })}
                   </div>
                 )}
 
                 {/* Beequips Shop */}
-                <div className="space-y-2 pt-2 border-t border-[#BFA882]">
-                  <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#4A3E31]">
+                <div className="space-y-2 pt-2 border-t-2 border-[#6E4B2E]">
+                  <SectionTitle>
                     Магазин биквипов
-                  </h3>
+                  </SectionTitle>
                   {BEEQUIPS.map((bq) => {
                     const canAfford = save.honey >= bq.costHoney && !storageFull;
                     const ownedCount = ownedList.filter(
@@ -2302,58 +2359,55 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             ? 'Синяя'
                             : 'Любой цвет';
                     return (
-                      <div
+                      <Card
                         key={bq.id}
-                        className="flex items-center justify-between gap-3 p-3.5 sheet-card"
-                        style={{ borderColor: bq.color }}
+                        tone="default"
+                        className="flex items-center justify-between gap-3 p-3.5"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-11 h-11 rounded-xl border border-black/20 shrink-0 flex items-center justify-center font-display font-bold text-base"
-                            style={{ backgroundColor: bq.accentColor, color: '#1A130C' }}
-                          >
-                            ✦
-                          </span>
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-12 h-12 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                            <BeequipSvgIcon beequipId={bq.id} className="w-9 h-9" />
+                          </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-[15px] text-[#1A130C] flex items-center gap-1.5 flex-wrap">
+                            <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                               <span>{bq.name}</span>
                               {ownedCount > 0 && (
-                                <span className="text-[13px] font-num text-[#046C4E]">
+                                <span className="text-[13px] font-num text-[#3DDC6B]">
                                   ({ownedCount} шт.)
                                 </span>
                               )}
                             </div>
-                            <div className="text-[13px] font-bold text-[#8A4200] font-num">
+                            <div className="text-[13px] font-bold text-[#FFC83D] font-num">
                               Пчела Ур.{bq.minBeeLevel}+ · {colorReqLabel}
                             </div>
-                            <div className="text-[13px] text-[#4A3E31] leading-snug">
+                            <div className="text-[13px] text-[#CDB68A] leading-snug">
                               {bq.description}
                             </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
+                        <Button
+                          variant="buy"
+                          size="sm"
                           disabled={!canAfford}
                           onClick={() => {
                             setRecentActionNotice(`Куплен биквип: ${bq.name}!`);
                             onBuyBeequip(bq.id);
                           }}
-                          className={canAfford ? BUY_BTN_READY : BUY_BTN_DISABLED}
                         >
                           {storageFull
                             ? `Сумка ${ownedList.length}/${MAX_BEEQUIP_STORAGE}`
                             : `${formatNum(bq.costHoney)} мёда`}
-                        </button>
-                      </div>
+                        </Button>
+                      </Card>
                     );
                   })}
                 </div>
 
                 {/* Wax Shop */}
-                <div className="space-y-2 pt-2 border-t border-[#BFA882]">
-                  <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#4A3E31]">
+                <div className="space-y-2 pt-2 border-t-2 border-[#6E4B2E]">
+                  <SectionTitle>
                     Воски и Скипидар
-                  </h3>
+                  </SectionTitle>
                   {WAX_SHOP_OFFERS.map((offer) => {
                     const def = UNIFIED_ITEM_DEFS[offer.itemId];
                     const owned = getItemCount(save, offer.itemId);
@@ -2366,40 +2420,39 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         ? `${formatNum(offer.honeyCost)} мёда`
                         : `${offer.ticketCost ?? 0} 🎫`;
                     return (
-                      <div
+                      <Card
                         key={offer.itemId}
-                        className="flex items-center justify-between gap-3 p-3.5 sheet-card"
-                        style={{ borderColor: def.color }}
+                        tone="default"
+                        className="flex items-center justify-between gap-3 p-3.5"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <span
-                            className="w-4 h-4 rounded-full shrink-0 border border-black/15"
-                            style={{ backgroundColor: def.color }}
-                          />
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                            <ItemSvgIcon itemId={offer.itemId} className="w-8 h-8" />
+                          </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-[15px] text-[#1A130C] flex items-center gap-1.5 flex-wrap">
+                            <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                               <span>{def.name}</span>
-                              <span className="text-[13px] font-num text-[#046C4E]">
+                              <span className="text-[13px] font-num text-[#3DDC6B]">
                                 ({owned} шт.)
                               </span>
                             </div>
-                            <div className="text-[13px] font-semibold text-[#4A3E31]">
+                            <div className="text-[13px] font-semibold text-[#CDB68A]">
                               {offer.successChanceLabel} · {offer.effectLabel}
                             </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
+                        <Button
+                          variant={offer.ticketCost !== undefined ? 'primary' : 'buy'}
+                          size="sm"
                           disabled={!canAfford}
                           onClick={() => {
                             setRecentActionNotice(`Куплен: ${def.name}`);
                             onBuyWax(offer.itemId);
                           }}
-                          className={canAfford ? BUY_BTN_READY : BUY_BTN_DISABLED}
                         >
                           {priceText}
-                        </button>
-                      </div>
+                        </Button>
+                      </Card>
                     );
                   })}
                 </div>
@@ -2439,168 +2492,153 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
               return (
                 <section className="space-y-4">
                   {/* Robo Arena Header & Pass Controls */}
-                  <div className="p-4 rounded-2xl bg-gradient-to-b from-[#0F172A] to-[#1E293B] border border-cyan-500/40 text-white space-y-3 shadow-sm">
+                  <Card tone="info" className="p-4 space-y-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-2xl bg-[#082F49] border border-cyan-400/50 flex items-center justify-center shrink-0 shadow-xs">
+                      <div className="w-11 h-11 rounded-xl bg-[#0D2134] border-2 border-[#4DB8FF]/60 flex items-center justify-center shrink-0">
                         <CogIcon className="w-7 h-7" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-display font-bold text-sm text-[#67E8F9] flex items-center justify-between gap-2 flex-wrap">
+                        <div className="font-display font-bold text-sm text-[#4DB8FF] flex items-center justify-between gap-2 flex-wrap">
                           <span>Робо-Арена (Раунды 1–{ROBO_MAX_ROUNDS})</span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#082F49] border border-cyan-400/40 text-xs font-num text-[#FACC15]">
+                          <Badge tone="gold" className="font-num">
                             <CogIcon className="w-3.5 h-3.5" />
                             {formatNum(cogsHave)} шест.
-                          </span>
+                          </Badge>
                         </div>
-                        <div className="text-xs text-slate-300 mt-0.5">
-                          Рекорд: <b className="text-white font-num">Р{bestRound}</b> · Пропуски:{' '}
-                          <b className="text-[#22D3EE] font-num">{passCount}</b> · Улей:{' '}
-                          <b className="font-num">{save.bees.length}/{ROBO_REQUIRED_BEES}</b> пчёл
+                        <div className="text-xs text-[#CDB68A] mt-0.5">
+                          Рекорд: <b className="text-[#FFF4D6] font-num">Р{bestRound}</b> · Пропуски:{' '}
+                          <b className="text-[#4DB8FF] font-num">{passCount}</b> · Улей:{' '}
+                          <b className="text-[#FFF4D6] font-num">{save.bees.length}/{ROBO_REQUIRED_BEES}</b> пчёл
                         </div>
                       </div>
                     </div>
 
                     {!beesUnlocked && (
-                      <div className="p-2.5 rounded-xl bg-rose-950/60 border border-rose-400/40 text-xs font-semibold text-rose-200">
+                      <Card tone="danger" className="p-2.5 text-xs font-semibold text-[#FCA5A5]">
                         Требуется минимум {ROBO_REQUIRED_BEES} пчёл в улье, чтобы войти на Робо-арену.
-                      </div>
+                      </Card>
                     )}
 
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
+                      <Button
+                        variant="info"
+                        size="sm"
                         disabled={!canClaimFree}
                         onClick={() => {
                           setRecentActionNotice('Получен бесплатный Робо-пропуск!');
                           onClaimFreeRoboPass();
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-display font-bold font-num transition-colors ${
-                          canClaimFree
-                            ? 'bg-emerald-500 hover:bg-emerald-400 text-[#052E16] cursor-pointer'
-                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-                        }`}
+                        className="font-num"
                       >
                         {freePassCd > 0
                           ? `Бесплатно через ${Math.ceil(freePassCd / 60)}м`
                           : 'Взять пропуск'}
-                      </button>
+                      </Button>
 
-                      <button
-                        type="button"
+                      <Button
+                        variant="primary"
+                        size="sm"
                         disabled={save.tickets < ROBO_PASS_TICKET_COST}
                         onClick={() => {
                           setRecentActionNotice('Куплен Робо-пропуск за билеты!');
                           onBuyRoboPass('tickets');
                         }}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-display font-bold font-num ${
-                          save.tickets >= ROBO_PASS_TICKET_COST
-                            ? 'bg-amber-400 hover:bg-amber-300 text-[#1F150A] cursor-pointer'
-                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-                        }`}
+                        className="font-num"
                       >
                         +{ROBO_PASS_TICKET_COST} 🎫
-                      </button>
+                      </Button>
 
-                      <button
-                        type="button"
+                      <Button
+                        variant="buy"
+                        size="sm"
                         disabled={save.honey < ROBO_PASS_HONEY_COST}
                         onClick={() => {
                           setRecentActionNotice('Куплен Робо-пропуск за мёд!');
                           onBuyRoboPass('honey');
                         }}
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-display font-bold font-num ${
-                          save.honey >= ROBO_PASS_HONEY_COST
-                            ? 'bg-amber-400 hover:bg-amber-300 text-[#1F150A] cursor-pointer'
-                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-                        }`}
+                        className="font-num"
                       >
                         {formatNum(ROBO_PASS_HONEY_COST)} мёда
-                      </button>
+                      </Button>
                     </div>
 
                     {!run?.active && (
-                      <button
-                        type="button"
+                      <Button
+                        variant="info"
+                        size="md"
+                        className="w-full"
                         disabled={!canStartRun}
                         onClick={() => {
                           setRecentActionNotice('Робо-Челлендж запущен! Бегите на целевое поле!');
                           onStartRoboChallenge();
                         }}
-                        className={`w-full py-2.5 rounded-xl font-display font-bold text-sm transition-[transform,filter] active:translate-y-0.5 ${
-                          canStartRun
-                            ? 'bg-gradient-to-b from-[#22D3EE] to-[#0891B2] hover:brightness-110 text-[#082F49] cursor-pointer shadow-[0_2px_10px_rgba(34,211,238,0.28)]'
-                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-                        }`}
                       >
                         {passCount < 1
                           ? 'Нужен Робо-пропуск для старта'
                           : 'Начать Робо-Челлендж (1 пропуск)!'}
-                      </button>
+                      </Button>
                     )}
-                  </div>
+                  </Card>
 
                   {/* Active Run & Upgrade Selection */}
                   {run?.active && (
-                    <div className="p-3.5 sheet-card border-cyan-300 space-y-3">
+                    <Card tone="info" className="p-3.5 space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="font-display font-bold text-sm text-[#0E7490] flex items-center gap-1.5">
+                        <div className="font-display font-bold text-sm text-[#4DB8FF] flex items-center gap-1.5">
                           <Cpu className="w-4 h-4 shrink-0" />
                           <span>
                             Забег: Раунд {run.round}/{ROBO_MAX_ROUNDS}
                           </span>
                         </div>
-                        <span className="px-2 py-0.5 rounded-lg bg-cyan-50 border border-cyan-200 text-xs font-num font-bold text-[#0369A1]">
+                        <Badge tone="info" className="font-num">
                           {run.phase === 'upgrade_choice'
                             ? 'Выбор модуля'
                             : `Осталось ${run.remainingSec}с`}
-                        </span>
+                        </Badge>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-[13px] font-num">
-                        <div className="p-2.5 rounded-xl bg-[#EDF6FC] border border-sky-400">
-                          <div className="text-xs font-semibold text-[#0369A1]">Поле раунда</div>
-                          <div className="font-bold text-[#0C4A6E]">
+                        <Card tone="subtle" className="p-2.5">
+                          <div className="text-xs font-semibold text-[#4DB8FF]">Поле раунда</div>
+                          <div className="font-bold text-[#FFF4D6]">
                             {FIELD_BY_ID[run.targetFieldId]?.name ?? run.targetFieldId}
                           </div>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-[#EDF6FC] border border-sky-400">
-                          <div className="text-xs font-semibold text-[#0369A1]">Шестерёнок в забеге</div>
-                          <div className="font-bold text-[#8A4200]">+{run.cogsInRun}</div>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-[#EDF6FC] border border-sky-400">
-                          <div className="text-xs font-semibold text-[#0369A1]">Пыльца</div>
-                          <div className="font-bold text-[#046C4E]">
+                        </Card>
+                        <Card tone="subtle" className="p-2.5">
+                          <div className="text-xs font-semibold text-[#4DB8FF]">Шестерёнок в забеге</div>
+                          <div className="font-bold text-[#FFC83D]">+{run.cogsInRun}</div>
+                        </Card>
+                        <Card tone="subtle" className="p-2.5">
+                          <div className="text-xs font-semibold text-[#4DB8FF]">Пыльца</div>
+                          <div className="font-bold text-[#3DDC6B]">
                             {formatNum(run.pollenCollected)} / {formatNum(run.targetPollen)}
                           </div>
-                        </div>
-                        <div className="p-2.5 rounded-xl bg-[#EDF6FC] border border-sky-400">
-                          <div className="text-xs font-semibold text-[#0369A1]">Роботы</div>
-                          <div className="font-bold text-[#B91C1C]">
+                        </Card>
+                        <Card tone="subtle" className="p-2.5">
+                          <div className="text-xs font-semibold text-[#4DB8FF]">Роботы</div>
+                          <div className="font-bold text-[#FF8A8E]">
                             {run.mobsDefeated} / {run.targetMobs}
                           </div>
-                        </div>
+                        </Card>
                       </div>
 
                       {run.selectedUpgrades.length > 0 && (
-                        <div className="space-y-1">
-                          <div className="text-[13px] font-display font-bold text-[#0369A1]">
+                        <div className="space-y-1.5">
+                          <div className="text-[13px] font-display font-bold text-[#4DB8FF]">
                             Активные модули ({run.selectedUpgrades.length}):
                           </div>
-                          <div className="flex flex-wrap gap-1">
+                          <div className="flex flex-wrap gap-1.5">
                             {run.selectedUpgrades.map((uId, idx) => {
                               const def = ROBO_UPGRADE_BY_ID[uId];
                               return (
-                                <span
-                                  key={`${uId}-${idx}`}
-                                  className="px-2 py-0.5 rounded-md bg-cyan-50 border border-cyan-400 text-xs font-semibold text-[#0E7490]"
-                                >
+                                <Chip key={`${uId}-${idx}`} tone="info">
                                   {def?.name ?? uId}
-                                </span>
+                                </Chip>
                               );
                             })}
                           </div>
                           {(activeBonuses.pollenBonus > 0 || activeBonuses.attackBonus > 0) && (
-                            <div className="text-xs font-num font-bold text-[#046C4E]">
+                            <div className="text-xs font-num font-bold text-[#3DDC6B]">
                               Суммарно в забеге: +{Math.round(activeBonuses.pollenBonus * 100)}% пыльцы · +{Math.round(activeBonuses.attackBonus * 100)}% атаки
                             </div>
                           )}
@@ -2608,23 +2646,24 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       )}
 
                       {run.phase === 'upgrade_choice' && (
-                        <div className="space-y-2 pt-2 border-t border-[#BFA882]">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-display font-bold text-[13px] text-[#0E7490]">
+                        <div className="space-y-2 pt-2 border-t-2 border-[#6E4B2E]">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span className="font-display font-bold text-[13px] text-[#4DB8FF]">
                               Выберите 1 из 3 модулей для Раунда {run.round + 1}:
                             </span>
-                            <button
-                              type="button"
+                            <Button
+                              variant="primary"
+                              size="sm"
                               disabled={cogsHave < getRoboRerollCost(run)}
                               onClick={() => {
                                 setRecentActionNotice('Модули обновлены!');
                                 onRerollRoboUpgrades();
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FEF3C7] hover:bg-amber-200 disabled:bg-[#DDD0B8] disabled:text-[#524434] disabled:border-[#B8A382] border border-amber-500 text-xs font-display font-bold font-num text-[#1A130C] cursor-pointer disabled:cursor-not-allowed"
+                              className="font-num"
                             >
                               <RefreshCw className="w-3.5 h-3.5" />
                               Реролл ({getRoboRerollCost(run)} шест.)
-                            </button>
+                            </Button>
                           </div>
 
                           <div className="space-y-2">
@@ -2633,78 +2672,81 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               if (!upDef) return null;
                               const canBuy = cogsHave >= upDef.cogCost;
                               return (
-                                <div
+                                <Card
                                   key={upId}
-                                  className="p-3 rounded-xl border bg-[#F8FAFC] flex items-center justify-between gap-2"
-                                  style={{ borderColor: upDef.color }}
+                                  tone="subtle"
+                                  className="p-3 flex items-center justify-between gap-2"
                                 >
                                   <div className="min-w-0">
-                                    <div className="font-display font-bold text-sm text-[#0F172A]">
-                                      {upDef.name}
+                                    <div className="font-display font-bold text-sm text-[#FFF4D6] flex items-center gap-1.5">
+                                      <span
+                                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-white/30"
+                                        style={{ backgroundColor: upDef.color }}
+                                      />
+                                      <span>{upDef.name}</span>
                                     </div>
-                                    <div className="text-[13px] text-[#334155]">
+                                    <div className="text-[13px] text-[#CDB68A]">
                                       {upDef.description}
                                     </div>
                                   </div>
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="buy"
+                                    size="sm"
                                     disabled={!canBuy}
                                     onClick={() => {
                                       setRecentActionNotice(`Модуль «${upDef.name}» установлен!`);
                                       onBuyRoboUpgrade(upId);
                                     }}
-                                    className={canBuy ? BUY_BTN_READY : BUY_BTN_DISABLED}
                                   >
                                     {upDef.cogCost} шест.
-                                  </button>
-                                </div>
+                                  </Button>
+                                </Card>
                               );
                             })}
                           </div>
 
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="w-full"
                             onClick={() => {
                               setRecentActionNotice(`Запущен Раунд ${run.round + 1}!`);
                               onSkipRoboUpgrade();
                             }}
-                            className="w-full py-2 rounded-xl bg-sky-100 hover:bg-sky-200 border border-sky-400 text-[13px] font-display font-bold text-[#075985] cursor-pointer"
                           >
                             Пропустить покупку и перейти к Раунду {run.round + 1}
-                          </button>
+                          </Button>
                         </div>
                       )}
 
                       <div className="flex justify-end pt-1">
-                        <button
-                          type="button"
+                        <Button
+                          variant="danger"
+                          size="sm"
                           onClick={() => {
                             setRecentActionNotice('Забег Робо-Челленджа завершён');
                             onAbandonRoboChallenge();
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-400 text-xs font-display font-bold text-[#B91C1C] cursor-pointer"
                         >
                           Завершить забег
-                        </button>
+                        </Button>
                       </div>
-                    </div>
+                    </Card>
                   )}
 
                   {/* Digital Bee Unlock & Drive Enhancements */}
-                  <div className="p-3.5 sheet-card border-sky-400 space-y-2.5">
+                  <Card tone={digitalInHive ? 'success' : 'info'} className="p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <BeeAvatarIcon speciesId="digital" className="w-14 h-14 shrink-0" />
                         <div className="min-w-0">
-                          <div className="font-display font-bold text-[15px] text-[#0C4A6E] flex items-center gap-1.5 flex-wrap">
+                          <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                             <span>Цифровая пчела (Event)</span>
                             {digitalInHive && (
-                              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-[#046C4E] text-xs border border-emerald-400">
-                                В улье
-                              </span>
+                              <Badge tone="success">В улье</Badge>
                             )}
                           </div>
-                          <div className="text-[13px] text-[#334155]">
+                          <div className="text-[13px] text-[#CDB68A]">
                             Способность «Взлом поля» + вечные бонусы от скормленных Драйвов (до {DIGITAL_BEE_MAX_DRIVES_PER_COLOR} каждого типа).
                           </div>
                         </div>
@@ -2715,41 +2757,41 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       <div className="space-y-2 pt-1">
                         {!digitalAlreadyBought && (
                           <div className="flex flex-wrap gap-1.5 text-xs font-num font-bold">
-                            <span className={`px-2 py-0.5 rounded-md border ${bestRound >= DIGITAL_BEE_UNLOCK_REQUIREMENT.minBestRound ? 'bg-emerald-50 border-emerald-400 text-[#046C4E]' : 'bg-rose-50 border-rose-400 text-[#B91C1C]'}`}>
+                            <Chip tone={bestRound >= DIGITAL_BEE_UNLOCK_REQUIREMENT.minBestRound ? 'success' : 'danger'}>
                               Рекорд Р{bestRound}/{DIGITAL_BEE_UNLOCK_REQUIREMENT.minBestRound}
-                            </span>
-                            <span className={`px-2 py-0.5 rounded-md border ${cogsHave >= DIGITAL_BEE_UNLOCK_REQUIREMENT.cogCost ? 'bg-emerald-50 border-emerald-400 text-[#046C4E]' : 'bg-rose-50 border-rose-400 text-[#B91C1C]'}`}>
+                            </Chip>
+                            <Chip tone={cogsHave >= DIGITAL_BEE_UNLOCK_REQUIREMENT.cogCost ? 'success' : 'danger'}>
                               {cogsHave}/{DIGITAL_BEE_UNLOCK_REQUIREMENT.cogCost} шест.
-                            </span>
-                            <span className={`px-2 py-0.5 rounded-md border ${glitchedOwned >= DIGITAL_BEE_UNLOCK_REQUIREMENT.glitchedDriveCost ? 'bg-emerald-50 border-emerald-400 text-[#046C4E]' : 'bg-rose-50 border-rose-400 text-[#B91C1C]'}`}>
+                            </Chip>
+                            <Chip tone={glitchedOwned >= DIGITAL_BEE_UNLOCK_REQUIREMENT.glitchedDriveCost ? 'success' : 'danger'}>
                               Глючный драйв {glitchedOwned}/{DIGITAL_BEE_UNLOCK_REQUIREMENT.glitchedDriveCost}
-                            </span>
+                            </Chip>
                           </div>
                         )}
                         {!hasEmptySlot && !targetReplaceUid && (
-                          <div className="text-[13px] font-semibold text-[#8A4200]">
+                          <div className="text-[13px] font-semibold text-[#FFC83D]">
                             Улей полон — купите слот или включите замену выбранной пчелы во вкладке «Рой».
                           </div>
                         )}
-                        <button
-                          type="button"
+                        <Button
+                          variant="info"
+                          size="sm"
                           disabled={!canUnlockDigital}
                           onClick={() => {
                             setRecentActionNotice('Цифровая пчела призвана в улей!');
                             onUnlockDigitalBee(targetReplaceUid);
                           }}
-                          className={canUnlockDigital ? EQUIP_BTN : BUY_BTN_DISABLED}
                         >
                           {digitalAlreadyBought
                             ? targetReplaceUid
                               ? 'Заменить выбранную пчелу'
                               : 'Вернуть в улей бесплатно'
                             : 'Призвать Цифровую пчелу!'}
-                        </button>
+                        </Button>
                       </div>
                     ) : (
-                      <div className="space-y-2 pt-2 border-t border-[#BFA882]">
-                        <div className="text-[13px] font-num font-bold text-[#046C4E]">
+                      <div className="space-y-2 pt-2 border-t-2 border-[#6E4B2E]">
+                        <div className="text-[13px] font-num font-bold text-[#3DDC6B]">
                           Бонусы драйвов: +{Math.round(digitalBonuses.redPollenBonus * 100)}% красн. · +{Math.round(digitalBonuses.bluePollenBonus * 100)}% син. · +{Math.round(digitalBonuses.whitePollenBonus * 100)}% бел. · +{Math.round(digitalBonuses.pollenBonus * 100)}% всей пыльцы · +{Math.round(digitalBonuses.attackBonus * 100)}% атаки
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
@@ -2757,8 +2799,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             [
                               ['red_drive', 'Красный', enh.redDrives, '#EF4444'],
                               ['blue_drive', 'Синий', enh.blueDrives, '#3B82F6'],
-                              ['white_drive', 'Белый', enh.whiteDrives, '#64748B'],
-                              ['glitched_drive', 'Глючный', enh.glitchedDrives, '#A855F7'],
+                              ['white_drive', 'Белый', enh.whiteDrives, '#94A3B8'],
+                              ['glitched_drive', 'Глючный', enh.glitchedDrives, '#D58CFF'],
                             ] as Array<[DriveItemId, string, number, string]>
                           ).map(([dId, lbl, cnt, col]) => {
                             const owned = getItemCount(save, dId);
@@ -2772,18 +2814,18 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                   setRecentActionNotice(`Цифровая пчела усилена: +1 ${lbl} драйв!`);
                                   onEnhanceDigitalBee(dId);
                                 }}
-                                className={`p-2.5 rounded-xl border text-left text-[13px] font-num transition-colors ${
+                                className={`p-2.5 rounded-xl border-2 text-left text-[13px] font-num transition-colors ${
                                   canFeed
-                                    ? 'bg-[#F8FAFC] hover:bg-[#EDF6FC] cursor-pointer'
-                                    : 'bg-[#DDD0B8] text-[#524434] cursor-not-allowed'
+                                    ? 'bg-[#1C1009] hover:bg-[#3A2415] cursor-pointer'
+                                    : 'bg-[#1A120C] opacity-60 cursor-not-allowed'
                                 }`}
                                 style={{ borderColor: col }}
                               >
-                                <div className="font-display font-bold text-[#0F172A] flex items-center justify-between">
+                                <div className="font-display font-bold text-[#FFF4D6] flex items-center justify-between">
                                   <span>+1 {lbl}</span>
-                                  <span>{cnt}/{DIGITAL_BEE_MAX_DRIVES_PER_COLOR}</span>
+                                  <span style={{ color: col }}>{cnt}/{DIGITAL_BEE_MAX_DRIVES_PER_COLOR}</span>
                                 </div>
-                                <div className="text-xs text-[#334155]">
+                                <div className="text-xs text-[#CDB68A]">
                                   В сумке: {owned} шт.
                                 </div>
                               </button>
@@ -2792,50 +2834,52 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         </div>
                       </div>
                     )}
-                  </div>
+                  </Card>
 
                   {/* Drives Cog Shop */}
-                  <div className="space-y-2 pt-2 border-t border-[#BFA882]">
-                    <h3 className="text-[13px] font-display font-bold uppercase tracking-wider text-[#0369A1]">
+                  <div className="space-y-2 pt-2 border-t-2 border-[#6E4B2E]">
+                    <SectionTitle className="text-[#4DB8FF]">
                       Магазин Драйвов (за шестерёнки)
-                    </h3>
+                    </SectionTitle>
                     {ROBO_DRIVE_OFFERS.map((offer) => {
                       const def = UNIFIED_ITEM_DEFS[offer.itemId];
                       const owned = getItemCount(save, offer.itemId);
                       const unlocked = bestRound >= offer.minBestRound;
                       const canBuy = unlocked && cogsHave >= offer.cogCost;
                       return (
-                        <div
+                        <Card
                           key={offer.itemId}
-                          className="flex items-center justify-between gap-3 p-3.5 sheet-card"
-                          style={{ borderColor: def.color }}
+                          tone="default"
+                          className="flex items-center justify-between gap-3 p-3.5"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <HotbarItemSvgIcon itemId={offer.itemId} className="w-10 h-10 shrink-0" />
+                            <div className="w-11 h-11 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                              <HotbarItemSvgIcon itemId={offer.itemId} className="w-8 h-8" />
+                            </div>
                             <div className="min-w-0">
-                              <div className="font-display font-bold text-[15px] text-[#1A130C] flex items-center gap-1.5 flex-wrap">
+                              <div className="font-display font-bold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                                 <span>{def.name}</span>
-                                <span className="text-[13px] font-num text-[#046C4E]">({owned} шт.)</span>
+                                <span className="text-[13px] font-num text-[#3DDC6B]">({owned} шт.)</span>
                               </div>
-                              <div className="text-[13px] text-[#4A3E31] leading-snug">
+                              <div className="text-[13px] text-[#CDB68A] leading-snug">
                                 {offer.description}
                               </div>
                             </div>
                           </div>
-                          <button
-                            type="button"
+                          <Button
+                            variant="buy"
+                            size="sm"
                             disabled={!canBuy}
                             onClick={() => {
                               setRecentActionNotice(`Куплен ${def.name}!`);
                               onBuyRoboDrive(offer.itemId);
                             }}
-                            className={canBuy ? BUY_BTN_READY : BUY_BTN_DISABLED}
                           >
                             {!unlocked
                               ? `Р${offer.minBestRound}+`
                               : `${offer.cogCost} шест.`}
-                          </button>
-                        </div>
+                          </Button>
+                        </Card>
                       );
                     })}
                   </div>
@@ -2872,15 +2916,15 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
           return (
             <div className="space-y-4">
               {/* 10-Slot Hotbar Configurator */}
-              <div className="p-3.5 sheet-card space-y-2.5">
+              <Card tone="default" className="p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 text-[13px]">
-                  <span className="font-display font-bold text-[#1A130C] flex items-center gap-1.5">
-                    <Package className="w-4 h-4 text-[#8A4200]" />
+                  <span className="font-display font-bold text-[#FFF4D6] flex items-center gap-1.5">
+                    <Package className="w-4 h-4 text-[#FFC83D]" />
                     <span>Панель 1–0 (перетащите или выберите слот)</span>
                   </span>
-                  <span className="font-bold font-num text-[#8A4200]">
+                  <Badge tone="gold" className="font-num">
                     Цель: [{targetHotbarSlot === 9 ? '0' : targetHotbarSlot + 1}]
-                  </span>
+                  </Badge>
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
                   {slots.map((slotItemId, idx) => {
@@ -2908,18 +2952,19 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           setDragHotbarIdx(null);
                         }}
                         onClick={() => setTargetHotbarSlot(idx)}
+                        aria-label={`Слот быстрого доступа ${keyHint}`}
                         title={
                           slotItemId === 'sprinkler'
                             ? 'Спринклер'
                             : (def?.name ?? slotItemId)
                         }
-                        className={`relative h-14 rounded-xl border flex flex-col items-center justify-center cursor-pointer transition-[border-color,background-color] ${
+                        className={`relative h-14 rounded-xl border-2 flex flex-col items-center justify-center cursor-pointer transition-colors ${
                           selected
-                            ? 'bg-[#FFF8DC] border-amber-500 ring-2 ring-amber-500'
-                            : 'bg-[#FAF6ED] border-[#BFA882] hover:bg-[#EFE5D2]'
+                            ? 'bg-[#463119] border-[#FFC83D] ring-2 ring-[#FFC83D]/50'
+                            : 'bg-[#1C1009] border-[#6E4B2E] hover:border-[#A47A50]'
                         }`}
                       >
-                        <span className="absolute top-0.5 left-1.5 text-xs font-num font-bold text-[#8A4200] leading-none">
+                        <span className="absolute top-0.5 left-1.5 text-xs font-num font-bold text-[#FFC83D] leading-none">
                           {keyHint}
                         </span>
                         <HotbarItemSvgIcon
@@ -2927,30 +2972,31 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           sprinklerId={save.sprinklerId}
                           className="w-7 h-7"
                         />
-                        <span className="absolute bottom-0.5 right-0.5 text-xs font-num font-bold px-1 rounded bg-[#1A130C] text-[#FDE047] leading-none">
+                        <span className="absolute bottom-0.5 right-0.5 text-[11px] font-num font-bold px-1 rounded bg-[#2B1A10] border border-[#6E4B2E] text-[#FFF4D6] leading-none">
                           {slotItemId === 'sprinkler' ? 'СПР' : count}
                         </span>
                       </button>
                     );
                   })}
                 </div>
-                <div className="flex items-center justify-between gap-2 text-[13px] text-[#4A3E31]">
+                <div className="flex items-center justify-between gap-2 text-[13px] text-[#CDB68A]">
                   <span>Нажмите слот выше, затем «В [слот]» у нужного предмета.</span>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() => {
                       DEFAULT_HOTBAR_SLOTS.forEach((defId, i) => onAssignHotbarSlot(i, defId));
                       setRecentActionNotice('Панель сброшена на стандартную!');
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-[#FAF6ED] border border-[#BFA882] font-bold text-[#4A3E31] hover:bg-[#EFE5D2] cursor-pointer shrink-0"
+                    className="shrink-0"
                   >
                     Сброс
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
 
               {/* Category Filter */}
-              <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-[#DFD1B8] border border-[#BFA882]">
+              <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E]">
                 {(
                   [
                     ['all', 'Все'],
@@ -2965,10 +3011,10 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     key={cat}
                     type="button"
                     onClick={() => setInventoryCategory(cat)}
-                    className={`py-2 px-1.5 rounded-xl font-display font-bold text-xs cursor-pointer truncate ${
+                    className={`py-2 px-1.5 rounded-lg font-display font-bold text-xs cursor-pointer truncate transition-colors ${
                       inventoryCategory === cat
-                        ? 'bg-[#F7EFE0] text-[#1A130C] shadow-[0_1px_3px_rgba(26,19,12,0.16)] border border-[#BFA882]'
-                        : 'text-[#4A3E31] hover:text-[#1A130C]'
+                        ? 'bg-[#FFC83D] text-[#1A1006]'
+                        : 'text-[#CDB68A] hover:text-[#FFF4D6] hover:bg-[#2B1A10]'
                     }`}
                   >
                     {lbl}
@@ -2978,63 +3024,66 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
               {inventoryCategory === 'stickers' ? (
                 <div className="space-y-2.5">
-                  <div className="p-3.5 rounded-2xl bg-gradient-to-b from-[#F2E7F7] to-[#E6D6F0] border border-purple-400 space-y-1">
-                    <div className="flex items-center justify-between gap-2 text-[13px] font-display font-bold text-[#6B21A8]">
+                  <Card tone="mythic" className="p-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-[13px] font-display font-bold text-[#D58CFF]">
                       <span>Стопка наклеек (Sticker Stack)</span>
-                      <span className="font-num">
+                      <span className="font-num text-[#FFF4D6]">
                         {stickerBonuses.stackedCount} / {STICKERS.length} · +{(stickerBonuses.stackedCount * 0.7).toFixed(1)}% пыльцы
                       </span>
                     </div>
-                    <div className="text-[13px] text-[#581C87] font-num">
+                    <div className="text-[13px] text-[#CDB68A] font-num">
                       Накоплено в сумке: {stickerBonuses.totalOwnedCount} шт. · Вложите каждый уникальный стикер в стопку ради награды и вечного баффа!
                     </div>
-                  </div>
+                  </Card>
 
                   {STICKERS.map((sticker) => {
                     const owned = getStickerCount(save, sticker.id);
                     const stacked = isStickerStacked(save, sticker.id);
                     const canStack = !stacked && owned >= 1;
                     const rStyle = RARITY_STYLES[sticker.rarity];
+                    const cardTone: CardTone = stacked
+                      ? 'success'
+                      : owned > 0
+                        ? rStyle.tone
+                        : 'subtle';
                     return (
-                      <div
+                      <Card
                         key={sticker.id}
-                        className={`flex items-center justify-between gap-2.5 p-3.5 rounded-2xl border ${
-                          stacked
-                            ? 'bg-[#E5F2DF] border-emerald-500/75'
-                            : owned > 0
-                              ? `${rStyle.bg} ${rStyle.border}`
-                              : 'bg-[#EADCC4] border-[#BFA882] opacity-85'
-                        }`}
+                        tone={cardTone}
+                        className={`flex items-center justify-between gap-2.5 p-3.5 ${!stacked && owned === 0 ? 'opacity-75' : ''}`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <StickerSvgIcon stickerId={sticker.id} className="w-12 h-12 shrink-0" />
+                          <div className="w-12 h-12 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                            <StickerSvgIcon stickerId={sticker.id} className="w-9 h-9" />
+                          </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-sm text-[#1A130C] flex items-center gap-1.5 flex-wrap">
+                            <div className="font-display font-bold text-sm text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                               <span>{sticker.name}</span>
                               <span className={`text-xs font-bold ${rStyle.labelColor}`}>
                                 {sticker.rarityLabel}
                               </span>
                               {owned > 0 && (
-                                <span className="font-num text-[#046C4E]">×{owned}</span>
+                                <span className="font-num text-[#3DDC6B]">×{owned}</span>
                               )}
                             </div>
-                            <div className="text-[13px] font-semibold text-[#046C4E]">
+                            <div className="text-[13px] font-semibold text-[#3DDC6B]">
                               Бонус: {sticker.stackBonusLabel} (+0.7% пыльцы)
                             </div>
-                            <div className="text-xs text-[#4A3E31]">
+                            <div className="text-xs text-[#CDB68A]">
                               Где найти: {sticker.sourceHint}
                             </div>
                           </div>
                         </div>
 
                         {stacked ? (
-                          <span className={EQUIPPED_BADGE}>
+                          <Badge tone="success" className="shrink-0">
                             <Check className="w-3.5 h-3.5" />
                             В стопке
-                          </span>
+                          </Badge>
                         ) : (
-                          <button
-                            type="button"
+                          <Button
+                            variant="info"
+                            size="sm"
                             disabled={!canStack}
                             onClick={() => {
                               setRecentActionNotice(
@@ -3042,21 +3091,20 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               );
                               onStackSticker(sticker.id);
                             }}
-                            className={canStack ? EQUIP_BTN : BUY_BTN_DISABLED}
                             title={`Награда за вклейку: +${formatNum(sticker.stackRewardHoney)} мёда и +${sticker.stackRewardTickets}🎫`}
                           >
                             {canStack
                               ? `В стопку (+${sticker.stackRewardTickets}🎫)`
                               : 'Не найден'}
-                          </button>
+                          </Button>
                         )}
-                      </div>
+                      </Card>
                     );
                   })}
                 </div>
               ) : (
                 /* Inventory Items List */
-                <div className="sheet-card divide-y divide-[#D9C7A8]">
+                <Card tone="subtle" className="divide-y divide-[#6E4B2E] p-0 overflow-hidden">
                   {visibleItems.map((itemId) => {
                     const def = UNIFIED_ITEM_DEFS[itemId];
                     const count = getItemCount(save, itemId);
@@ -3082,80 +3130,67 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           canAssign ? () => onDraggingAssignableChange?.(null) : undefined
                         }
                         className={`flex items-center justify-between gap-2.5 p-3.5 ${
-                          count > 0 ? '' : 'opacity-70'
-                        } ${canAssign ? 'cursor-grab active:cursor-grabbing hover:bg-[#EADCC4]/45' : ''}`}
+                          count > 0 ? '' : 'opacity-60'
+                        } ${canAssign ? 'cursor-grab active:cursor-grabbing hover:bg-[#3A2415]/60' : ''}`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           {canAssign && (
-                            <GripVertical className="w-4 h-4 text-[#524434] shrink-0" />
+                            <GripVertical className="w-4 h-4 text-[#CDB68A] shrink-0" />
                           )}
-                          <div className="w-12 h-12 rounded-xl bg-[#EADCC4] border border-[#BFA882] flex items-center justify-center shrink-0">
-                            {canAssign ? (
-                              <HotbarItemSvgIcon
-                                itemId={itemId as HotbarAssignableId}
-                                sprinklerId={save.sprinklerId}
-                                className="w-8 h-8"
-                              />
-                            ) : itemId === 'robo_pass' ? (
-                              <HotbarItemSvgIcon
-                                itemId={'robo_pass' as HotbarAssignableId}
-                                sprinklerId={save.sprinklerId}
-                                className="w-8 h-8"
-                              />
-                            ) : (
-                              <span
-                                className="w-5 h-5 rounded-full border border-black/15"
-                                style={{ backgroundColor: def.color }}
-                              />
-                            )}
+                          <div className="w-12 h-12 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E] flex items-center justify-center shrink-0">
+                            <ItemSvgIcon
+                              itemId={itemId}
+                              sprinklerId={save.sprinklerId}
+                              className="w-8 h-8"
+                            />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-display font-bold text-sm text-[#1A130C] flex items-center gap-1.5 flex-wrap">
+                            <div className="font-display font-bold text-sm text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                               <span>{def.name}</span>
-                              <span className="font-num text-[#046C4E]">×{count}</span>
+                              <span className="font-num text-[#3DDC6B]">×{count}</span>
                               {assignedIdx >= 0 && (
-                                <span className="px-2 py-0.5 rounded-md bg-[#FAF6ED] border border-[#BFA882] text-xs font-num text-[#8A4200]">
+                                <Badge tone="gold" className="font-num">
                                   Слот [{assignedIdx === 9 ? '0' : assignedIdx + 1}]
-                                </span>
+                                </Badge>
                               )}
                             </div>
-                            <div className="text-[13px] text-[#4A3E31] leading-snug">
+                            <div className="text-[13px] text-[#CDB68A] leading-snug">
                               {def.description}
                             </div>
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {canUseDirect && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="buy"
+                              size="sm"
                               onClick={() => {
                                 setRecentActionNotice(`Использовано: ${def.name}`);
                                 onUseBoostItem(itemId);
                               }}
-                              className="px-3 py-1.5 rounded-xl bg-[#15803D] hover:brightness-110 border border-[#064E3B] text-white text-xs font-display font-bold cursor-pointer transition-[filter]"
                             >
                               Прим.
-                            </button>
+                            </Button>
                           )}
                           {canAssign && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              size="sm"
                               onClick={() => {
                                 onAssignHotbarSlot(targetHotbarSlot, itemId as HotbarAssignableId);
                                 setRecentActionNotice(
                                   `${def.shortName} → слот [${targetHotbarSlot === 9 ? '0' : targetHotbarSlot + 1}]`,
                                 );
                               }}
-                              className="px-3 py-1.5 rounded-xl bg-[#FAF6ED] hover:bg-[#EFE5D2] border border-[#BFA882] text-xs font-display font-bold text-[#1A130C] cursor-pointer"
                             >
                               В [{targetHotbarSlot === 9 ? '0' : targetHotbarSlot + 1}]
-                            </button>
+                            </Button>
                           )}
                         </div>
                       </div>
                     );
                   })}
-                </div>
+                </Card>
               )}
             </div>
           );
@@ -3195,56 +3230,56 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
 
           return (
             <div className="space-y-3.5">
-              <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#DFD1B8] border border-[#BFA882]">
+              <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-xl bg-[#1C1009] border-2 border-[#6E4B2E]">
                 <button
                   type="button"
                   onClick={() => setRanksSection('badges')}
-                  className={`relative py-2 px-2 rounded-xl font-display font-bold text-[13px] cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
+                  className={`relative py-2 px-2 rounded-lg font-display font-bold text-[13px] cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
                     ranksSection === 'badges'
-                      ? 'bg-[#F7EFE0] text-[#1A130C] shadow-[0_1px_4px_rgba(26,19,12,0.16)] border border-[#BFA882]'
-                      : 'text-[#4A3E31] hover:text-[#1A130C]'
+                      ? 'bg-[#FFC83D] text-[#1A1006]'
+                      : 'text-[#CDB68A] hover:text-[#FFF4D6] hover:bg-[#2B1A10]'
                   }`}
                 >
-                  <Award className="w-4 h-4 text-[#8A4200] shrink-0" />
+                  <Award className={`w-4 h-4 shrink-0 ${ranksSection === 'badges' ? 'text-[#1A1006]' : 'text-[#FFC83D]'}`} />
                   <span>Значки ({badgeBonuses.claimedTiersCount}/40)</span>
                   {claimableBadges > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#15803D] text-white text-xs font-num leading-none">
+                    <Badge tone="success" className="font-num leading-none">
                       +{claimableBadges}
-                    </span>
+                    </Badge>
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setRanksSection('mastery')}
-                  className={`relative py-2 px-2 rounded-xl font-display font-bold text-[13px] cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
+                  className={`relative py-2 px-2 rounded-lg font-display font-bold text-[13px] cursor-pointer transition-colors inline-flex items-center justify-center gap-1.5 ${
                     ranksSection === 'mastery'
-                      ? 'bg-[#F7EFE0] text-[#1A130C] shadow-[0_1px_4px_rgba(26,19,12,0.16)] border border-[#BFA882]'
-                      : 'text-[#4A3E31] hover:text-[#1A130C]'
+                      ? 'bg-[#FFC83D] text-[#1A1006]'
+                      : 'text-[#CDB68A] hover:text-[#FFF4D6] hover:bg-[#2B1A10]'
                   }`}
                 >
-                  <Trophy className="w-4 h-4 text-[#8A4200] shrink-0" />
+                  <Trophy className={`w-4 h-4 shrink-0 ${ranksSection === 'mastery' ? 'text-[#1A1006]' : 'text-[#FFC83D]'}`} />
                   <span>Мастерство</span>
                   {masterySummary.claimableMilestones > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-[#15803D] text-white text-xs font-num leading-none">
+                    <Badge tone="success" className="font-num leading-none">
                       +{masterySummary.claimableMilestones}
-                    </span>
+                    </Badge>
                   )}
                 </button>
               </div>
 
               {ranksSection === 'badges' ? (
                 <div className="space-y-3">
-                  <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#231C16] to-[#342920] text-white border border-amber-400/55 shadow-sm space-y-1">
+                  <Card tone="gold" className="p-3.5 space-y-1">
                     <div className="flex items-center justify-between font-display font-bold text-[13px]">
-                      <span className="text-amber-300">Значки пасеки (Кадет → Грандмастер)</span>
-                      <span className="font-num text-emerald-300">
+                      <span className="text-[#FFC83D]">Значки пасеки (Кадет → Грандмастер)</span>
+                      <Badge tone="success" className="font-num">
                         {badgeBonuses.claimedTiersCount} / {badgeViews.length * 5}
-                      </span>
+                      </Badge>
                     </div>
-                    <div className="text-xs text-amber-100/90">
+                    <div className="text-xs text-[#CDB68A]">
                       Собирайте ранги ради билетов и постоянных бонусов к сбору, меду и атаке!
                     </div>
-                  </div>
+                  </Card>
 
                   {badgeViews.map((v) => {
                     const displayTier = v.nextClaimableTier ?? v.nextTargetTier!;
@@ -3254,29 +3289,24 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     );
                     const allClaimed =
                       v.claimedTier === v.badge.tiers.length && !v.nextClaimableTier;
-                    const rankPillBg =
+                    const rankBadgeTone =
                       v.claimedTier >= 5
-                        ? 'bg-gradient-to-r from-cyan-500 to-purple-600 text-white border-cyan-300'
+                        ? 'mythic'
                         : v.claimedTier === 4
-                          ? 'bg-cyan-600 text-white border-cyan-400'
+                          ? 'info'
                           : v.claimedTier === 3
-                            ? 'bg-amber-400 text-[#1A130C] border-amber-600'
+                            ? 'gold'
                             : v.claimedTier === 2
-                              ? 'bg-slate-200 text-slate-900 border-slate-400'
+                              ? 'neutral'
                               : v.claimedTier === 1
-                                ? 'bg-amber-700 text-white border-amber-900'
-                                : 'bg-[#EFE5D2] text-[#4A3E31] border-[#BFA882]';
+                                ? 'gold'
+                                : 'neutral';
 
                     return (
-                      <div
+                      <Card
                         key={v.badge.id}
-                        className="p-3.5 rounded-2xl border-2 space-y-2.5 shadow-sm transition-colors"
-                        style={{
-                          background: v.nextClaimableTier
-                            ? 'linear-gradient(180deg, #D1FAE5 0%, #F7EFE0 65%)'
-                            : `linear-gradient(180deg, ${v.badge.color}28 0%, #F7EFE0 55%)`,
-                          borderColor: v.nextClaimableTier ? '#046C4E' : v.badge.color,
-                        }}
+                        tone={v.nextClaimableTier ? 'success' : v.claimedTier >= 4 ? 'info' : 'default'}
+                        className="p-3.5 space-y-2.5"
                       >
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="flex items-center gap-3 min-w-0">
@@ -3286,15 +3316,13 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               className="w-12 h-12 shrink-0 drop-shadow-xs"
                             />
                             <div className="min-w-0">
-                              <div className="font-display font-extrabold text-[15px] text-[#1A130C] flex items-center gap-1.5 flex-wrap">
+                              <div className="font-display font-extrabold text-[15px] text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                                 <span>{v.badge.name}</span>
-                                <span
-                                  className={`text-xs font-display font-bold px-2 py-0.5 rounded-md border ${rankPillBg}`}
-                                >
+                                <Badge tone={rankBadgeTone}>
                                   {v.activeTierDef ? v.activeTierDef.rankName : 'Без ранга'}
-                                </span>
+                                </Badge>
                               </div>
-                              <div className="text-[13px] font-medium text-[#4A3E31] mt-0.5">
+                              <div className="text-[13px] font-medium text-[#CDB68A] mt-0.5">
                                 {v.badge.description}
                               </div>
                             </div>
@@ -3308,12 +3336,12 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                                 <span
                                   key={t.tier}
                                   title={`${t.rankName} (${formatNum(t.target)}): ${t.bonusLabel}`}
-                                  className={`text-base leading-none drop-shadow-2xs ${
+                                  className={`text-base leading-none ${
                                     claimed
-                                      ? 'text-amber-500'
+                                      ? 'text-[#FFC83D]'
                                       : reached
-                                        ? 'text-[#046C4E]'
-                                        : 'text-[#BFA882]'
+                                        ? 'text-[#3DDC6B]'
+                                        : 'text-[#6E4B2E]'
                                   }`}
                                 >
                                   ★
@@ -3323,217 +3351,188 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           </div>
                         </div>
 
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           <div className="flex items-center justify-between text-[13px] font-num">
-                            <span className="font-semibold text-[#4A3E31]">
+                            <span className="font-semibold text-[#CDB68A]">
                               {allClaimed
                                 ? 'Максимальный ранг!'
                                 : `${displayTier.rankName}: ${displayTier.bonusLabel}`}
                             </span>
-                            <span className="font-extrabold text-[#1A130C]">
+                            <span className="font-extrabold text-[#FFF4D6]">
                               {formatNum(v.value)} / {formatNum(displayTier.target)}
                             </span>
                           </div>
-                          <div className="w-full h-2.5 bg-[#DFD1B8] rounded-full overflow-hidden border border-black/15">
-                            <div
-                              className="h-full bss-gloss transition-[width] duration-200 rounded-full"
-                              style={{
-                                width: `${allClaimed ? 100 : pct}%`,
-                                backgroundColor: v.nextClaimableTier
-                                  ? '#15803D'
-                                  : v.badge.color,
-                              }}
-                            />
-                          </div>
+                          <ProgressBar
+                            value={allClaimed ? 100 : pct}
+                            max={100}
+                            tone={v.nextClaimableTier ? 'success' : 'gold'}
+                            height="sm"
+                          />
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 text-[13px] font-num">
-                          <div
-                            className="font-bold px-2.5 py-0.5 rounded-md border border-black/10"
-                            style={{
-                              backgroundColor: v.activeTierDef ? `${v.badge.color}25` : '#EFE5D2',
-                              color: v.activeTierDef ? '#1A130C' : '#4A3E31',
-                            }}
-                          >
+                        <div className="flex items-center justify-between gap-2 text-[13px] font-num flex-wrap">
+                          <Badge tone={v.activeTierDef ? 'gold' : 'neutral'}>
                             {v.activeTierDef
                               ? `Бонус: ${v.activeTierDef.bonusLabel}`
                               : 'Нет активного бонуса'}
-                          </div>
+                          </Badge>
                           {v.nextClaimableTier && (
-                            <button
-                              type="button"
+                            <Button
+                              variant="info"
+                              size="sm"
                               onClick={() => {
                                 setRecentActionNotice(
                                   `${v.badge.name}: получен ранг «${v.nextClaimableTier?.rankName}»!`,
                                 );
                                 onClaimBadge(v.badge.id);
                               }}
-                              className={EQUIP_BTN}
                             >
                               Забрать ({v.nextClaimableTier.rankName} · +{v.nextClaimableTier.rewardTickets}🎫)
-                            </button>
+                            </Button>
                           )}
                         </div>
-                      </div>
+                      </Card>
                     );
                   })}
                 </div>
               ) : (
                 <div className="space-y-3.5">
                   {/* Mastery Rank Card */}
-                  <div className="p-4 rounded-2xl bg-gradient-to-b from-[#FAF6ED] to-[#F7EFE0] border border-amber-500 space-y-2.5">
+                  <Card tone="gold" className="p-4 space-y-2.5">
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-xs font-display font-bold text-[#8A4200] uppercase tracking-wider">
+                        <div className="text-xs font-display font-bold text-[#FFC83D] uppercase tracking-wider">
                           Ранг Пчеловода ({masterySummary.rank.rank}/10)
                         </div>
-                        <div className="font-display font-extrabold text-lg text-[#1A130C]">
+                        <div className="font-display font-extrabold text-lg text-[#FFF4D6]">
                           {masterySummary.rank.title}
                         </div>
                       </div>
-                      <div className="px-2.5 py-1 rounded-lg bg-[#FFF8DC] border border-amber-500 text-[13px] font-num font-bold text-[#8A4200] shrink-0">
+                      <Badge tone="gold" className="font-num shrink-0">
                         {masterySummary.points} MP
-                      </div>
+                      </Badge>
                     </div>
 
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-[13px] font-num">
-                        <span className="text-[#4A3E31]">
+                        <span className="text-[#CDB68A]">
                           {masterySummary.nextRank
                             ? `До ранга ${masterySummary.nextRank.rank} («${masterySummary.nextRank.title}»)`
                             : 'Максимальный ранг мастерства достигнут!'}
                         </span>
-                        <span className="font-bold text-[#1A130C]">
+                        <span className="font-bold text-[#FFF4D6]">
                           {masterySummary.nextRank
                             ? `${masterySummary.points} / ${masterySummary.nextRank.requiredPoints} MP`
                             : 'MAX'}
                         </span>
                       </div>
-                      <div className="w-full h-2.5 bg-[#DFD1B8] rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-amber-500 to-emerald-600 transition-[width] duration-200 rounded-full"
-                          style={{ width: `${Math.round(masterySummary.progressRatio * 100)}%` }}
-                        />
-                      </div>
+                      <ProgressBar
+                        value={Math.round(masterySummary.progressRatio * 100)}
+                        max={100}
+                        tone="gold"
+                        height="sm"
+                      />
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs font-num">
-                      <div className="px-2 py-1.5 rounded-lg bg-[#FAF6ED] border border-[#BFA882] font-bold text-[#046C4E]">
+                      <Card tone="subtle" className="px-2 py-1.5 font-bold text-[#3DDC6B]">
                         +{Math.round(masterySummary.bonuses.pollenBonus * 100)}% пыльца
-                      </div>
-                      <div className="px-2 py-1.5 rounded-lg bg-[#FAF6ED] border border-[#BFA882] font-bold text-[#0369A1]">
+                      </Card>
+                      <Card tone="subtle" className="px-2 py-1.5 font-bold text-[#4DB8FF]">
                         +{Math.round(masterySummary.bonuses.capacityBonus * 100)}% рюкзак
-                      </div>
-                      <div className="px-2 py-1.5 rounded-lg bg-[#FAF6ED] border border-[#BFA882] font-bold text-[#8A4200]">
+                      </Card>
+                      <Card tone="subtle" className="px-2 py-1.5 font-bold text-[#FFC83D]">
                         +{Math.round(masterySummary.bonuses.convertBonus * 100)}% конверт.
-                      </div>
-                      <div className="px-2 py-1.5 rounded-lg bg-[#FAF6ED] border border-[#BFA882] font-bold text-[#B91C1C]">
+                      </Card>
+                      <Card tone="subtle" className="px-2 py-1.5 font-bold text-[#FF8A8E]">
                         +{Math.round(masterySummary.bonuses.attackBonus * 100)}% атака
-                      </div>
+                      </Card>
                     </div>
-                  </div>
+                  </Card>
 
                   {/* Collection Index Card */}
-                  <div className="p-3.5 sheet-card space-y-2.5">
+                  <Card tone="default" className="p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-display font-bold text-[15px] text-[#1A130C]">
-                        Индекс коллекции
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 border border-emerald-400 text-[13px] font-num font-bold text-[#046C4E]">
+                      <SectionTitle>Индекс коллекции</SectionTitle>
+                      <Badge tone="success" className="font-num">
                         {collection.overallPercent}%
-                      </span>
+                      </Badge>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-[13px] font-num">
-                      <div className="p-2.5 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-between">
-                        <span className="text-[#4A3E31]">Виды пчёл</span>
-                        <span className="font-bold text-[#1A130C]">
+                      <Card tone="subtle" className="p-2.5 flex items-center justify-between">
+                        <span className="text-[#CDB68A]">Виды пчёл</span>
+                        <span className="font-bold text-[#FFF4D6]">
                           {collection.uniqueBeesOwned}/{collection.totalBeesSpecies} (★{collection.uniqueGiftedOwned})
                         </span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-between">
-                        <span className="text-[#4A3E31]">Поля</span>
-                        <span className="font-bold text-[#1A130C]">
+                      </Card>
+                      <Card tone="subtle" className="p-2.5 flex items-center justify-between">
+                        <span className="text-[#CDB68A]">Поля</span>
+                        <span className="font-bold text-[#FFF4D6]">
                           {collection.unlockedFieldsCount}/{collection.totalFieldsCount}
                         </span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-between">
-                        <span className="text-[#4A3E31]">Снаряжение</span>
-                        <span className="font-bold text-[#1A130C]">
+                      </Card>
+                      <Card tone="subtle" className="p-2.5 flex items-center justify-between">
+                        <span className="text-[#CDB68A]">Снаряжение</span>
+                        <span className="font-bold text-[#FFF4D6]">
                           {collection.unlockedGearCount}/{collection.totalGearCount}
                         </span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-between">
-                        <span className="text-[#4A3E31]">Амулеты</span>
-                        <span className="font-bold text-[#1A130C]">
+                      </Card>
+                      <Card tone="subtle" className="p-2.5 flex items-center justify-between">
+                        <span className="text-[#CDB68A]">Амулеты</span>
+                        <span className="font-bold text-[#FFF4D6]">
                           {collection.amuletsOwned}/{collection.totalAmulets}
                         </span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-between">
-                        <span className="text-[#4A3E31]">Значки</span>
-                        <span className="font-bold text-[#1A130C]">
+                      </Card>
+                      <Card tone="subtle" className="p-2.5 flex items-center justify-between">
+                        <span className="text-[#CDB68A]">Значки</span>
+                        <span className="font-bold text-[#FFF4D6]">
                           {collection.claimedBadgeTiers}/{collection.totalBadgeTiers}
                         </span>
-                      </div>
-                      <div className="p-2.5 rounded-xl bg-[#FAF6ED] border border-[#BFA882] flex items-center justify-between">
-                        <span className="text-[#4A3E31]">Стикеры</span>
-                        <span className="font-bold text-[#1A130C]">
+                      </Card>
+                      <Card tone="subtle" className="p-2.5 flex items-center justify-between">
+                        <span className="text-[#CDB68A]">Стикеры</span>
+                        <span className="font-bold text-[#FFF4D6]">
                           {collection.stackedStickers}/{collection.totalStickers}
                         </span>
-                      </div>
+                      </Card>
                     </div>
-                  </div>
+                  </Card>
 
                   {/* Swarm Stat Summary */}
-                  <div className="p-3.5 sheet-card space-y-2">
-                    <div className="font-display font-bold text-[15px] text-[#1A130C]">
-                      Итоговые характеристики роя
+                  <Card tone="default" className="p-3.5 space-y-2">
+                    <SectionTitle>Итоговые характеристики роя</SectionTitle>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <StatRow label="Рюкзак" value={formatNum(playerStats.capacity)} />
+                      <StatRow label="Конверт./с" value={formatNum(playerStats.convertRatePerSec)} />
+                      <StatRow label="Коэф. сбора" value={`×${playerStats.gatherCoeff.toFixed(2)}`} />
+                      <StatRow label="Атака роя" value={`×${playerStats.attackMult.toFixed(2)}`} valueTone="danger" />
+                      <StatRow
+                        label="HP / Защита"
+                        value={`${playerStats.maxHp} · ${Math.round(playerStats.defenseRatio * 100)}%`}
+                        valueTone="success"
+                      />
+                      <StatRow
+                        label="Крит"
+                        value={`${Math.round(playerStats.critChance * 100)}% (×${playerStats.critMultiplier.toFixed(1)})`}
+                        valueTone="gold"
+                      />
                     </div>
-                    <div className="grid grid-cols-2 gap-2 text-[13px] font-num">
-                      <div className="flex items-center justify-between text-[#4A3E31]">
-                        <span>Рюкзак</span>
-                        <b className="text-[#1A130C]">{formatNum(playerStats.capacity)}</b>
-                      </div>
-                      <div className="flex items-center justify-between text-[#4A3E31]">
-                        <span>Конверт./с</span>
-                        <b className="text-[#1A130C]">{formatNum(playerStats.convertRatePerSec)}</b>
-                      </div>
-                      <div className="flex items-center justify-between text-[#4A3E31]">
-                        <span>Коэф. сбора</span>
-                        <b className="text-[#1A130C]">×{playerStats.gatherCoeff.toFixed(2)}</b>
-                      </div>
-                      <div className="flex items-center justify-between text-[#4A3E31]">
-                        <span>Атака роя</span>
-                        <b className="text-[#B91C1C]">×{playerStats.attackMult.toFixed(2)}</b>
-                      </div>
-                      <div className="flex items-center justify-between text-[#4A3E31]">
-                        <span>HP / Защита</span>
-                        <b className="text-[#046C4E]">
-                          {playerStats.maxHp} · {Math.round(playerStats.defenseRatio * 100)}%
-                        </b>
-                      </div>
-                      <div className="flex items-center justify-between text-[#4A3E31]">
-                        <span>Крит</span>
-                        <b className="text-[#8A4200]">
-                          {Math.round(playerStats.critChance * 100)}% (×{playerStats.critMultiplier.toFixed(1)})
-                        </b>
-                      </div>
-                      <div className="col-span-2 flex items-center justify-between pt-1.5 border-t border-[#D9C7A8] text-[13px] font-bold">
-                        <span className="text-[#4A3E31]">Белая ×{playerStats.whiteMult.toFixed(2)}</span>
-                        <span className="text-[#0369A1]">Синяя ×{playerStats.blueMult.toFixed(2)}</span>
-                        <span className="text-[#B91C1C]">Красная ×{playerStats.redMult.toFixed(2)}</span>
-                      </div>
+                    <div className="flex items-center justify-between pt-2 border-t border-[#6E4B2E] text-[13px] font-num font-bold">
+                      <span className="text-[#FFF4D6]">Белая ×{playerStats.whiteMult.toFixed(2)}</span>
+                      <span className="text-[#4DB8FF]">Синяя ×{playerStats.blueMult.toFixed(2)}</span>
+                      <span className="text-[#FF8A8E]">Красная ×{playerStats.redMult.toFixed(2)}</span>
                     </div>
-                  </div>
+                  </Card>
 
                   {/* 16 Meta Milestones */}
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between px-1">
-                      <span className="font-display font-bold text-[13px] uppercase tracking-wider text-[#4A3E31]">
+                      <SectionTitle>
                         Вехи мастерства ({masterySummary.claimedMilestones}/{masterySummary.totalMilestones})
-                      </span>
-                      <span className="text-[13px] font-num font-bold text-[#4A3E31]">
+                      </SectionTitle>
+                      <Badge tone="gold" className="font-num">
                         +{milestoneViews.filter((v) => v.claimed).reduce((s, v) => s + v.def.masteryPoints, 0)} MP
-                      </span>
+                      </Badge>
                     </div>
 
                     {milestoneViews.map((v) => {
@@ -3542,50 +3541,42 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         ? UNIFIED_ITEM_DEFS[v.def.rewardItem.itemId]
                         : null;
                       return (
-                        <div
+                        <Card
                           key={v.def.id}
-                          className="p-3.5 sheet-card space-y-2"
-                          style={{
-                            borderColor: v.claimed
-                              ? '#BFA882'
-                              : v.reached
-                                ? '#046C4E'
-                                : '#BFA882',
-                          }}
+                          tone={v.claimed ? 'subtle' : v.reached ? 'success' : 'default'}
+                          className="p-3.5 space-y-2"
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="font-display font-bold text-[15px] text-[#1A130C]">
+                              <div className="font-display font-bold text-[15px] text-[#FFF4D6]">
                                 {v.def.title}
                               </div>
-                              <div className="text-[13px] text-[#4A3E31]">
+                              <div className="text-[13px] text-[#CDB68A]">
                                 {v.def.description}
                               </div>
                             </div>
-                            <span className="px-2 py-0.5 rounded-md bg-[#FAF6ED] border border-[#BFA882] text-xs font-num font-bold text-[#8A4200] shrink-0">
+                            <Badge tone="gold" className="font-num shrink-0">
                               +{v.def.masteryPoints} MP
-                            </span>
+                            </Badge>
                           </div>
 
-                          <div className="space-y-1">
+                          <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-[13px] font-num">
-                              <span className="text-[#4A3E31]">Прогресс</span>
-                              <span className="font-bold text-[#1A130C]">
+                              <span className="text-[#CDB68A]">Прогресс</span>
+                              <span className="font-bold text-[#FFF4D6]">
                                 {formatNum(Math.min(v.value, v.def.target))} / {formatNum(v.def.target)}
                               </span>
                             </div>
-                            <div className="w-full h-2 bg-[#DFD1B8] rounded-full overflow-hidden">
-                              <div
-                                className={`h-full transition-[width] duration-200 rounded-full ${
-                                  v.reached ? 'bg-[#15803D]' : 'bg-amber-500'
-                                }`}
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
+                            <ProgressBar
+                              value={pct}
+                              max={100}
+                              tone={v.reached ? 'success' : 'gold'}
+                              height="sm"
+                            />
                           </div>
 
                           <div className="flex items-center justify-between gap-2 text-[13px] font-num">
-                            <div className="text-[#4A3E31]">
+                            <div className="text-[#CDB68A]">
                               Награда:{' '}
                               {[
                                 v.def.rewardTickets > 0 ? `+${v.def.rewardTickets}🎫` : null,
@@ -3599,28 +3590,28 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             </div>
 
                             {v.claimed ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FAF6ED] border border-[#BFA882] text-[#4A3E31] font-display font-bold text-xs shrink-0">
+                              <Badge tone="neutral" className="shrink-0">
                                 <Check className="w-3.5 h-3.5" />
-                                <span>Получено</span>
-                              </span>
+                                Получено
+                              </Badge>
                             ) : v.reached ? (
-                              <button
-                                type="button"
+                              <Button
+                                variant="info"
+                                size="sm"
                                 onClick={() => {
                                   setRecentActionNotice(`Веха «${v.def.title}» получена!`);
                                   onClaimMetaMilestone(v.def.id);
                                 }}
-                                className={EQUIP_BTN}
                               >
                                 Забрать!
-                              </button>
+                              </Button>
                             ) : (
-                              <span className="text-[13px] font-bold text-[#8A4200] shrink-0">
+                              <span className="text-[13px] font-bold text-[#FFC83D] shrink-0">
                                 {pct}%
                               </span>
                             )}
                           </div>
-                        </div>
+                        </Card>
                       );
                     })}
                   </div>
@@ -3630,6 +3621,6 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
           );
         })()}
       </div>
-    </aside>
+    </motion.aside>
   );
 };
