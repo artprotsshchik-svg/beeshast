@@ -665,27 +665,6 @@ function createFlowerStamp(
     }
   }
 
-  if (special && phase !== 'low') {
-    sctx.fillStyle = THEME.flowers.sparkles[special];
-    for (const [sx, sy, sr] of [
-      [11, 12, 3.2],
-      [53, 15, 2.6],
-      [48, 49, 2.2],
-    ] as const) {
-      sctx.beginPath();
-      sctx.moveTo(sx, sy - sr * 1.4);
-      sctx.lineTo(sx + sr * 0.5, sy - sr * 0.5);
-      sctx.lineTo(sx + sr * 1.4, sy);
-      sctx.lineTo(sx + sr * 0.5, sy + sr * 0.5);
-      sctx.lineTo(sx, sy + sr * 1.4);
-      sctx.lineTo(sx - sr * 0.5, sy + sr * 0.5);
-      sctx.lineTo(sx - sr * 1.4, sy);
-      sctx.lineTo(sx - sr * 0.5, sy - sr * 0.5);
-      sctx.closePath();
-      sctx.fill();
-    }
-  }
-
   return c;
 }
 
@@ -765,6 +744,8 @@ function drawStarSparkle(
   ctx.fill();
 }
 
+const visSprinklersBuf: Array<{ fieldId: FieldId; x: number; y: number; rSq: number }> = [];
+
 export function drawVisibleFlowersAndPlayer(rc: FlowerRenderCtx) {
   const {
     ctx,
@@ -782,7 +763,7 @@ export function drawVisibleFlowersAndPlayer(rc: FlowerRenderCtx) {
     toolHighlight,
   } = rc;
 
-  const visSprinklers: Array<{ fieldId: FieldId; x: number; y: number; rSq: number }> = [];
+  let visSprinklerCount = 0;
   if (placedSprinklers && placedSprinklers.length > 0) {
     for (let s = 0; s < placedSprinklers.length; s++) {
       const sp = placedSprinklers[s];
@@ -796,12 +777,21 @@ export function drawVisibleFlowersAndPlayer(rc: FlowerRenderCtx) {
       ) {
         continue;
       }
-      visSprinklers.push({
-        fieldId: sp.fieldId,
-        x: sp.x,
-        y: sp.y,
-        rSq: def.radius * def.radius,
-      });
+      if (visSprinklerCount < visSprinklersBuf.length) {
+        const entry = visSprinklersBuf[visSprinklerCount];
+        entry.fieldId = sp.fieldId;
+        entry.x = sp.x;
+        entry.y = sp.y;
+        entry.rSq = def.radius * def.radius;
+      } else {
+        visSprinklersBuf.push({
+          fieldId: sp.fieldId,
+          x: sp.x,
+          y: sp.y,
+          rSq: def.radius * def.radius,
+        });
+      }
+      visSprinklerCount++;
     }
   }
 
@@ -858,8 +848,8 @@ export function drawVisibleFlowersAndPlayer(rc: FlowerRenderCtx) {
     }
 
     let underSprinkler = false;
-    for (let s = 0; s < visSprinklers.length; s++) {
-      const spk = visSprinklers[s];
+    for (let s = 0; s < visSprinklerCount; s++) {
+      const spk = visSprinklersBuf[s];
       if (spk.fieldId !== f.fieldId) continue;
       const dx = f.x - spk.x;
       const dy = f.y - spk.y;
@@ -894,23 +884,30 @@ export function drawVisibleFlowersAndPlayer(rc: FlowerRenderCtx) {
       ctx.stroke();
     }
 
-    // Overlay: Sprinkler moisture ring
+    // Overlay: Sprinkler moisture ring + bluish ground tint
     if (underSprinkler) {
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.52)';
       ctx.lineWidth = 1.35;
       ctx.beginPath();
       ctx.ellipse(f.x, f.y + 4.5, 13.8 * scale, 6.2 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     }
 
-    // Overlay: field_boost golden aura ring
+    // Overlay: field_boost green aura glow
     if (isFieldBoosted) {
-      const boostPulse = 0.34 + 0.16 * Math.sin(elapsedSec * 3.8 + f.id * 0.5);
-      ctx.strokeStyle = `rgba(251, 191, 36, ${boostPulse.toFixed(2)})`;
-      ctx.lineWidth = 1.5;
+      const boostPulse = 0.32 + 0.18 * Math.sin(elapsedSec * 3.8 + f.id * 0.5);
+      ctx.save();
+      ctx.globalAlpha = boostPulse;
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.42)';
+      ctx.strokeStyle = '#4ADE80';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.ellipse(f.x, f.y + 3.8, 14.8 * scale, 6.8 * scale, 0, 0, Math.PI * 2);
+      ctx.ellipse(f.x, f.y + 3.8, 15.2 * scale, 7.0 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
+      ctx.restore();
     }
 
     // Subtle multi-layer halo when >= 3 layers remain
@@ -934,19 +931,30 @@ export function drawVisibleFlowersAndPlayer(rc: FlowerRenderCtx) {
     ctx.translate(f.x, f.y + hopY);
     ctx.rotate(swayAngle);
     ctx.drawImage(sp, -dw * 0.5, -dh * THEME.scales.flowerAnchorYRatio, dw, dh);
+    if (underSprinkler && active) {
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(0, -5 * scale, 11.5 * scale, 8.2 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
 
-    // Overlay: Live shimmer on special flowers (golden / rich / buff)
+    // Overlay: Live time-based shimmer on special flowers (golden / rich / buff)
     if (active && f.specialType !== 'normal') {
-      const shimmerPhase = elapsedSec * 3.4 + f.id * 1.17;
-      const sx = f.x + Math.cos(shimmerPhase) * 9.5 * scale;
-      const sy = f.y + hopY - 9.5 * scale + Math.sin(shimmerPhase * 1.3) * 3.2;
-      const sr = 2.0 + 1.35 * (0.5 + 0.5 * Math.sin(shimmerPhase * 2.1));
-      drawStarSparkle(ctx, sx, sy, sr, THEME.flowers.sparkles[f.specialType]);
+      const sparkleColor = THEME.flowers.sparkles[f.specialType];
+      const basePhase = elapsedSec * 3.2 + f.id * 1.17;
+      for (let k = 0; k < 3; k++) {
+        const p = basePhase + k * 2.094;
+        const pulse = 0.5 + 0.5 * Math.sin(p * 1.9);
+        const sr = (k === 0 ? 2.1 : 1.5) + 1.25 * pulse;
+        const sx = f.x + Math.cos(p + k * 0.7) * (8.5 + k * 1.6) * scale;
+        const sy = f.y + hopY - (8.5 + k * 2.2) * scale + Math.sin(p * 1.3) * 3.0;
+        drawStarSparkle(ctx, sx, sy, sr, sparkleColor);
+      }
     }
 
-    // Overlay: Sprinkler water dew glint
-    if (underSprinkler && ((f.id + Math.floor(elapsedSec * 4)) % 2 === 0)) {
+    // Overlay: Sprinkler water droplets & dew glint
+    if (underSprinkler) {
       const dropPhase = (elapsedSec * 1.9 + f.id * 0.37) % 1;
       const dx = f.x + (((f.id % 3) - 1) * 5.2);
       const dy = f.y + hopY - 12 * scale + dropPhase * 10;
@@ -954,14 +962,23 @@ export function drawVisibleFlowersAndPlayer(rc: FlowerRenderCtx) {
       ctx.beginPath();
       ctx.arc(dx, dy, 1.8, 0, Math.PI * 2);
       ctx.fill();
+      if ((f.id + Math.floor(elapsedSec * 4)) % 2 === 0) {
+        const dropPhase2 = (elapsedSec * 2.3 + f.id * 0.61 + 0.45) % 1;
+        const dx2 = f.x - (((f.id % 3) - 1) * 4.5);
+        const dy2 = f.y + hopY - 10 * scale + dropPhase2 * 9;
+        ctx.fillStyle = '#E0F2FE';
+        ctx.beginPath();
+        ctx.arc(dx2, dy2, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Overlay: field_boost rising golden sparkle
+    // Overlay: field_boost rising green sparkle
     if (isFieldBoosted && ((f.id + Math.floor(elapsedSec * 3)) % 3 === 0)) {
       const risePhase = (elapsedSec * 1.35 + f.id * 0.29) % 1;
       const gx = f.x + Math.sin(risePhase * Math.PI * 2 + f.id) * 4.5;
       const gy = f.y + hopY - 4 - risePhase * 14;
-      drawStarSparkle(ctx, gx, gy, 2.2 * (1 - risePhase * 0.45), '#FEF08A');
+      drawStarSparkle(ctx, gx, gy, 2.2 * (1 - risePhase * 0.45), '#86EFAC');
     }
 
     // Crisp remaining layer pips when flower has multiple layers

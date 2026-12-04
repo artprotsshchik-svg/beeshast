@@ -2,16 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hash2D } from './random';
 import {
+  BASE_CONVERT_RATE,
+  BASE_GATHER_COEFF,
   BEE_BASE_ATTACK_COOLDOWN,
   BEE_BASE_SPEED,
+  BEE_CONVERT_BASE,
+  BEE_CONVERT_PER_LEVEL,
   BEE_CONVERT_SPEED_MULT,
+  BEE_CONVERT_SWARM_BONUS_PER_BEE,
   BLENDER_STATION_POS,
   HIVE_PLAZA,
+  HIVE_SLOT_BASE_COST,
+  HIVE_SLOT_COST_SCALE,
   PLAYER_BASE_SPEED,
   PLAYER_SWING_YIELD_MULT,
+  TOOL_COEFF_PER_POWER,
   WIND_SHRINE_POS,
 } from './catalog';
 import { ROAD_SEGMENTS } from './render/world';
+import { runEconomySimulation } from '../../scripts/sim';
 import type { GameSaveState } from './types';
 import {
   addColoredPollenBatch,
@@ -146,6 +155,7 @@ import {
   getPlanterFieldBonusMult,
   getPlanterOwnedCount,
   getPlayerStatSummary,
+  getPollenMultiplierBreakdown,
   getProgressPower,
   getRemainingSeconds,
   getRoboActiveRunBonuses,
@@ -235,7 +245,9 @@ import {
   BOOTS,
   BOSS_BY_ID,
   BOSSES,
+  BUFF_META,
   COG_AMULET_TIERS,
+  CRIT_CHANCE_CAP,
   DEFAULT_HOTBAR_SLOTS,
   DIGITAL_BEE_UNLOCK_REQUIREMENT,
   EGGS,
@@ -248,9 +260,15 @@ import {
   GUARDS,
   GUMDROP_RAIN_COOLDOWN_SEC,
   GUMDROP_RAIN_REQUIRED_BEES,
+  HASTE_BEE_BONUS_PER_STACK,
+  HASTE_PLAYER_SPEED_PER_STACK,
+  HASTE_PLAYER_SWING_PER_STACK,
   HONEYSTORM_COOLDOWN_SEC,
   HONEYSTORM_REQUIRED_BEES,
   INITIAL_HIVE_SLOTS,
+  INSPIRE_DURATION_SEC,
+  INSPIRE_MAX_DURATION_SEC,
+  INSPIRE_POLLEN_MULT,
   MASKS,
   MASTERY_RANKS,
   MAX_ACTIVE_PLANTERS,
@@ -268,6 +286,10 @@ import {
   NECTARS,
   PLANTER_BY_ID,
   PLANTERS,
+  POLLEN_BUFF_OVERALL_CAP,
+  POLLEN_BUFF_SOFT_CAP,
+  POLLEN_COLOR_CATEGORY_CAP,
+  POLLEN_MARKS_CATEGORY_CAP,
   REGULAR_BEE_SPECIES_LIST,
   ROBO_DRIVE_OFFERS,
   ROBO_MOBS,
@@ -284,6 +306,7 @@ import {
   STICKERS,
   STICKER_BY_ID,
   getStickerTicketPrice,
+  TOKEN_META,
   TOOLS,
   WAX_SHOP_OFFERS,
   WORLD_HALF_SIZE,
@@ -3046,6 +3069,291 @@ test('E1 expanded world keeps HIVE_PLAZA centered, unstretched road widths, and 
     }
   }
 });
+
+test('J1/J2 expanded mountain_top preserves south gate, fits bounds, and spawns 5 mobs across terraces', () => {
+  const mtn = getField('mountain_top');
+  assert.equal(mtn.halfW, 1020);
+  assert.equal(mtn.halfH, 660);
+  assert.equal(mtn.cy + mtn.halfH, -3585);
+  assert.ok(mtn.cy - mtn.halfH >= -WORLD_HALF_SIZE + 100);
+
+  const mondo = BOSSES.find((b) => b.kind === 'mondo_chick');
+  assert.ok(mondo);
+  assert.ok(Math.abs(mondo.x - mtn.cx) <= mtn.halfW);
+  assert.ok(Math.abs(mondo.y - mtn.cy) <= mtn.halfH);
+
+  const mtnMobs = FIELD_MOB_SPAWNS.filter((m) => m.fieldId === 'mountain_top');
+  assert.ok(mtnMobs.length >= 4 && mtnMobs.length <= 5);
+  const kinds = new Set(mtnMobs.map((m) => m.kind));
+  assert.ok(kinds.has('mantis'));
+  assert.ok(kinds.has('scorpion'));
+  assert.ok(kinds.has('werewolf'));
+
+  // Spread across distinct vertical terraces inside mountain_top bounds
+  const yBuckets = new Set(mtnMobs.map((m) => Math.sign(m.offsetY)));
+  assert.ok(yBuckets.size >= 2);
+  for (const mob of mtnMobs) {
+    assert.ok(Math.abs(mob.offsetX) < mtn.halfW, `${mob.id} offsetX out of bounds`);
+    assert.ok(Math.abs(mob.offsetY) < mtn.halfH, `${mob.id} offsetY out of bounds`);
+  }
+});
+
+test('K1-K4 unified pollen multiplier breakdown enforces category caps, soft cap, field boost locality, and monotonicity', () => {
+  const baseState = createInitialSaveState(10_000);
+  const emptyBd = getPollenMultiplierBreakdown(baseState, undefined, 'red', 100, 'mushroom', 10_000);
+  assert.equal(emptyBd.total, 1);
+  assert.equal(emptyBd.categories.length, 3);
+  assert.equal(emptyBd.diminishingApplied, false);
+
+  // Adding gear + field boost only applies field_boost on boosted field
+  let buffs = createInitialActiveBuffs();
+  buffs = applyBuffStack(buffs, 'field_boost', 100, 120);
+  const boostedState: GameSaveState = {
+    ...baseState,
+    maskId: 'demon_mask',
+    unlockedMasks: ['demon_mask'],
+    fieldBoosterFieldId: 'rose',
+    fieldBoosterMult: 3.0,
+  };
+  const roseBd = getPollenMultiplierBreakdown(boostedState, buffs, 'red', 110, 'rose', 10_000);
+  const mushBd = getPollenMultiplierBreakdown(boostedState, buffs, 'red', 110, 'mushroom', 10_000);
+  assert.ok(roseBd.total > mushBd.total);
+  assert.equal(
+    roseBd.total,
+    getColorPollenBuffMultiplier(buffs, 'red', 110, boostedState, 'rose', 10_000),
+  );
+  assert.equal(
+    roseBd.categories.find((c) => c.id === 'field')?.parts.some((p) => p.id === 'field_boost'),
+    true,
+  );
+  assert.equal(
+    mushBd.categories.find((c) => c.id === 'field')?.parts.some((p) => p.id === 'field_boost'),
+    false,
+  );
+
+  // Heavy stack of color + marks + field buffs hits category caps & smooth overall diminishing ceiling < 10
+  for (let i = 0; i < 10; i++) {
+    buffs = applyBuffStack(buffs, 'red_boost', 100 + i);
+  }
+  for (let i = 0; i < 5; i++) {
+    buffs = applyBuffStack(buffs, 'pollen_mark', 105 + i);
+  }
+  buffs = applyBuffStack(buffs, 'inspire', 109);
+  buffs = applyBuffStack(buffs, 'red_extract_boost', 109);
+  buffs = applyBuffStack(buffs, 'oil_boost', 109);
+  buffs = applyBuffStack(buffs, 'enzymes_boost', 109);
+  buffs = applyBuffStack(buffs, 'super_smoothie_boost', 109);
+  buffs = applyBuffStack(buffs, 'glitched_drive_boost', 109);
+  buffs = applyBuffStack(buffs, 'red_drive_boost', 109);
+
+  const maxedState: GameSaveState = {
+    ...boostedState,
+    nectars: { invigorating: NECTAR_CAP_SEC, motivating: NECTAR_CAP_SEC },
+    amulets: {
+      ant: {
+        kind: 'ant',
+        tier: 5,
+        tierName: 'Supreme',
+        rolls: 1,
+        bonuses: { redPollenBonus: 1.5, critChanceBonus: 0.05 },
+      },
+    },
+  };
+  const maxedBd = getPollenMultiplierBreakdown(maxedState, buffs, 'red', 110, 'rose', 10_000);
+  const colorCat = maxedBd.categories.find((c) => c.id === 'color')!;
+  const marksCat = maxedBd.categories.find((c) => c.id === 'marks')!;
+  assert.ok(colorCat.mult <= POLLEN_COLOR_CATEGORY_CAP + 1e-9);
+  assert.ok(marksCat.mult <= POLLEN_MARKS_CATEGORY_CAP + 1e-9);
+  assert.ok(maxedBd.rawTotal > POLLEN_BUFF_SOFT_CAP);
+  assert.equal(maxedBd.diminishingApplied, true);
+  assert.ok(maxedBd.total > POLLEN_BUFF_SOFT_CAP && maxedBd.total < POLLEN_BUFF_OVERALL_CAP);
+});
+
+test('K2/K3 per-stack buff timers expire individually, inspire stays x2 with extended duration, and descriptions match constants', () => {
+  let buffs = createInitialActiveBuffs();
+  // Staggered focus stacks (duration 22s): t=10 -> exp 32, t=20 -> exp 42
+  buffs = applyBuffStack(buffs, 'focus', 10, 22);
+  buffs = applyBuffStack(buffs, 'focus', 20, 22);
+  assert.equal(getActiveBuffStacks(buffs, 'focus', 25), 2);
+  assert.equal(getActiveBuffStacks(buffs, 'focus', 33), 1);
+  assert.equal(getActiveBuffStacks(buffs, 'focus', 43), 0);
+
+  // Exceeding maxStacks replaces the oldest stack expiry
+  for (let i = 0; i < 12; i++) {
+    buffs = applyBuffStack(buffs, 'haste', 100 + i, 18);
+  }
+  assert.equal(getActiveBuffStacks(buffs, 'haste', 112), 10);
+  assert.equal(buffs.haste.expiries?.length, 10);
+  assert.equal(getActiveBuffStacks(buffs, 'haste', 121), 8); // stacks at 100,101 were replaced; 102,103 expired by 121
+
+  // Inspire remains x2 (1 stack) and repeated pickups extend duration up to 30s
+  buffs = applyBuffStack(buffs, 'inspire', 200);
+  assert.equal(getActiveBuffStacks(buffs, 'inspire', 201), 1);
+  assert.equal(buffs.inspire.until, 200 + INSPIRE_DURATION_SEC);
+  for (let i = 0; i < 6; i++) {
+    buffs = applyBuffStack(buffs, 'inspire', 201);
+  }
+  assert.equal(getActiveBuffStacks(buffs, 'inspire', 201), 1);
+  assert.equal(buffs.inspire.until, 201 + INSPIRE_MAX_DURATION_SEC);
+  assert.equal(
+    getColorPollenBuffMultiplier(buffs, 'white', 201),
+    INSPIRE_POLLEN_MULT,
+  );
+
+  // Crit chance cap honored even with stacked focus + gifted looker + amulet
+  let critBuffs = createInitialActiveBuffs();
+  for (let i = 0; i < 10; i++) critBuffs = applyBuffStack(critBuffs, 'focus', 50 + i);
+  const fullCrit = getCritStats(critBuffs, [
+    { uid: 'lk', speciesId: 'looker', level: 10, gifted: true },
+  ], 55, {
+    ...createInitialSaveState(),
+    amulets: {
+      ant: {
+        kind: 'ant',
+        tier: 5,
+        tierName: 'Supreme',
+        rolls: 1,
+        bonuses: { critChanceBonus: 0.5 },
+      },
+    },
+  });
+  assert.ok(fullCrit.critChance <= CRIT_CHANCE_CAP + 1e-9);
+
+  // Haste & Inspire descriptions reflect constants
+  assert.ok(TOKEN_META.haste.shortDesc.includes(`+${Math.round(HASTE_PLAYER_SPEED_PER_STACK * 100)}%`));
+  assert.ok(TOKEN_META.haste.shortDesc.includes(`+${Math.round(HASTE_PLAYER_SWING_PER_STACK * 100)}%`));
+  assert.ok(TOKEN_META.haste.shortDesc.includes(`+${Math.round(HASTE_BEE_BONUS_PER_STACK * 100)}%`));
+  assert.ok(BUFF_META.inspire.shortDesc.includes(`×${INSPIRE_POLLEN_MULT}`));
+});
+
+test('L2/L3 economy & progression invariants: monotonic tools/gear/gates/slots and calibrated simulation targets', () => {
+  // 1. Named L2 calibration constants are positive and cleanly wired
+  assert.equal(BASE_GATHER_COEFF, 0.32);
+  assert.equal(TOOL_COEFF_PER_POWER, 0.0025);
+  assert.equal(BASE_CONVERT_RATE, 48);
+  assert.ok(BEE_CONVERT_BASE > 0 && BEE_CONVERT_PER_LEVEL > 0 && BEE_CONVERT_SWARM_BONUS_PER_BEE > 0);
+  assert.ok(HIVE_SLOT_BASE_COST > 0 && HIVE_SLOT_COST_SCALE > 1);
+
+  // 2. Tools scale monotonically in power, cost, layerBreak and DPS without 360-degree regressions
+  const estArea = (t: (typeof TOOLS)[number]) => {
+    if (t.id === 'rake') return 4 * 26 * (t.range * 0.88) + 0.5 * Math.PI * 26 * 26;
+    if (t.id === 'clippers') return (60 + t.range * 0.22) * t.range * 0.9;
+    if (t.id === 'honey_dipper') return Math.PI * (t.range * 0.56) ** 2;
+    if (t.shape === 'magnet_circle' || t.shape === 'pulse_ring' || t.arcDeg >= 360) {
+      return Math.PI * t.range * t.range * 0.84;
+    }
+    const arcRad = (t.arcDeg * Math.PI) / 180;
+    if (t.id === 'gummyballer') return 0.5 * t.range * t.range * arcRad + Math.PI * (t.range * 0.45) ** 2 * 0.4;
+    if (t.shape === 'scythe_arc') return 0.5 * (t.range ** 2 - (t.range * 0.34) ** 2) * arcRad;
+    if (t.shape === 'petal_wave') return 0.5 * t.range * t.range * arcRad * 0.86;
+    return 0.5 * t.range * t.range * arcRad;
+  };
+  for (let i = 1; i < TOOLS.length; i++) {
+    const prev = TOOLS[i - 1];
+    const curr = TOOLS[i];
+    assert.ok(curr.power > prev.power, `Tool power must strictly rise: ${prev.id} -> ${curr.id}`);
+    assert.ok(curr.cost >= prev.cost, `Tool cost must be monotonic: ${prev.id} -> ${curr.id}`);
+    assert.ok(
+      (curr.layerBreak ?? 1) >= (prev.layerBreak ?? 1),
+      `Tool layerBreak must not drop: ${prev.id} -> ${curr.id}`,
+    );
+    // Distinct price tiers must not regress in raw geometric area * power / cooldown DPS
+    if (curr.cost > prev.cost) {
+      const prevDps = (estArea(prev) * prev.power) / prev.cooldown;
+      const currDps = (estArea(curr) * curr.power) / curr.cooldown;
+      assert.ok(
+        currDps > prevDps,
+        `Tool raw DPS regressed at ${prev.id} (${prevDps.toFixed(0)}) -> ${curr.id} (${currDps.toFixed(0)})`,
+      );
+    }
+  }
+  assert.equal(TOOLS[0].layerBreak, 1);
+  assert.equal(TOOLS[TOOLS.length - 1].layerBreak, 4);
+
+  // 3. Backpacks, sprinklers, boots, belts, masks, guards scale monotonically in cost and capacity/power
+  for (let i = 1; i < BACKPACKS.length; i++) {
+    assert.ok(BACKPACKS[i].capacity > BACKPACKS[i - 1].capacity);
+    assert.ok(BACKPACKS[i].cost > BACKPACKS[i - 1].cost);
+  }
+  for (let i = 1; i < SPRINKLERS.length; i++) {
+    assert.ok(SPRINKLERS[i].cost > SPRINKLERS[i - 1].cost);
+    assert.ok(SPRINKLERS[i].powerPerSec * SPRINKLERS[i].maxPlaced > SPRINKLERS[i - 1].powerPerSec * SPRINKLERS[i - 1].maxPlaced);
+  }
+  for (let i = 1; i < BOOTS.length; i++) {
+    assert.ok(BOOTS[i].cost > BOOTS[i - 1].cost);
+    assert.ok(BOOTS[i].speedBonus > BOOTS[i - 1].speedBonus);
+  }
+  for (let i = 1; i < BELTS.length; i++) {
+    assert.ok(BELTS[i].cost > BELTS[i - 1].cost);
+    assert.ok(BELTS[i].capacityBonus > BELTS[i - 1].capacityBonus);
+    assert.ok(BELTS[i].convertBonus > BELTS[i - 1].convertBonus);
+  }
+  for (let i = 1; i < MASKS.length; i++) {
+    assert.ok(MASKS[i].cost >= MASKS[i - 1].cost);
+  }
+  for (let i = 1; i < GUARDS.length; i++) {
+    assert.ok(GUARDS[i].cost >= GUARDS[i - 1].cost);
+  }
+
+  // 4. Hive slots & egg prices scale monotonically
+  let prevSlotCost = 0;
+  for (let slots = INITIAL_HIVE_SLOTS; slots < 60; slots++) {
+    const cost = getHiveSlotCost(slots);
+    assert.ok(cost > prevSlotCost, `Hive slot cost must strictly rise at slots=${slots}`);
+    prevSlotCost = cost;
+  }
+  const baseState = createInitialSaveState();
+  const largerSwarmState: GameSaveState = {
+    ...baseState,
+    bees: Array.from({ length: 12 }, (_, idx) => ({
+      uid: `b-${idx}`,
+      speciesId: 'basic' as const,
+      level: 1,
+      xp: 0,
+      hiveSlot: idx,
+    })),
+  };
+  for (const egg of EGGS) {
+    assert.ok(egg.baseCost > 0 && egg.costScale > 1);
+    const p0 = getEggPrice(baseState, egg.id);
+    const p12 = getEggPrice(largerSwarmState, egg.id);
+    assert.ok(p12 > p0);
+  }
+
+  // 5. Field pollenMult & honeyMult strictly advance across bee gates (eliminating midgame Dandelion inversion)
+  const gateTiers = [0, ...FIELD_GATES];
+  let prevMaxPollenMult = 0;
+  let prevMaxHoneyMult = 0;
+  for (const gate of gateTiers) {
+    const fieldsInGate = FIELDS.filter((f) => f.requiredBees === gate);
+    assert.ok(fieldsInGate.length > 0, `Expected fields for gate ${gate}`);
+    const minPollen = Math.min(...fieldsInGate.map((f) => f.pollenMult));
+    const maxPollen = Math.max(...fieldsInGate.map((f) => f.pollenMult));
+    const minHoney = Math.min(...fieldsInGate.map((f) => f.honeyMult));
+    const maxHoney = Math.max(...fieldsInGate.map((f) => f.honeyMult));
+    if (gate > 0) {
+      assert.ok(minPollen > prevMaxPollenMult, `Gate ${gate} min pollenMult (${minPollen}) must exceed prev gate max (${prevMaxPollenMult})`);
+      assert.ok(minHoney > prevMaxHoneyMult, `Gate ${gate} min honeyMult (${minHoney}) must exceed prev gate max (${prevMaxHoneyMult})`);
+    }
+    prevMaxPollenMult = maxPollen;
+    prevMaxHoneyMult = maxHoney;
+  }
+
+  // 6. Deterministic simulation reaches endgame targets within calibrated pacing & cycle bounds
+  const sim = runEconomySimulation({ seed: 20260401, maxSimSec: 90 * 60 });
+  assert.ok(sim.finalState.bees.length >= 35, `Expected >= 35 bees, got ${sim.finalState.bees.length}`);
+  assert.ok(sim.finalState.unlockedBackpacks.includes('coconut_canister'));
+  assert.ok(sim.finalState.unlockedTools.includes('gummyballer'));
+  assert.ok(sim.totalSimSec >= 35 * 60 && sim.totalSimSec <= 75 * 60, `Endgame time ${sim.totalSimSec}s out of 35..75m target`);
+  assert.ok(sim.maxWaitSec <= 12 * 60, `Max purchase wait ${sim.maxWaitSec}s exceeded 12m`);
+  const avgConv = sim.steps.reduce((acc, st) => acc + st.convertShare, 0) / sim.steps.length;
+  const avgTravel = sim.steps.reduce((acc, st) => acc + st.travelShare, 0) / sim.steps.length;
+  assert.ok(avgConv >= 0.15 && avgConv <= 0.30, `Convert share ${(avgConv * 100).toFixed(1)}% outside 15..30%`);
+  assert.ok(avgTravel >= 0.10 && avgTravel <= 0.24, `Travel share ${(avgTravel * 100).toFixed(1)}% outside 10..24%`);
+});
+
+
+
 
 
 

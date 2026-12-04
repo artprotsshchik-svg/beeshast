@@ -210,6 +210,38 @@ export interface PollenByColor {
   red: number;
 }
 
+export type PollenMultiplierCategoryId = 'color' | 'marks' | 'field';
+
+export interface PollenMultiplierPart {
+  id: string;
+  category: PollenMultiplierCategoryId;
+  label: string;
+  bonus: number;
+  source: string;
+}
+
+export interface PollenMultiplierCategorySummary {
+  id: PollenMultiplierCategoryId;
+  label: string;
+  rawMult: number;
+  mult: number;
+  cap: number;
+  capped: boolean;
+  parts: PollenMultiplierPart[];
+}
+
+export interface PollenMultiplierBreakdown {
+  color: PollenColor;
+  fieldId: FieldId | null;
+  categories: PollenMultiplierCategorySummary[];
+  parts: PollenMultiplierPart[];
+  rawTotal: number;
+  total: number;
+  softCap: number;
+  overallCap: number;
+  diminishingApplied: boolean;
+}
+
 export type FieldId =
   | 'dandelion'
   | 'sunflower'
@@ -327,6 +359,7 @@ export interface BuffStackState {
   maxStacks: number;
   until: number;
   maxDuration: number;
+  expiries?: number[];
 }
 
 export type ActiveBuffs = Record<BuffId, BuffStackState>;
@@ -1429,6 +1462,8 @@ export interface HudSnapshot {
   playerWorldPos: { x: number; y: number };
   pollenMultiplier: number;
   pollenByColor: PollenByColor;
+  liveStats?: PlayerStatSummary;
+  pollenBreakdowns?: Record<PollenColor, PollenMultiplierBreakdown>;
   buffs: BuffHudEntry[];
   hotbarSlots: HotbarAssignableId[];
   hotbarCounts: Record<HotbarAssignableId, number>;

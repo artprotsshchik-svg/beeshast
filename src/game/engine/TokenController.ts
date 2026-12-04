@@ -123,12 +123,11 @@ export class TokenController {
 
     for (const f of flowers) {
       if (f.pollen <= 0.5 || !ctx.isFlowerAccessible(f, save)) continue;
-      const colorBuff = getColorPollenBuffMultiplier(buffs, f.pollenColor, elapsedSec, save);
-      const fieldBoost = ctx.getFieldBoostMultiplier(save, f.fieldId);
+      const colorBuff = getColorPollenBuffMultiplier(buffs, f.pollenColor, elapsedSec, save, f.fieldId);
       const mult = options?.colorBonus ? options.colorBonus(f) : 1;
       const rawTake = ctx.harvestFlower(
         f,
-        basePower * fieldPollenMult * colorBuff * fieldBoost * mult,
+        basePower * fieldPollenMult * colorBuff * mult,
         2,
       );
       const windInstant = getFieldWindBonus(save, f.fieldId).instantConvertBonus;
@@ -224,15 +223,15 @@ export class TokenController {
                 f.pollenColor,
                 elapsedSec,
                 save,
+                f.fieldId,
               );
-              const fieldBoost = ctx.getFieldBoostMultiplier(save, f.fieldId);
               const redBombBonus =
                 f.pollenColor === 'red' ? 1 + gifted.redBombPollenBonus : 1;
               const blueAbilityBonus =
                 f.pollenColor === 'blue' ? 1 + gifted.blueAbilityPollenBonus : 1;
               const take = ctx.harvestFlower(
                 f,
-                burstAmount * colorBuff * fieldBoost * redBombBonus * blueAbilityBonus,
+                burstAmount * colorBuff * redBombBonus * blueAbilityBonus,
                 3,
               );
               batch[f.pollenColor] += take;

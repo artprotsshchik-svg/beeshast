@@ -420,7 +420,7 @@ export class BeeSwarmController {
         const giftedCdFactor = bee.gifted ? 1.15 : 1.0;
         bee.abilityTimer -=
           dt *
-          (hasteMult > 1 ? 1.15 : 1) *
+          hasteMult *
           giftedCdFactor *
           mutAbilityMult *
           bqMult.abilityMult;
@@ -570,13 +570,13 @@ export class BeeSwarmController {
                   f.pollenColor,
                   elapsedSec,
                   save,
+                  f.fieldId,
                 );
-                const fieldBoost = ctx.getFieldBoostMultiplier(save, f.fieldId);
                 const redBombBonus =
                   f.pollenColor === 'red' ? 1 + gifted.redBombPollenBonus : 1;
                 const take = ctx.harvestFlower(
                   f,
-                  baseSplash * colorMatch * colorBuff * fieldBoost * redBombBonus,
+                  baseSplash * colorMatch * colorBuff * redBombBonus,
                   2,
                 );
                 beeBatch[f.pollenColor] += take;
@@ -642,9 +642,9 @@ export class BeeSwarmController {
             target.pollenColor,
             elapsedSec,
             save,
+            flowerField.id,
           );
           const critMult = Math.random() < critChance ? critMultiplier : 1;
-          const fieldBoost = ctx.getFieldBoostMultiplier(save, flowerField.id);
           const blueAbilityMult =
             (bee.speciesId === 'bubble' || bee.speciesId === 'tadpole') &&
             target.pollenColor === 'blue'
@@ -660,7 +660,6 @@ export class BeeSwarmController {
             flowerField.pollenMult *
             colorMatch *
             colorBuff *
-            fieldBoost *
             blueAbilityMult *
             critMult;
 

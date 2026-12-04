@@ -117,7 +117,6 @@ export class SprinklerController {
       const r = def.radius;
       const rSq = r * r;
       let hits = 0;
-      const fieldBoost = ctx.getFieldBoostMultiplier(save, field.id);
 
       ctx.forEachFlowerInBox(sp.x - r, sp.x + r, sp.y - r, sp.y + r, (f) => {
         if (f.pollen <= 0.5 || hits >= 6 || !ctx.isFlowerAccessible(f, save)) {
@@ -131,6 +130,7 @@ export class SprinklerController {
             f.pollenColor,
             elapsedSec,
             save,
+            f.fieldId,
           );
           const want =
             def.powerPerSec *
@@ -138,8 +138,7 @@ export class SprinklerController {
             0.35 *
             coeff *
             field.pollenMult *
-            colorBuff *
-            fieldBoost;
+            colorBuff;
           const take = ctx.harvestFlower(f, want, 1);
           batch[f.pollenColor] += take;
           hits++;

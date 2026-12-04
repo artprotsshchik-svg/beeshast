@@ -9,6 +9,8 @@ import {
   EGG_BY_ID,
   EGGS,
   EVENT_BEE_OFFER_BY_ID,
+  HIVE_SLOT_BASE_COST,
+  HIVE_SLOT_COST_SCALE,
   INITIAL_HIVE_SLOTS,
   JELLY_TRANSFORM_CONFIG,
   MAX_BEE_LEVEL,
@@ -341,7 +343,7 @@ export function moveBeeToHiveSlot(
 export function getHiveSlotCost(currentSlots: number): number {
   if (currentSlots >= MAX_HIVE_SLOTS) return Infinity;
   const bought = Math.max(0, currentSlots - INITIAL_HIVE_SLOTS);
-  return Math.round(180 * Math.pow(1.135, bought));
+  return Math.round(HIVE_SLOT_BASE_COST * Math.pow(HIVE_SLOT_COST_SCALE, bought));
 }
 
 export function buyHiveSlot(

@@ -572,6 +572,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
         {tab === 'swarm' && (
           <HivePanel
             save={save}
+            currentFieldId={currentFieldId}
+            hud={hud}
             selectedBeeUid={selectedBeeUid}
             onSelectBeeUid={onSelectBeeUid}
             swapSourceUid={swapSourceUid}
@@ -3226,7 +3228,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
           const masterySummary = getMasteryRankSummary(save);
           const milestoneViews = getMetaMilestoneViews(save);
           const collection = getCollectionProgress(save);
-          const playerStats = getPlayerStatSummary(save);
+          const playerStats = hud?.liveStats ?? getPlayerStatSummary(save, undefined, 0, currentFieldId);
 
           return (
             <div className="space-y-3.5">

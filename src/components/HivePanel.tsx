@@ -28,11 +28,16 @@ import {
   getHiveSlotCost,
   getHiveSlotMap,
   getPlayerStatSummary,
+  getPollenMultiplierBreakdown,
 } from '../game/logic';
 import type {
   BeequipId,
   EggId,
+  FieldId,
   GameSaveState,
+  HudSnapshot,
+  PollenColor,
+  PollenMultiplierBreakdown,
 } from '../game/types';
 import { BeeAvatarIcon, EggSvgIcon } from './Icons';
 import {
@@ -45,6 +50,8 @@ import {
 
 interface HivePanelProps {
   save: GameSaveState;
+  currentFieldId?: FieldId | null;
+  hud?: HudSnapshot;
   selectedBeeUid?: string | null;
   onSelectBeeUid?: (uid: string | null) => void;
   swapSourceUid?: string | null;
@@ -63,6 +70,8 @@ const HEX_CLIP_CLASS =
 
 export const HivePanel: React.FC<HivePanelProps> = ({
   save,
+  currentFieldId = null,
+  hud,
   selectedBeeUid: controlledSelectedBeeUid,
   onSelectBeeUid,
   swapSourceUid: controlledSwapSourceUid,
@@ -78,6 +87,7 @@ export const HivePanel: React.FC<HivePanelProps> = ({
   const [internalSelectedBeeUid, setInternalSelectedBeeUid] = useState<string | null>(null);
   const [internalSwapSourceUid, setInternalSwapSourceUid] = useState<string | null>(null);
   const [showAllLockedSlots, setShowAllLockedSlots] = useState(false);
+  const [expandedColor, setExpandedColor] = useState<PollenColor | null>(null);
 
   const selectedBeeUid =
     controlledSelectedBeeUid !== undefined
@@ -111,7 +121,13 @@ export const HivePanel: React.FC<HivePanelProps> = ({
   const activeSynergies = getActiveSynergies(save.bees);
   const activeSynIds = new Set(activeSynergies.map((s) => s.id));
   const convertRate = getConvertRatePerSec(save);
-  const statSummary = getPlayerStatSummary(save);
+  const statSummary = hud?.liveStats ?? getPlayerStatSummary(save, undefined, 0, currentFieldId);
+  const pollenBreakdowns: Record<PollenColor, PollenMultiplierBreakdown> =
+    hud?.pollenBreakdowns ?? {
+      white: getPollenMultiplierBreakdown(save, undefined, 'white', 0, currentFieldId),
+      blue: getPollenMultiplierBreakdown(save, undefined, 'blue', 0, currentFieldId),
+      red: getPollenMultiplierBreakdown(save, undefined, 'red', 0, currentFieldId),
+    };
   const giftedBonuses = getGiftedBonuses(save.bees);
   const nextSlotCost = getHiveSlotCost(save.hiveSlots);
   const hasEmptySlot = save.bees.length < save.hiveSlots;
@@ -662,12 +678,34 @@ export const HivePanel: React.FC<HivePanelProps> = ({
             valueTone="success"
           />
           <StatRow
-            label="Цвета"
+            label="Цвета (разбивка)"
             value={
-              <span>
-                <span className="text-[#FFF4D6]">×{statSummary.whiteMult.toFixed(1)}</span>{' '}
-                <span className="text-[#4DB8FF]">×{statSummary.blueMult.toFixed(1)}</span>{' '}
-                <span className="text-[#FF8A8E]">×{statSummary.redMult.toFixed(1)}</span>
+              <span className="inline-flex items-center gap-1 flex-wrap justify-end">
+                {(
+                  [
+                    { color: 'white' as const, label: 'Бел.', val: statSummary.whiteMult, cls: 'text-[#FFF4D6] border-[#CDB68A]/50' },
+                    { color: 'blue' as const, label: 'Син.', val: statSummary.blueMult, cls: 'text-[#4DB8FF] border-[#4DB8FF]/50' },
+                    { color: 'red' as const, label: 'Кр.', val: statSummary.redMult, cls: 'text-[#FF8A8E] border-[#FF5A5F]/50' },
+                  ] as const
+                ).map((item) => {
+                  const active = expandedColor === item.color;
+                  return (
+                    <button
+                      key={item.color}
+                      type="button"
+                      aria-expanded={active}
+                      title={`Показать разбивку множителя: ${item.label}`}
+                      onClick={() =>
+                        setExpandedColor((prev) => (prev === item.color ? null : item.color))
+                      }
+                      className={`px-1.5 py-0.5 rounded-md border text-xs font-num font-extrabold cursor-pointer transition-colors ${item.cls} ${
+                        active ? 'bg-[#4E311C] ring-1 ring-[#FFC83D]' : 'bg-[#1D1109] hover:bg-[#352113]'
+                      }`}
+                    >
+                      {item.label} ×{item.val.toFixed(2)}
+                    </button>
+                  );
+                })}
               </span>
             }
           />
@@ -678,6 +716,83 @@ export const HivePanel: React.FC<HivePanelProps> = ({
             valueTone="gold"
           />
         </div>
+
+        {expandedColor && (() => {
+          const bd = pollenBreakdowns[expandedColor];
+          const colorTitle =
+            expandedColor === 'white'
+              ? 'Белая пыльца'
+              : expandedColor === 'blue'
+                ? 'Синяя пыльца'
+                : 'Красная пыльца';
+          return (
+            <Card tone="gold" radius="md" className="p-3 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-display font-extrabold text-[13px] text-[#FFF4D6]">
+                  Разбивка множителя: {colorTitle}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Badge tone="gold" className="font-num">
+                    Итого ×{bd.total.toFixed(2)}
+                  </Badge>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setExpandedColor(null)}
+                    aria-label="Свернуть разбивку множителя"
+                    className="!px-2 !py-0.5 text-[11px]"
+                  >
+                    Скрыть
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {bd.categories.map((cat) => (
+                  <Card key={cat.id} tone="subtle" radius="md" className="p-2 space-y-1">
+                    <div className="flex items-center justify-between gap-1 font-display font-bold text-[11px] text-[#FFC83D]">
+                      <span className="truncate">{cat.label}</span>
+                      <span className="font-num shrink-0">
+                        ×{cat.mult.toFixed(2)}
+                        {cat.capped ? ` (кап ×${cat.cap.toFixed(1)})` : ''}
+                      </span>
+                    </div>
+                    {cat.parts.length === 0 ? (
+                      <div className="text-[11px] text-[#CDB68A]/80 font-num">База ×1.00</div>
+                    ) : (
+                      <ul className="space-y-0.5 text-[11px] font-num">
+                        {cat.parts.map((part) => (
+                          <li
+                            key={part.id}
+                            className="flex items-center justify-between gap-1 text-[#FFF4D6]"
+                          >
+                            <span className="truncate text-[#CDB68A]" title={`${part.label} (${part.source})`}>
+                              {part.label}
+                            </span>
+                            <span className="font-bold text-[#3DDC6B] shrink-0">
+                              +{Math.round(part.bonus * 100)}%
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Card>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[11px] font-num text-[#CDB68A] pt-1 border-t border-[#6E4B2E]/60 flex-wrap">
+                <span>
+                  Произведение категорий: ×{bd.rawTotal.toFixed(2)}
+                </span>
+                <span>
+                  {bd.diminishingApplied
+                    ? `Смягчение выше ×${bd.softCap.toFixed(1)} · потолок ×${bd.overallCap.toFixed(1)}`
+                    : `Потолок бустов ×${bd.overallCap.toFixed(1)} (смягчение после ×${bd.softCap.toFixed(1)})`}
+                </span>
+              </div>
+            </Card>
+          );
+        })()}
       </section>
     </div>
   );

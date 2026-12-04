@@ -8,6 +8,9 @@ import {
   FIELD_BY_ID,
   FIELD_NECTAR_MAP,
   FIELDS,
+  HASTE_BEE_BONUS_PER_STACK,
+  HASTE_PLAYER_SPEED_PER_STACK,
+  HASTE_PLAYER_SWING_PER_STACK,
   HIVE_PLAZA,
   HOTBAR_ASSIGNABLE_ITEMS,
   MAX_BEE_LEVEL,
@@ -53,7 +56,6 @@ import {
   getCurrentSprinkler,
   getCurrentTool,
   getFieldAt,
-  getFieldWindBonus,
   getGatherCoefficient,
   getGumdropRainCooldownRemainingSec,
   getHiveSlotMap,
@@ -63,7 +65,8 @@ import {
   getItemCount,
   getMeteorShowerCooldownRemainingSec,
   getNectarHudEntries,
-  getPlanterFieldBonusMult,
+  getPlayerStatSummary,
+  getPollenMultiplierBreakdown,
   getScheduledEventsStatus,
   getStickBugCooldownRemainingSec,
   getStickerStackBonuses,
@@ -346,7 +349,6 @@ export class SwarmCanvasEngine {
       harvestFlower: (f, rawWantedPollen, layerBreak = 1) =>
         this.harvestFlower(f, rawWantedPollen, layerBreak),
       markFlowerHarvested: (f, dur) => this.markFlowerHarvested(f, dur),
-      getFieldBoostMultiplier: (s, fieldId) => this.getFieldBoostMultiplier(s, fieldId),
       addBackpackColors: (added) => this.addBackpackColors(added),
       pulseBackpack: (amount) => {
         this.backpackPulse = amount;
@@ -1178,22 +1180,6 @@ export class SwarmCanvasEngine {
     this.emitHudSnapshot();
   }
 
-  private getFieldBoostMultiplier(save: GameSaveState, fieldId: FieldId): number {
-    let mult = 1.0;
-    if (
-      (save.fieldBoosterFieldId === fieldId || save.fieldBoosterExtraFieldId === fieldId) &&
-      getActiveBuffStacks(this.buffs, 'field_boost', this.elapsedSec) > 0
-    ) {
-      mult *= save.fieldBoosterMult ?? 2.0;
-    }
-    const windBonus = getFieldWindBonus(save, fieldId, Date.now());
-    if (windBonus.pollenBonus > 0) {
-      mult *= 1 + windBonus.pollenBonus;
-    }
-    mult *= getPlanterFieldBonusMult(save, fieldId);
-    return mult;
-  }
-
   private resize() {
     const rect = this.canvas.getBoundingClientRect();
     this.width = Math.max(320, rect.width || window.innerWidth);
@@ -1343,10 +1329,15 @@ export class SwarmCanvasEngine {
     const hasteStacks = getActiveBuffStacks(this.buffs, 'haste', this.elapsedSec);
     const oilStacks = getActiveBuffStacks(this.buffs, 'oil_boost', this.elapsedSec);
     const smoothieStacks = getActiveBuffStacks(this.buffs, 'super_smoothie_boost', this.elapsedSec);
+    const glitchedDriveStacks = getActiveBuffStacks(this.buffs, 'glitched_drive_boost', this.elapsedSec);
     const giftedHasty = save.bees.some((b) => b.gifted && b.speciesId === 'hasty');
     const gearSpeedMult = 1 + getTotalSpeedBonus(save);
     const speedFactor =
-      (1 + hasteStacks * 0.1 + (oilStacks > 0 ? 0.2 : 0) + (smoothieStacks > 0 ? 0.15 : 0)) *
+      (1 +
+        hasteStacks * HASTE_PLAYER_SPEED_PER_STACK +
+        (oilStacks > 0 ? 0.2 : 0) +
+        (smoothieStacks > 0 ? 0.15 : 0) +
+        (glitchedDriveStacks > 0 ? 0.2 : 0)) *
       (giftedHasty ? 1.15 : 1.0) *
       gearSpeedMult;
     let dxDir = 0;
@@ -1601,7 +1592,7 @@ export class SwarmCanvasEngine {
       dt,
       save,
       activeField,
-      1 + hasteStacks * 0.15,
+      1 + hasteStacks * HASTE_BEE_BONUS_PER_STACK,
       backpackFull,
       this.runtimeCtx,
     );
@@ -1661,7 +1652,7 @@ export class SwarmCanvasEngine {
     const full = isBackpackFull(state, this.buffs, this.elapsedSec);
 
     const hasteStacks = getActiveBuffStacks(this.buffs, 'haste', this.elapsedSec);
-    const hasteSwingMult = 1 + hasteStacks * 0.08;
+    const hasteSwingMult = 1 + hasteStacks * HASTE_PLAYER_SWING_PER_STACK;
     const { critChance, critMultiplier } = getCritStats(
       this.buffs,
       state.bees,
@@ -1741,8 +1732,8 @@ export class SwarmCanvasEngine {
               f.pollenColor,
               this.elapsedSec,
               state,
+              f.fieldId,
             );
-            const fieldBoost = this.getFieldBoostMultiplier(state, f.fieldId);
             let passiveColorMult = 1.0;
             if (bubbleWave && f.pollenColor === 'blue') passiveColorMult *= 1.5;
             if (scytheFlame && f.pollenColor === 'red') passiveColorMult *= 1.5;
@@ -1756,7 +1747,7 @@ export class SwarmCanvasEngine {
             const toolLayerBreak = (tool.layerBreak ?? 1) + passiveExtraLayers;
             const take = this.harvestFlower(
               f,
-              swingPower * colorBuff * fieldBoost * passiveColorMult * critMult,
+              swingPower * colorBuff * passiveColorMult * critMult,
               toolLayerBreak,
             );
 
@@ -2412,16 +2403,16 @@ export class SwarmCanvasEngine {
     const roll = Math.random();
     if (roll < 0.28) {
       this.buffs = applyBuffStack(this.buffs, 'haste', this.elapsedSec);
-      this.showBanner('Ускорение!', '+10% скорости за стак', TOKEN_META.haste.color, 1.8);
+      this.showBanner('Ускорение!', TOKEN_META.haste.shortDesc, TOKEN_META.haste.color, 1.8);
     } else if (roll < 0.54) {
       this.buffs = applyBuffStack(this.buffs, 'honey_mark', this.elapsedSec);
-      this.showBanner('Медовая метка!', '+35% конвертации у улья', TOKEN_META.honey_mark.color, 1.8);
+      this.showBanner('Медовая метка!', TOKEN_META.honey_mark.shortDesc, TOKEN_META.honey_mark.color, 1.8);
     } else if (roll < 0.8) {
       this.buffs = applyBuffStack(this.buffs, 'pollen_mark', this.elapsedSec);
-      this.showBanner('Метка пыльцы!', '+30% пыльцы с цветов', TOKEN_META.pollen_mark.color, 1.8);
+      this.showBanner('Метка пыльцы!', TOKEN_META.pollen_mark.shortDesc, TOKEN_META.pollen_mark.color, 1.8);
     } else {
       this.buffs = applyBuffStack(this.buffs, 'focus', this.elapsedSec);
-      this.showBanner('Фокус!', '+5% шанса крита за стак', TOKEN_META.focus.color, 1.8);
+      this.showBanner('Фокус!', TOKEN_META.focus.shortDesc, TOKEN_META.focus.color, 1.8);
     }
     soundEngine.playAbility('buff');
   }
@@ -2958,9 +2949,18 @@ export class SwarmCanvasEngine {
       ? `|dbg:${debugStats.fps}:${debugStats.frameMs}:${debugStats.spriteCount}:${debugStats.chunkCount}:${debugStats.mobCount}`
       : '';
 
+    const liveFieldId = curField?.id ?? null;
+    const liveStats = getPlayerStatSummary(save, this.buffs, this.elapsedSec, liveFieldId, nowMs);
+    const pollenBreakdowns = {
+      white: getPollenMultiplierBreakdown(save, this.buffs, 'white', this.elapsedSec, liveFieldId, nowMs),
+      blue: getPollenMultiplierBreakdown(save, this.buffs, 'blue', this.elapsedSec, liveFieldId, nowMs),
+      red: getPollenMultiplierBreakdown(save, this.buffs, 'red', this.elapsedSec, liveFieldId, nowMs),
+    };
+    const statsKey = `${liveStats.whiteMult.toFixed(2)}:${liveStats.blueMult.toFixed(2)}:${liveStats.redMult.toFixed(2)}:${liveStats.speedMult.toFixed(2)}:${liveStats.critChance.toFixed(2)}`;
+
     const pColor = this.backpackPollenColors;
     const hotbarKey = hotbarSlots.map((id) => `${id}:${hotbarCounts[id]}`).join(',');
-    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${backpack.id}|${save.tickets}|${tool.id}|${save.guardId ?? 'noguard'}|${save.sprinklerId ?? 'none'}:${this.sprinklerCtrl.placedSprinklers.length}|${Math.round(this.mobBossCtrl.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|z:${this.userZoomScale.toFixed(2)}|sb:${this.selectedBeeUid ?? ''}|${buffKey}|${bannerKey}|${bossKey}|${rogueKey}|${hotbarKey}|${nectarKey}|${plantersKey}|${eventsKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}${debugKey}`;
+    const key = `${Math.round(save.honey)}|${Math.round(save.pollen)}/${capacity}|${backpack.id}|${save.tickets}|${tool.id}|${save.guardId ?? 'noguard'}|${save.sprinklerId ?? 'none'}:${this.sprinklerCtrl.placedSprinklers.length}|${Math.round(this.mobBossCtrl.playerHp)}|${inHiveZone}|${convertRate}|${save.bees.length}/${save.hiveSlots}|${curField?.id ?? 'road'}|${mx},${my}|${this.converting}|z:${this.userZoomScale.toFixed(2)}|sb:${this.selectedBeeUid ?? ''}|${buffKey}|${bannerKey}|${bossKey}|${rogueKey}|${hotbarKey}|${nectarKey}|${plantersKey}|${eventsKey}|${statsKey}|${Math.round(pColor.white)}:${Math.round(pColor.blue)}:${Math.round(pColor.red)}${debugKey}`;
     if (key === this.lastHudKey) return;
     this.lastHudKey = key;
 
@@ -2997,6 +2997,8 @@ export class SwarmCanvasEngine {
         blue: Math.round(pColor.blue),
         red: Math.round(pColor.red),
       },
+      liveStats,
+      pollenBreakdowns,
       buffs: activeBuffs,
       hotbarSlots,
       hotbarCounts,

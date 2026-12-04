@@ -26,22 +26,22 @@
 
 ### I. Фазы цветов
 - [x] I1 — Фазы цветов (`full`, `mid`, `low`, `empty`, `sprout`, `bud`, `bloomPop`) и ленивый кэш спрайтов по ключу — добавлен тип `FlowerPhase`, `getFlowerPhase`, `getFlowerPhaseSpriteKey`, `getOrCreateFlowerSprite` в `flowers.ts`, пошаговые спрайты созревания/убывания и анимация `bloomPop` при прорастании в `engine.ts`
-- [ ] I2 — Оверлеи состояний цветов (спринклер, `field_boost`, живое мерцание особых цветов, подсветка зоны инструмента, `FlowerRenderCtx`)
+- [x] I2 — Оверлеи состояний цветов (спринклер, `field_boost`, живое мерцание особых цветов, подсветка зоны инструмента, `FlowerRenderCtx`) — зелёное свечение на полях `field_boost`, голубоватый оттенок и капли под спринклером, живое 3-точечное мерцание `golden`/`rich`/`buff` вместо запечённых блёсток, подсветка цели инструмента и буфер без аллокаций в `flowers.ts`
 
 ### J. Гора
-- [ ] J1 — Расширение `mountain_top` (×1.5 `halfW`/`halfH` с сохранением южного края) + запечённый рельеф (уступы, скалы, снег, тропа, флаг)
-- [ ] J2 — Мобы горы (4–5 мобов по уступам), горный декор, проверка оверлея, карты и обновление тестов
+- [x] J1 — Расширение `mountain_top` (×1.5 `halfW`/`halfH` с сохранением южного края) + запечённый рельеф (уступы, скалы, снег, тропа, флаг) — `halfW=1020`, `halfH=660`, `cy=-4245` (южный край `-3585` сохранён), `mondo_chick` перецентрирован, в чанках запечён градиент газон→камень→снег, 3 уступа со ступенями, скальные гребни, снежные пятна, извилистая тропа и флаг вершины
+- [x] J2 — Мобы горы (4–5 мобов по уступам), горный декор, проверка оверлея, карты и обновление тестов — 5 мобов (`mantis`, `scorpion`, `werewolf`) на 3 уступах в `entities.ts`, альпийские обломки/камни/ели в `world.ts`, проверен авто-масштаб оверлея/карты и добавлен тест J1/J2 в `logic.test.ts`
 
 ### K. Модель взаимодействий
-- [ ] K1 — Единая модель множителей пыльцы (`getPollenMultiplierBreakdown`, категории и потолки в `catalog.ts`)
-- [ ] K2 — Стаки баффов с отдельными таймерами (`expiries: number[]` в `BuffStackState`)
-- [ ] K3 — Устранение рассинхронов (Вдохновение ×2, Haste, единые описания из констант, таблица `docs/MECHANICS.md`)
-- [ ] K4 — UI разбивки множителя в «Рой → Характеристики роя» и тултипы баффов + тесты
+- [x] K1 — Единая модель множителей пыльцы (`getPollenMultiplierBreakdown`, категории и потолки в `catalog.ts`) — добавлены категории `S_color` (×4.0), `S_marks` (×3.5), `S_field` (×4.0) и плавный убывающий потолок ×10.0 в `constants.ts` и `economy.ts`, убрано дублирование `getFieldBoostMultiplier` в движке и контроллерах
+- [x] K2 — Стаки баффов с отдельными таймерами (`expiries: number[]` в `BuffStackState`) — каждый стак хранит собственный timestamp истечения в `expiries`, при достижении `maxStacks` заменяется самый старый стак, `getActiveBuffStacks` и `getBuffHudEntries` динамически отсеивают истекшие стаки
+- [x] K3 — Устранение рассинхронов (Вдохновение ×2, Haste, единые описания из констант, таблица `docs/MECHANICS.md`) — Вдохновение фиксировано на ×2 с продлением времени до 30с, Haste вынесен в константы `HASTE_*` и синхронизирован для героя, откатов пчёл и описаний `TOKEN_META`/`BUFF_META`, добавлен справочник `docs/MECHANICS.md`
+- [x] K4 — UI разбивки множителя в «Рой → Характеристики роя» и тултипы баффов + тесты — живые `liveStats` и `pollenBreakdowns` в `HudSnapshot`/`HivePanel`/`WorkshopDrawer`, раскрываемая разбивка категорий (Цвет/Метки/Поле), интерактивные поповеры `CircularBuffBadge` (hover/focus/tap) и тесты K1–K4 в `logic.test.ts`
 
 ### L. Ребаланс
-- [ ] L1 — Симулятор `scripts/sim.ts` и описание модели в `docs/BALANCE.md`
-- [ ] L2 — Калибровка вех и констант в `src/game/catalog.ts`
-- [ ] L3 — Финальная таблица «цель / факт» в `docs/BALANCE.md` и инвариантные юнит-тесты
+- [x] L1 — Симулятор `scripts/sim.ts` и описание модели в `docs/BALANCE.md` — детерминированный симулятор экономики и прогрессии (`npx tsx scripts/sim.ts`) на реальных формулах `src/game/logic.ts` и `src/game/catalog/*` с диагностикой цикла, вех и описанием модели в `docs/BALANCE.md`
+- [x] L2 — Калибровка вех и констант в `src/game/catalog.ts` — калибровка кривой 16 инструментов, 10 рюкзаков, яиц/слотов улья, экипировки, спринклеров, множителей полей и констант сбора/конвертации (`BASE_GATHER_COEFF`, `TOOL_COEFF_PER_POWER`, `BEE_CONVERT_*`, `HIVE_SLOT_*`) в `src/game/catalog/*`, `economy.ts` и `bees.ts` (47м 55с до эндгейма, макс. ожидание 9м 39с, конвертация 19.6%)
+- [x] L3 — Финальная таблица «цель / факт» в `docs/BALANCE.md` и инвариантные юнит-тесты — разделы 3–4 с калибровочными параметрами и таблицей «Цель / Факт» (`48м 34с`, ожидание `8м 28с`, цикл `15.6% / 16.6% / 67.8%`) в `docs/BALANCE.md` + инвариантный тест `L2/L3` в `src/game/logic.test.ts` (57/57 pass)
 
 ## Реестр
 *(обновляется по мере выполнения подпунктов)*
@@ -61,6 +61,16 @@
 - `getCharacterSpriteCacheStats`, `beeBodySpriteCache`, `hiveCellSpriteCache`, `hiveWallSpriteCache`, `mobBodySpriteCache`, `HudSnapshot.debugStats` → `src/game/render/characters.ts`, `src/game/types.ts`, `src/game/engine.ts`, `src/components/HudOverlay.tsx` → offscreen-кэширование Canvas 2D спрайтов пчёл, сот улья, стены улья и мобов + dev-счётчик FPS `?debug=1`.
 - `AmuletSvgIcon`, `PlanterSvgIcon`, `BeequipSvgIcon`, `ItemSvgIcon`, `drawBlenderStation`, `drawPlanters`, `IconGalleryPage` (H4) → `src/components/Icons.tsx`, `src/components/AmuletDropModal.tsx`, `src/components/BlenderModal.tsx`, `src/components/WorkshopDrawer.tsx`, `src/components/GameIcons.tsx`, `src/game/render/world.ts` → уникальные SVG-иконки 7 амулетов, 6 плантеров, 8 биквипов, всех расходников/материалов блендера и 22 стикеров; детализированные Canvas-модели станции Блендера и плантеров без `ctx.filter`/перкадровых градиентов.
 - `FlowerPhase`, `FlowerEntity.style/tier/bloomPop`, `getFlowerPhase`, `getFlowerPhaseSpriteKey`, `getOrCreateFlowerSprite` → `src/game/render/types.ts`, `src/game/render/flowers.ts`, `src/game/engine.ts` → 7 визуальных фаз цветка (`full`, `mid`, `low`, `empty`, `sprout`, `bud`, `bloomPop`) и ленивый кэш offscreen-спрайтов по ключу фазы/цвета/стиля/тира.
+- `FlowerRenderCtx`, `drawVisibleFlowersAndPlayer` (I2) → `src/game/render/flowers.ts`, `src/game/render/types.ts`, `src/game/engine.ts` → единый объект контекста рендера цветов, голубоватый оттенок и капли под спринклером, зелёное свечение `field_boost`, динамическое мерцание `golden`/`rich`/`buff` и подсветка зоны инструмента без аллокаций в цикле.
+- `mountain_top` (J1) → `src/game/catalog/world.ts`, `src/game/catalog/entities.ts`, `src/game/render/world.ts` → расширение `halfW`/`halfH` ×1.5 (`1020×660`, `cy=-4245`) с сохранением южных ворот `-3585`, перецентрировка `mondo_chick` и запечённый альпийский рельеф в чанках.
+- `FIELD_MOB_SPAWNS` (`mountain_top`), альпийские обломки и периметр горы (J2) → `src/game/catalog/entities.ts`, `src/game/render/world.ts`, `src/game/logic.test.ts` → 5 мобов по уступам горы, горные обломки/ели/камни и тест границ/террас `J1/J2`.
+- `getPollenMultiplierBreakdown`, `PollenMultiplierBreakdown`, потолки категорий `POLLEN_*_CAP` (K1) → `src/game/catalog/constants.ts`, `src/game/types.ts`, `src/game/systems/economy.ts`, `src/game/engine.ts`, контроллеры → единый расчёт множителя пыльцы по категориям (`color`/`marks`/`field`) с мягким убывающим потолком ×10 и передачей `fieldId` без двойного учёта бустеров поля.
+- `BuffStackState.expiries`, `applyBuffStack`, `getActiveBuffStacks`, `getBuffHudEntries` (K2) → `src/game/types.ts`, `src/game/systems/buffs.ts` → независимые таймеры каждого стака баффа и замена самого старого стака при достижении `maxStacks`.
+- `HASTE_*`, `INSPIRE_*`, `TOKEN_META`, `BUFF_META`, `docs/MECHANICS.md` (K3) → `src/game/catalog/constants.ts`, `src/game/catalog/bees.ts`, `src/game/systems/buffs.ts`, `src/game/systems/economy.ts`, `src/game/engine.ts`, `src/game/engine/BeeSwarmController.ts`, `docs/MECHANICS.md` → единые константы баффов и автогенерация `shortDesc`, продление Вдохновения без ×4, полный `hasteMult` для отката абилок пчёл и таблица механик.
+- `HudSnapshot.liveStats`, `HudSnapshot.pollenBreakdowns`, `CircularBuffBadge` tooltip, `HivePanel` breakdown (K4) → `src/game/types.ts`, `src/game/engine.ts`, `src/App.tsx`, `src/components/WorkshopDrawer.tsx`, `src/components/Icons.tsx`, `src/components/HivePanel.tsx`, `src/game/logic.test.ts` → живой снимок статов в HUD/улье, кликабельная разбивка множителей Б/С/К по категориям с индикацией капов и тап/ховер-тултипы баффов.
+- `scripts/sim.ts`, `docs/BALANCE.md` (L1) → `scripts/sim.ts`, `docs/BALANCE.md` → детерминированный симулятор полной прогрессии (`runEconomySimulation`, `estimateFieldEconomy`) и замер базовой линии экономики до ребаланса.
+- `BASE_GATHER_COEFF`, `TOOL_COEFF_PER_POWER`, `BASE_CONVERT_RATE`, `BEE_CONVERT_*`, `HIVE_SLOT_*`, калибровка каталогов (L2) → `src/game/catalog/constants.ts`, `src/game/catalog/equipment.ts`, `src/game/catalog/bees.ts`, `src/game/catalog/world.ts`, `src/game/systems/economy.ts`, `src/game/systems/bees.ts`, `scripts/sim.ts` → устранены 360°-скачок инструментов и квадратичный перекос `getGatherCoefficient`, выровнена конвертация, откалиброваны цены рюкзаков/слотов/яиц/снаряжения и множители полей по воротам.
+- Таблица «Цель / Факт» и инвариантные тесты баланса (L3) → `docs/BALANCE.md`, `src/game/logic.test.ts`, `scripts/sim.ts` → зафиксированы параметры калибровки и вехи прохождения (`seed=20260401`: 48м 34с, 57 пчёл, 367.1K мёда/с; `seed=777`: 48м 35с, 58 пчёл, 413.1K мёда/с) и добавлен тест монотонности инструментов/снаряжения/ворот и целевых метрик симуляции.
 
 ## Допущения
 1. Зависимости этапа 1 (A1–E1, включая A2 и D1–D4) уже выполнены и отмечены `[x]` в `docs/PROGRESS.md`; `SAVE_VERSION = 10` сохраняется без поломки существующих сохранений.

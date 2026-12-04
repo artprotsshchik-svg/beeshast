@@ -49,3 +49,62 @@ export const POLLEN_COLOR_META: Record<
 };
 
 export const FIELD_GATES = [5, 10, 15, 25, 35] as const;
+
+// Единая модель множителей пыльцы (K1)
+export const POLLEN_COLOR_BOOST_PER_STACK = 0.25;
+export const POLLEN_BERRY_BONUS = 0.3;
+export const POLLEN_EXTRACT_BONUS = 0.35;
+export const POLLEN_TROPICAL_WHITE_BONUS = 0.4;
+export const POLLEN_GLUE_WHITE_BONUS = 0.3;
+export const POLLEN_COLOR_DRIVE_BONUS = 0.4;
+
+export const POLLEN_MARK_PER_STACK = 0.3;
+export const POLLEN_SEED_BOOST_BONUS = 0.15;
+export const INSPIRE_POLLEN_MULT = 2.0;
+export const INSPIRE_POLLEN_BONUS = INSPIRE_POLLEN_MULT - 1;
+export const POLLEN_OIL_BONUS = 0.15;
+export const POLLEN_ENZYMES_BONUS = 0.15;
+export const POLLEN_GLUE_GLOBAL_BONUS = 0.15;
+export const POLLEN_CLOUD_BONUS = 0.2;
+export const POLLEN_SUPER_SMOOTHIE_BONUS = 0.35;
+export const POLLEN_GLITCHED_DRIVE_BONUS = 0.35;
+
+export const FIELD_BOOST_DEFAULT_MULT = 2.0;
+
+export const POLLEN_COLOR_CATEGORY_CAP = 4.0;
+export const POLLEN_MARKS_CATEGORY_CAP = 3.5;
+export const POLLEN_FIELD_CATEGORY_CAP = 4.0;
+export const POLLEN_BUFF_SOFT_CAP = 7.0;
+export const POLLEN_BUFF_OVERALL_CAP = 10.0;
+
+// Баффы передвижения, крита, меток и Вдохновения (K3)
+export const HASTE_PLAYER_SPEED_PER_STACK = 0.1;
+export const HASTE_PLAYER_SWING_PER_STACK = 0.08;
+export const HASTE_BEE_BONUS_PER_STACK = 0.15;
+export const HASTE_MAX_STACKS = 10;
+export const HASTE_DURATION_SEC = 18;
+
+export const FOCUS_CRIT_CHANCE_PER_STACK = 0.05;
+export const CRIT_CHANCE_CAP = 0.75;
+export const MELODY_CRIT_POWER_BONUS = 1.0;
+
+export const HONEY_MARK_CONVERT_SPEED_PER_STACK = 0.35;
+export const HONEY_MARK_HONEY_BONUS_PER_STACK = 0.25;
+
+export const INSPIRE_DURATION_SEC = 6;
+export const INSPIRE_MAX_STACKS = 5;
+export const INSPIRE_MAX_DURATION_SEC = INSPIRE_DURATION_SEC * INSPIRE_MAX_STACKS;
+
+// Калибровка экономики и прогрессии (L2)
+export const BASE_GATHER_COEFF = 0.32;
+export const TOOL_COEFF_PER_POWER = 0.0025;
+export const BASE_CONVERT_RATE = 48; // базовый поток мёда (пыльцы/сек)
+export const BEE_CONVERT_BASE = 26;
+export const BEE_CONVERT_PER_LEVEL = 12;
+export const BEE_CONVERT_SWARM_BONUS_PER_BEE = 0.04;
+export const HIVE_SLOT_BASE_COST = 500;
+export const HIVE_SLOT_COST_SCALE = 1.26;
+
+
+
+

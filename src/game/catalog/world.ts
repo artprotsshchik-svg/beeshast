@@ -39,8 +39,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'white',
     colorLabel: 'Белая пыльца',
     colorWeights: { white: 0.8, blue: 0.08, red: 0.12 },
-    pollenMult: 1.12,
-    honeyMult: 1.05,
+    pollenMult: 1.15,
+    honeyMult: 1.06,
     bomberMult: 1.0,
     goldenChanceMult: 1.05,
     description: 'Солнечные подсолнухи западнее улья, богатые белой пыльцой.',
@@ -64,8 +64,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'red',
     colorLabel: 'Красная пыльца',
     colorWeights: { white: 0.22, blue: 0.04, red: 0.74 },
-    pollenMult: 1.18,
-    honeyMult: 1.08,
+    pollenMult: 1.22,
+    honeyMult: 1.1,
     bomberMult: 1.05,
     goldenChanceMult: 1.05,
     description: 'Пятнистые алые цветы и шляпки грибов — первый источник красной пыльцы.',
@@ -89,8 +89,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'blue',
     colorLabel: 'Синяя пыльца',
     colorWeights: { white: 0.22, blue: 0.74, red: 0.04 },
-    pollenMult: 1.18,
-    honeyMult: 1.08,
+    pollenMult: 1.22,
+    honeyMult: 1.1,
     bomberMult: 1.0,
     goldenChanceMult: 1.05,
     description: 'Прохладная лужайка с колокольчиками — основной старт для синей пыльцы.',
@@ -114,8 +114,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'mixed',
     colorLabel: 'Смесь (Б/С/К)',
     colorWeights: { white: 0.34, blue: 0.33, red: 0.33 },
-    pollenMult: 1.28,
-    honeyMult: 1.12,
+    pollenMult: 1.32,
+    honeyMult: 1.14,
     bomberMult: 1.0,
     goldenChanceMult: 1.3,
     description: 'Счастливый клевер всех трёх цветов сразу и повышенный шанс золотых бутонов.',
@@ -141,8 +141,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'white',
     colorLabel: 'Чистая белая',
     colorWeights: { white: 1.0, blue: 0.0, red: 0.0 },
-    pollenMult: 1.62,
-    honeyMult: 1.2,
+    pollenMult: 1.85,
+    honeyMult: 1.26,
     bomberMult: 1.0,
     goldenChanceMult: 1.2,
     description: 'Затенённый белый сад за воротами 5 пчёл — даёт 100% белой пыльцы.',
@@ -167,8 +167,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'red',
     colorLabel: 'Красная пыльца',
     colorWeights: { white: 0.2, blue: 0.0, red: 0.8 },
-    pollenMult: 1.72,
-    honeyMult: 1.25,
+    pollenMult: 1.95,
+    honeyMult: 1.3,
     bomberMult: 1.2,
     goldenChanceMult: 1.2,
     description: 'Алые ягодные кусты и сочные красные цветки за воротами 5 пчёл.',
@@ -192,8 +192,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'blue',
     colorLabel: 'Синяя пыльца',
     colorWeights: { white: 0.2, blue: 0.8, red: 0.0 },
-    pollenMult: 1.72,
-    honeyMult: 1.25,
+    pollenMult: 1.95,
+    honeyMult: 1.3,
     bomberMult: 1.0,
     goldenChanceMult: 1.25,
     description: 'Зелёная бамбуковая роща на востоке с высокой плотностью синей пыльцы.',
@@ -219,8 +219,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'white',
     colorLabel: 'Белая пыльца',
     colorWeights: { white: 0.82, blue: 0.08, red: 0.1 },
-    pollenMult: 2.35,
-    honeyMult: 1.4,
+    pollenMult: 2.75,
+    honeyMult: 1.5,
     bomberMult: 1.15,
     goldenChanceMult: 1.4,
     description: 'Южный солнечный склон с крупными ананасовыми розетками белой пыльцы.',
@@ -244,8 +244,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'blue',
     colorLabel: 'Синяя пыльца',
     colorWeights: { white: 0.22, blue: 0.72, red: 0.06 },
-    pollenMult: 2.55,
-    honeyMult: 1.45,
+    pollenMult: 2.9,
+    honeyMult: 1.55,
     bomberMult: 1.1,
     goldenChanceMult: 1.45,
     description: 'Густая синяя поляна вокруг старого мшистого пня в юго-восточном лесу.',
@@ -272,8 +272,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'white',
     colorLabel: 'Белая пыльца',
     colorWeights: { white: 0.68, blue: 0.16, red: 0.16 },
-    pollenMult: 3.25,
-    honeyMult: 1.6,
+    pollenMult: 3.95,
+    honeyMult: 1.75,
     bomberMult: 1.25,
     goldenChanceMult: 1.55,
     description: 'Высокое осеннее плато с тыквами и крупными белыми цветками.',
@@ -297,8 +297,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'blue',
     colorLabel: 'Синяя пыльца',
     colorWeights: { white: 0.18, blue: 0.82, red: 0.0 },
-    pollenMult: 3.45,
-    honeyMult: 1.65,
+    pollenMult: 4.15,
+    honeyMult: 1.82,
     bomberMult: 1.15,
     goldenChanceMult: 1.65,
     description: 'Хвойный северный лес: густая тень сосен и щедрый поток синей пыльцы.',
@@ -323,8 +323,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'mixed',
     colorLabel: 'Синяя + Красная',
     colorWeights: { white: 0.14, blue: 0.43, red: 0.43 }, // BSS-approx
-    pollenMult: 3.35, // BSS-approx
-    honeyMult: 1.62, // BSS-approx
+    pollenMult: 4.05, // BSS-approx
+    honeyMult: 1.78, // BSS-approx
     bomberMult: 1.25, // BSS-approx
     goldenChanceMult: 1.6, // BSS-approx
     description: 'Колючее солнечное плато за воротами 15 пчёл с насыщенной синей и красной пыльцой.',
@@ -351,8 +351,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'red',
     colorLabel: 'Красная пыльца',
     colorWeights: { white: 0.14, blue: 0.0, red: 0.86 },
-    pollenMult: 4.35,
-    honeyMult: 1.85,
+    pollenMult: 5.4,
+    honeyMult: 2.05,
     bomberMult: 1.45,
     goldenChanceMult: 1.8,
     description: 'Королевский алый розарий за воротами 25 пчёл — элита для красного роя.',
@@ -376,8 +376,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'white',
     colorLabel: 'Белая пыльца',
     colorWeights: { white: 0.78, blue: 0.11, red: 0.11 }, // BSS-approx
-    pollenMult: 4.5, // BSS-approx
-    honeyMult: 1.9, // BSS-approx
+    pollenMult: 5.6, // BSS-approx
+    honeyMult: 2.12, // BSS-approx
     bomberMult: 1.35, // BSS-approx
     goldenChanceMult: 1.85, // BSS-approx
     description: 'Тропический берег за воротами 25 пчёл, где белые цветы охраняет Кокосовый краб.',
@@ -404,15 +404,15 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'mixed',
     colorLabel: 'Синяя + Красная',
     colorWeights: { white: 0.1, blue: 0.45, red: 0.45 },
-    pollenMult: 5.5,
-    honeyMult: 2.2,
+    pollenMult: 7.1,
+    honeyMult: 2.45,
     bomberMult: 1.5,
     goldenChanceMult: 2.25,
     description: 'Высокогорный пик за воротами 35 пчёл: максимальный множитель пыльцы и частые золотые цветки.',
     cx: 0,
-    cy: -4025,
-    halfW: 680,
-    halfH: 440,
+    cy: -4245,
+    halfW: 1020,
+    halfH: 660,
     gateSide: 'south',
     lawnColor: '#4A5F70',
     lawnPatch: '#5B7285',
@@ -430,8 +430,8 @@ export const FIELDS: FieldDef[] = [
     dominantColor: 'red',
     colorLabel: 'Красная пыльца',
     colorWeights: { white: 0.12, blue: 0.04, red: 0.84 }, // BSS-approx
-    pollenMult: 5.6, // BSS-approx
-    honeyMult: 2.25, // BSS-approx
+    pollenMult: 7.3, // BSS-approx
+    honeyMult: 2.5, // BSS-approx
     bomberMult: 1.55, // BSS-approx
     goldenChanceMult: 2.2, // BSS-approx
     description: 'Раскалённый высокий луг с огненными перцами за воротами 35 пчёл — элита красного сбора.',

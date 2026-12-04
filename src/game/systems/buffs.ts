@@ -1,5 +1,5 @@
-import { BUFF_META } from '../catalog';
-import type { ActiveBuffs, BuffHudEntry, BuffId } from '../types';
+import { BUFF_META, INSPIRE_MAX_DURATION_SEC } from '../catalog';
+import type { ActiveBuffs, BuffHudEntry, BuffId, BuffStackState } from '../types';
 
 export const BUFF_IDS: BuffId[] = [
   'haste',
@@ -33,6 +33,17 @@ export const BUFF_IDS: BuffId[] = [
   'glitched_drive_boost',
 ];
 
+function resolveActiveExpiries(cur: BuffStackState | undefined, nowSec: number): number[] {
+  if (!cur) return [];
+  if (Array.isArray(cur.expiries)) {
+    return cur.expiries.filter((t) => Number.isFinite(t) && t > nowSec).sort((a, b) => a - b);
+  }
+  if (cur.until > nowSec && cur.stacks > 0) {
+    return Array.from({ length: cur.stacks }, () => cur.until);
+  }
+  return [];
+}
+
 export function createInitialActiveBuffs(): ActiveBuffs {
   const result = {} as ActiveBuffs;
   for (const id of BUFF_IDS) {
@@ -42,6 +53,7 @@ export function createInitialActiveBuffs(): ActiveBuffs {
       maxStacks: meta.maxStacks,
       until: 0,
       maxDuration: meta.durationSec,
+      expiries: [],
     };
   }
   return result;
@@ -54,17 +66,45 @@ export function applyBuffStack(
   durationSec = BUFF_META[id].durationSec,
 ): ActiveBuffs {
   const cur = buffs[id];
-  const isActive = cur.until > nowSec && cur.stacks > 0;
-  const nextStacks = isActive
-    ? Math.min(cur.maxStacks, cur.stacks + 1)
-    : 1;
+  const active = resolveActiveExpiries(cur, nowSec);
+  const addSec = Math.max(0, durationSec);
+  if (cur.maxStacks <= 0) {
+    return buffs;
+  }
+
+  // Вдохновение фиксировано ×2; повторный подбор продлевает активную длительность до потолка
+  if (id === 'inspire') {
+    const baseUntil = active.length > 0 ? active[active.length - 1] : nowSec;
+    const maxAllowedUntil = nowSec + Math.max(addSec, INSPIRE_MAX_DURATION_SEC);
+    const extendedUntil = Math.min(maxAllowedUntil, baseUntil + addSec);
+    return {
+      ...buffs,
+      [id]: {
+        ...cur,
+        stacks: 1,
+        maxDuration: Math.max(cur.maxDuration, extendedUntil - nowSec),
+        until: extendedUntil,
+        expiries: [extendedUntil],
+      },
+    };
+  }
+
+  const newExpiry = nowSec + addSec;
+  const nextExpiries =
+    active.length >= cur.maxStacks
+      ? [...active.slice(active.length - cur.maxStacks + 1), newExpiry]
+      : [...active, newExpiry];
+  nextExpiries.sort((a, b) => a - b);
+
+  const nextUntil = nextExpiries[nextExpiries.length - 1] ?? 0;
   return {
     ...buffs,
     [id]: {
       ...cur,
-      stacks: nextStacks,
-      maxDuration: durationSec,
-      until: nowSec + durationSec,
+      stacks: nextExpiries.length,
+      maxDuration: Math.max(cur.maxDuration, durationSec),
+      until: nextUntil,
+      expiries: nextExpiries,
     },
   };
 }
@@ -76,8 +116,7 @@ export function getActiveBuffStacks(
 ): number {
   if (!buffs) return 0;
   const entry = buffs[id];
-  if (!entry || entry.until <= nowSec || entry.stacks <= 0) return 0;
-  return entry.stacks;
+  return resolveActiveExpiries(entry, nowSec).length;
 }
 
 export function getBuffHudEntries(
@@ -88,15 +127,18 @@ export function getBuffHudEntries(
   for (const id of BUFF_IDS) {
     const state = buffs[id];
     const meta = BUFF_META[id];
-    const sec = Math.max(0, state.until - nowSec);
-    if (sec > 0 && state.stacks > 0) {
+    const activeExpiries = resolveActiveExpiries(state, nowSec);
+    if (activeExpiries.length > 0) {
+      const latestUntil = activeExpiries[activeExpiries.length - 1];
+      const sec = Math.max(0, latestUntil - nowSec);
+      const maxSec = Math.max(meta.durationSec, state.maxDuration, sec);
       list.push({
         id,
         label: meta.label,
         shortDesc: meta.shortDesc,
-        stacks: state.stacks,
+        stacks: activeExpiries.length,
         sec,
-        maxSec: state.maxDuration,
+        maxSec,
         color: meta.color,
       });
     }

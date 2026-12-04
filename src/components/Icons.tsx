@@ -1009,6 +1009,7 @@ export const CircularBuffBadge: React.FC<{
   color: string;
   icon: React.ReactNode;
 }> = ({ label, shortDesc, stacks, sec, maxSec, color, icon }) => {
+  const [pinned, setPinned] = React.useState(false);
   const r = 16;
   const circ = 2 * Math.PI * r;
   const ratio = Math.max(0, Math.min(1, sec / Math.max(0.1, maxSec)));
@@ -1016,12 +1017,17 @@ export const CircularBuffBadge: React.FC<{
   const remSec = Math.max(1, Math.ceil(sec));
 
   return (
-    <div className="relative group pointer-events-auto">
-      <div
-        tabIndex={0}
-        aria-label={`${label} ×${stacks} (${remSec}с)${shortDesc ? ` — ${shortDesc}` : ''}`}
+    <div
+      className="relative group pointer-events-auto"
+      onBlur={() => setPinned(false)}
+    >
+      <button
+        type="button"
+        onClick={() => setPinned((v) => !v)}
+        aria-expanded={pinned}
+        aria-label={`${label}${stacks > 1 ? ` ×${stacks}` : ''} (${remSec}с)${shortDesc ? ` — ${shortDesc}` : ''}`}
         title={`${label}${stacks > 1 ? ` ×${stacks}` : ''} (${remSec}с)${shortDesc ? ` — ${shortDesc}` : ''}`}
-        className="animate-buff-in relative w-10 h-10 rounded-full flex items-center justify-center cursor-help outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-[0_2px_7px_rgba(0,0,0,0.5)]"
+        className="animate-buff-in relative w-10 h-10 rounded-full flex items-center justify-center cursor-help outline-none focus-visible:ring-2 focus-visible:ring-amber-300 shadow-[0_2px_7px_rgba(0,0,0,0.5)] bg-transparent border-0 p-0"
       >
         <svg viewBox="0 0 40 40" className="w-10 h-10 -rotate-90" aria-hidden="true">
           <circle
@@ -1055,12 +1061,16 @@ export const CircularBuffBadge: React.FC<{
         <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 z-20 px-1 rounded-full bg-[#191512]/95 border border-white/25 text-white font-num font-bold text-[9px] leading-tight whitespace-nowrap shadow-xs">
           {remSec}с
         </span>
-      </div>
+      </button>
 
-      {/* Hover / Focus Popover Tooltip */}
+      {/* Hover / Focus / Tap Popover Tooltip */}
       <div
         role="tooltip"
-        className="pointer-events-none opacity-0 translate-y-0.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-[opacity,transform] duration-120 absolute top-full left-0 mt-1.5 z-40 w-52 p-2.5 rounded-xl bg-[#191512]/96 border border-white/15 shadow-[0_10px_24px_rgba(0,0,0,0.55)] text-left"
+        className={`pointer-events-none transition-[opacity,transform] duration-120 absolute top-full left-0 mt-1.5 z-40 w-56 p-2.5 rounded-xl bg-[#191512]/96 border border-white/15 shadow-[0_10px_24px_rgba(0,0,0,0.55)] text-left ${
+          pinned
+            ? 'opacity-100 translate-y-0'
+            : 'opacity-0 translate-y-0.5 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0'
+        }`}
         style={{ borderTopColor: color, borderTopWidth: '2.5px' }}
       >
         <div className="flex items-center justify-between gap-2 text-xs font-display font-bold leading-tight">

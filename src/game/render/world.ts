@@ -445,22 +445,283 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
     bctx.roundRect(rx - 12, ry - 9, rw + 24, rh + 17, 20);
     bctx.fill();
 
-    // Bright clipped field lawn with crisp stripes
+    // Bright clipped field lawn with crisp stripes (or baked alpine relief for mountain_top)
     const palette = FIELD_LAWN_THEME[field.id];
     bctx.save();
     bctx.beginPath();
     bctx.roundRect(rx - 4, ry - 4, rw + 8, rh + 8, 15);
     bctx.clip();
 
-    bctx.fillStyle = palette.a;
-    bctx.fillRect(rx - 5, ry - 5, rw + 10, rh + 10);
+    if (field.id === 'mountain_top') {
+      // Elevation gradient: meadow grass (south gate) -> slate rock -> alpine snow (north summit)
+      const mtnGrad = bctx.createLinearGradient(0, ry, 0, ry + rh);
+      mtnGrad.addColorStop(0.0, '#E2ECF5');
+      mtnGrad.addColorStop(0.24, '#C8D8E6');
+      mtnGrad.addColorStop(0.38, '#879CB0');
+      mtnGrad.addColorStop(0.64, '#6E8594');
+      mtnGrad.addColorStop(0.76, '#5D8A63');
+      mtnGrad.addColorStop(1.0, '#4D8E52');
+      bctx.fillStyle = mtnGrad;
+      bctx.fillRect(rx - 5, ry - 5, rw + 10, rh + 10);
 
-    bctx.fillStyle = palette.b;
-    const stripeW = 54;
-    const startStripe = Math.floor((field.cx - field.halfW) / stripeW) * stripeW;
-    for (let sxWorld = startStripe; sxWorld < field.cx + field.halfW + stripeW; sxWorld += stripeW * 2) {
-      const localX = sxWorld - baseX;
-      bctx.fillRect(localX, ry - 5, stripeW, rh + 10);
+      // Subtle vertical turf/snow stripes
+      bctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      const stripeW = 54;
+      const startStripe = Math.floor((field.cx - field.halfW) / stripeW) * stripeW;
+      for (let sxWorld = startStripe; sxWorld < field.cx + field.halfW + stripeW; sxWorld += stripeW * 2) {
+        const localX = sxWorld - baseX;
+        bctx.fillRect(localX, ry - 5, stripeW, rh + 10);
+      }
+
+      // Deterministic snow patches across upper & middle terraces
+      for (let sy = 0; sy < 11; sy++) {
+        for (let sx = 0; sx < 14; sx++) {
+          const r = hash2D(sx * 31 + 17, sy * 47 + 91);
+          const elevationFrac = 1 - sy / 10; // 1 at top, 0 at bottom
+          if (r > 0.25 + elevationFrac * 0.55) continue;
+          const px = rx + 65 + ((sx + 0.35 * hash2D(sx + 5, sy * 11)) / 14) * (rw - 130);
+          const py = ry + 45 + ((sy + 0.3 * hash2D(sx * 13, sy + 7)) / 11) * (rh * 0.78);
+          const radX = 24 + hash2D(sx * 19, sy * 23) * (26 + elevationFrac * 24);
+          const radY = radX * 0.48;
+          bctx.fillStyle = elevationFrac > 0.55 ? 'rgba(248, 250, 252, 0.72)' : 'rgba(241, 245, 249, 0.45)';
+          bctx.beginPath();
+          bctx.ellipse(px, py, radX, radY, (r - 0.5) * 0.5, 0, Math.PI * 2);
+          bctx.fill();
+        }
+      }
+
+      // 3 Terraced retaining walls with trail pass gaps
+      const mCx = field.cx - baseX;
+      const terraces: Array<{ yFrac: number; gateXOffset: number; snowCap: boolean }> = [
+        { yFrac: 0.68, gateXOffset: 110, snowCap: false },
+        { yFrac: 0.38, gateXOffset: -115, snowCap: true },
+        { yFrac: 0.16, gateXOffset: 55, snowCap: true },
+      ];
+      for (let t = 0; t < terraces.length; t++) {
+        const ter = terraces[t];
+        const ty = ry + rh * ter.yFrac;
+        const passX = mCx + ter.gateXOffset;
+        const passHalf = 66;
+        const segments: Array<[number, number]> = [
+          [rx - 8, passX - passHalf],
+          [passX + passHalf, rx + rw + 8],
+        ];
+        for (const [segStart, segEnd] of segments) {
+          if (segEnd <= segStart) continue;
+          const sw = segEnd - segStart;
+          // Retaining wall drop shadow
+          bctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+          bctx.beginPath();
+          bctx.roundRect(segStart, ty + 6, sw, 18, 6);
+          bctx.fill();
+          // Retaining stone wall body
+          bctx.fillStyle = '#475569';
+          bctx.beginPath();
+          bctx.roundRect(segStart, ty - 6, sw, 20, 5);
+          bctx.fill();
+          // Coping rim
+          bctx.fillStyle = ter.snowCap ? '#E2E8F0' : '#94A3B8';
+          bctx.beginPath();
+          bctx.roundRect(segStart, ty - 8, sw, 7, 3);
+          bctx.fill();
+          // Stone masonry seams
+          bctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+          bctx.lineWidth = 1.5;
+          const startBlock = Math.floor((segStart + baseX) / 48) * 48 - baseX;
+          for (let bx = startBlock; bx < segEnd; bx += 48) {
+            if (bx <= segStart + 8 || bx >= segEnd - 8) continue;
+            bctx.beginPath();
+            bctx.moveTo(bx, ty - 1);
+            bctx.lineTo(bx, ty + 13);
+            bctx.stroke();
+          }
+        }
+        // Stone stair steps across the pass gap
+        bctx.fillStyle = '#64748B';
+        for (let step = 0; step < 3; step++) {
+          bctx.beginPath();
+          bctx.roundRect(passX - 42, ty - 8 + step * 8, 84, 7, 3);
+          bctx.fill();
+          bctx.fillStyle = '#CBD5E1';
+          bctx.fillRect(passX - 38, ty - 7 + step * 8, 76, 3);
+          bctx.fillStyle = '#64748B';
+        }
+      }
+
+      // Winding mountain trail from south gate to summit
+      const drawTrailPath = () => {
+        bctx.beginPath();
+        bctx.moveTo(mCx, ry + rh + 10);
+        bctx.bezierCurveTo(
+          mCx + 280,
+          ry + rh * 0.85,
+          mCx + 210,
+          ry + rh * 0.72,
+          mCx + 110,
+          ry + rh * 0.68,
+        );
+        bctx.bezierCurveTo(
+          mCx - 60,
+          ry + rh * 0.58,
+          mCx - 340,
+          ry + rh * 0.48,
+          mCx - 115,
+          ry + rh * 0.38,
+        );
+        bctx.bezierCurveTo(
+          mCx + 95,
+          ry + rh * 0.30,
+          mCx + 230,
+          ry + rh * 0.22,
+          mCx + 55,
+          ry + rh * 0.16,
+        );
+        bctx.quadraticCurveTo(mCx - 10, ry + rh * 0.11, mCx, ry + 112);
+      };
+      bctx.save();
+      bctx.lineCap = 'round';
+      bctx.lineJoin = 'round';
+      bctx.strokeStyle = 'rgba(30, 41, 59, 0.32)';
+      bctx.lineWidth = 56;
+      drawTrailPath();
+      bctx.stroke();
+
+      bctx.strokeStyle = '#94A3B8';
+      bctx.lineWidth = 46;
+      drawTrailPath();
+      bctx.stroke();
+
+      bctx.strokeStyle = '#CBD5E1';
+      bctx.lineWidth = 34;
+      drawTrailPath();
+      bctx.stroke();
+
+      bctx.strokeStyle = '#E2E8F0';
+      bctx.setLineDash([14, 16]);
+      bctx.lineWidth = 18;
+      drawTrailPath();
+      bctx.stroke();
+      bctx.setLineDash([]);
+      bctx.restore();
+
+      // Rocky crags & snow ridges along west, east, and north edges
+      const drawRidgeCrag = (cxLocal: number, cyLocal: number, size: number, snowy: boolean) => {
+        bctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+        bctx.beginPath();
+        bctx.ellipse(cxLocal, cyLocal + size * 0.38, size * 1.05, size * 0.42, 0, 0, Math.PI * 2);
+        bctx.fill();
+
+        bctx.fillStyle = '#475569';
+        bctx.strokeStyle = '#1E293B';
+        bctx.lineWidth = 1.6;
+        bctx.beginPath();
+        bctx.moveTo(cxLocal - size, cyLocal + size * 0.35);
+        bctx.lineTo(cxLocal - size * 0.35, cyLocal - size * 0.72);
+        bctx.lineTo(cxLocal + size * 0.15, cyLocal - size * 0.48);
+        bctx.lineTo(cxLocal + size * 0.95, cyLocal + size * 0.35);
+        bctx.closePath();
+        bctx.fill();
+        bctx.stroke();
+
+        bctx.fillStyle = '#64748B';
+        bctx.beginPath();
+        bctx.moveTo(cxLocal - size * 0.92, cyLocal + size * 0.32);
+        bctx.lineTo(cxLocal - size * 0.35, cyLocal - size * 0.68);
+        bctx.lineTo(cxLocal - size * 0.05, cyLocal + size * 0.32);
+        bctx.closePath();
+        bctx.fill();
+
+        if (snowy) {
+          bctx.fillStyle = '#F8FAFC';
+          bctx.beginPath();
+          bctx.moveTo(cxLocal - size * 0.62, cyLocal - size * 0.24);
+          bctx.lineTo(cxLocal - size * 0.35, cyLocal - size * 0.72);
+          bctx.lineTo(cxLocal + size * 0.02, cyLocal - size * 0.30);
+          bctx.lineTo(cxLocal - size * 0.25, cyLocal - size * 0.16);
+          bctx.closePath();
+          bctx.fill();
+        }
+      };
+
+      for (let i = 0; i < 12; i++) {
+        const yOff = ry + 65 + i * 108;
+        const snowy = i < 7;
+        const sizeL = 22 + hash2D(i * 17, 101) * 14;
+        const sizeR = 22 + hash2D(i * 23, 202) * 14;
+        drawRidgeCrag(rx + 20, yOff, sizeL, snowy);
+        drawRidgeCrag(rx + rw - 20, yOff, sizeR, snowy);
+      }
+      for (let i = 0; i < 14; i++) {
+        const xOff = rx + 85 + i * 140;
+        const sizeN = 24 + hash2D(i * 31, 303) * 14;
+        drawRidgeCrag(xOff, ry + 26, sizeN, true);
+      }
+
+      // Summit cairn & flag at the peak
+      const fx = mCx;
+      const fy = ry + 88;
+      bctx.fillStyle = 'rgba(15, 23, 42, 0.26)';
+      bctx.beginPath();
+      bctx.ellipse(fx, fy + 16, 36, 14, 0, 0, Math.PI * 2);
+      bctx.fill();
+
+      bctx.fillStyle = '#64748B';
+      bctx.strokeStyle = '#1E293B';
+      bctx.lineWidth = 1.8;
+      bctx.beginPath();
+      bctx.ellipse(fx, fy + 8, 28, 13, 0, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.stroke();
+
+      bctx.fillStyle = '#CBD5E1';
+      bctx.beginPath();
+      bctx.ellipse(fx, fy + 3, 20, 9, 0, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.stroke();
+
+      // Flagpole + fluttering red/gold summit pennant
+      bctx.strokeStyle = '#1E293B';
+      bctx.lineWidth = 5;
+      bctx.beginPath();
+      bctx.moveTo(fx, fy + 2);
+      bctx.lineTo(fx, fy - 48);
+      bctx.stroke();
+      bctx.strokeStyle = '#F8FAFC';
+      bctx.lineWidth = 2.6;
+      bctx.beginPath();
+      bctx.moveTo(fx, fy + 2);
+      bctx.lineTo(fx, fy - 48);
+      bctx.stroke();
+
+      bctx.fillStyle = '#E11D48';
+      bctx.strokeStyle = '#881337';
+      bctx.lineWidth = 1.6;
+      bctx.beginPath();
+      bctx.moveTo(fx + 2, fy - 46);
+      bctx.quadraticCurveTo(fx + 22, fy - 52, fx + 44, fy - 38);
+      bctx.quadraticCurveTo(fx + 22, fy - 28, fx + 2, fy - 26);
+      bctx.closePath();
+      bctx.fill();
+      bctx.stroke();
+
+      bctx.fillStyle = '#FACC15';
+      bctx.beginPath();
+      bctx.arc(fx + 14, fy - 37, 4.2, 0, Math.PI * 2);
+      bctx.fill();
+      bctx.beginPath();
+      bctx.arc(fx, fy - 50, 4.4, 0, Math.PI * 2);
+      bctx.fill();
+    } else {
+      bctx.fillStyle = palette.a;
+      bctx.fillRect(rx - 5, ry - 5, rw + 10, rh + 10);
+
+      bctx.fillStyle = palette.b;
+      const stripeW = 54;
+      const startStripe = Math.floor((field.cx - field.halfW) / stripeW) * stripeW;
+      for (let sxWorld = startStripe; sxWorld < field.cx + field.halfW + stripeW; sxWorld += stripeW * 2) {
+        const localX = sxWorld - baseX;
+        bctx.fillRect(localX, ry - 5, stripeW, rh + 10);
+      }
     }
 
     // Gentle top highlight sheen across lawn edge
@@ -731,6 +992,35 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
           bctx.arc(-2, -7, 4.5, 0, Math.PI * 2);
           bctx.fill();
         }
+      } else if (isAlpine) {
+        // Alpine debris: shattered stone slabs, splintered planks & snow cap (обломки)
+        bctx.fillStyle = THEME.world.fieldShadow;
+        bctx.beginPath();
+        bctx.ellipse(0, 7, 18, 5.5, 0, 0, Math.PI * 2);
+        bctx.fill();
+
+        bctx.fillStyle = '#475569';
+        bctx.strokeStyle = '#1E293B';
+        bctx.lineWidth = 1.5;
+        bctx.beginPath();
+        bctx.moveTo(-14, 4);
+        bctx.lineTo(-9, -6);
+        bctx.lineTo(3, -3);
+        bctx.lineTo(-1, 5);
+        bctx.closePath();
+        bctx.fill();
+        bctx.stroke();
+
+        bctx.fillStyle = '#92400E';
+        bctx.beginPath();
+        bctx.roundRect(-3, -1, 18, 6, 2);
+        bctx.fill();
+        bctx.stroke();
+
+        bctx.fillStyle = '#CBD5E1';
+        bctx.beginPath();
+        bctx.ellipse(-6, -4, 5, 2.2, -0.2, 0, Math.PI * 2);
+        bctx.fill();
       } else {
         // Mossy fallen timber log
         bctx.fillStyle = THEME.world.fieldShadow;
@@ -959,6 +1249,60 @@ export function drawFieldGatesSignsAndLandmarks(
         ctx.stroke();
 
         ctx.restore();
+      }
+
+      // Flanking alpine spruces, boulders & mountain wreckage around Mountain Top perimeter
+      for (const [sxPos, syPos] of [
+        [fLeft - 52, field.cy],
+        [fRight + 52, field.cy],
+        [fLeft - 50, fBot + 24],
+        [fRight + 50, fBot + 24],
+      ] as const) {
+        ctx.fillStyle = THEME.world.mountainShadow;
+        ctx.beginPath();
+        ctx.ellipse(sxPos, syPos + 16, 26, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#1E5B43';
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(sxPos, syPos - 34);
+        ctx.lineTo(sxPos + 20, syPos + 10);
+        ctx.lineTo(sxPos - 20, syPos + 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = THEME.world.mountainSnow;
+        ctx.beginPath();
+        ctx.moveTo(sxPos, syPos - 34);
+        ctx.lineTo(sxPos + 10, syPos - 12);
+        ctx.lineTo(sxPos - 10, syPos - 12);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      for (const [rxPos, ryPos] of [
+        [fLeft - 48, field.cy - 280],
+        [fRight + 48, field.cy + 280],
+      ] as const) {
+        ctx.fillStyle = THEME.world.mountainShadow;
+        ctx.beginPath();
+        ctx.ellipse(rxPos, ryPos + 12, 22, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = THEME.world.mountainRock;
+        ctx.strokeStyle = WORLD_INK;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(rxPos, ryPos + 2, 16, 11, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#78350F';
+        ctx.beginPath();
+        ctx.roundRect(rxPos + 6, ryPos + 2, 14, 5, 2);
+        ctx.fill();
+        ctx.stroke();
       }
     } else if (field.landmark === 'cactus') {
       for (const [cxPos, cyPos] of [

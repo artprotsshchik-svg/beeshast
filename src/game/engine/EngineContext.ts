@@ -43,7 +43,6 @@ export interface EngineRuntimeContext {
   isFlowerAccessible(f: FlowerEntity, save: GameSaveState): boolean;
   harvestFlower(f: FlowerEntity, rawWantedPollen: number, layerBreak?: number): number;
   markFlowerHarvested(f: FlowerEntity, regrowDur: number): void;
-  getFieldBoostMultiplier(save: GameSaveState, fieldId: FieldId): number;
 
   addBackpackColors(addedByColor: PollenByColor): void;
   pulseBackpack(amount: number): void;

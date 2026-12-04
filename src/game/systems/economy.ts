@@ -1,22 +1,55 @@
 import {
   BACKPACK_BY_ID,
   BACKPACKS,
+  BASE_CONVERT_RATE,
+  BASE_GATHER_COEFF,
+  BEE_CONVERT_BASE,
+  BEE_CONVERT_PER_LEVEL,
+  BEE_CONVERT_SWARM_BONUS_PER_BEE,
   BELT_BY_ID,
   BELTS,
   BOOTS_BY_ID,
   BOOTS,
+  CRIT_CHANCE_CAP,
   EGGS,
   EQUIPMENT_SETS,
+  FIELD_BOOST_DEFAULT_MULT,
+  FOCUS_CRIT_CHANCE_PER_STACK,
   GUARD_BY_ID,
   GUARDS,
+  HASTE_PLAYER_SPEED_PER_STACK,
+  HONEY_MARK_CONVERT_SPEED_PER_STACK,
+  HONEY_MARK_HONEY_BONUS_PER_STACK,
+  INSPIRE_POLLEN_BONUS,
   MASK_BY_ID,
   MASKS,
   MAX_BEE_LEVEL,
   MAX_HIVE_SLOTS,
+  MELODY_CRIT_POWER_BONUS,
   PLAYER_SWING_YIELD_MULT,
+  POLLEN_BERRY_BONUS,
+  POLLEN_BUFF_OVERALL_CAP,
+  POLLEN_BUFF_SOFT_CAP,
+  POLLEN_CLOUD_BONUS,
+  POLLEN_COLOR_BOOST_PER_STACK,
+  POLLEN_COLOR_CATEGORY_CAP,
+  POLLEN_COLOR_DRIVE_BONUS,
+  POLLEN_ENZYMES_BONUS,
+  POLLEN_EXTRACT_BONUS,
+  POLLEN_FIELD_CATEGORY_CAP,
+  POLLEN_GLITCHED_DRIVE_BONUS,
+  POLLEN_GLUE_GLOBAL_BONUS,
+  POLLEN_GLUE_WHITE_BONUS,
+  POLLEN_MARK_PER_STACK,
+  POLLEN_MARKS_CATEGORY_CAP,
+  POLLEN_OIL_BONUS,
+  POLLEN_SEED_BOOST_BONUS,
+  POLLEN_SUPER_SMOOTHIE_BONUS,
+  POLLEN_TROPICAL_WHITE_BONUS,
   SPRINKLER_BY_ID,
   SPRINKLERS,
   TOOL_BY_ID,
+  TOOL_COEFF_PER_POWER,
   TOOLS,
 } from '../catalog';
 import type {
@@ -36,6 +69,9 @@ import type {
   PlayerStatSummary,
   PollenByColor,
   PollenColor,
+  PollenMultiplierBreakdown,
+  PollenMultiplierCategorySummary,
+  PollenMultiplierPart,
   SprinklerDef,
   SprinklerId,
   TabBadgeCounts,
@@ -59,14 +95,13 @@ import { getActiveBuffStacks } from './buffs';
 import { isBlenderReady } from './crafting';
 import { getItemCount } from './items';
 import { getClaimableMetaMilestonesCount, getMasteryRankSummary } from './meta';
-import { getNectarBonuses } from './planters';
+import { getNectarBonuses, getPlanterFieldBonusMult } from './planters';
 import { getDigitalDriveBonuses, getRoboActiveRunBonuses } from './roboChallenge';
 import { getStickerStackBonuses } from './stickers';
 import { getFieldWindBonus } from './windShrine';
 import { getUnlockedFields } from './world';
 
-export const BASE_GATHER_COEFF = 0.55;
-export const BASE_CONVERT_RATE = 45; // пыльцы/сек
+export { BASE_CONVERT_RATE, BASE_GATHER_COEFF };
 
 export function getActiveEquipmentSets(
   state: GameSaveState | undefined,
@@ -180,12 +215,30 @@ export function getTotalSpeedBonus(state: GameSaveState | undefined): number {
   );
 }
 
-export function getColorPollenBuffMultiplier(
+function applyPollenDiminishingReturns(rawTotal: number): {
+  total: number;
+  diminishingApplied: boolean;
+} {
+  if (rawTotal <= POLLEN_BUFF_SOFT_CAP) {
+    return { total: rawTotal, diminishingApplied: false };
+  }
+  const excess = rawTotal - POLLEN_BUFF_SOFT_CAP;
+  const headroom = POLLEN_BUFF_OVERALL_CAP - POLLEN_BUFF_SOFT_CAP;
+  const total = POLLEN_BUFF_SOFT_CAP + headroom * (excess / (excess + 4));
+  return {
+    total: Math.min(POLLEN_BUFF_OVERALL_CAP, total),
+    diminishingApplied: true,
+  };
+}
+
+export function getPollenMultiplierBreakdown(
+  state: GameSaveState | undefined,
   buffs: ActiveBuffs | undefined,
   color: PollenColor,
-  nowSec: number,
-  state?: GameSaveState,
-): number {
+  nowSec = 0,
+  fieldId?: FieldId | null,
+  nowMs = Date.now(),
+): PollenMultiplierBreakdown {
   const bonuses = getEquipmentBonuses(state);
   const gifted = getGiftedBonuses(state?.bees ?? []);
   const nectar = getNectarBonuses(state);
@@ -195,98 +248,273 @@ export function getColorPollenBuffMultiplier(
   const stickers = getStickerStackBonuses(state);
   const robo = getRoboActiveRunBonuses(state);
   const digital = getDigitalDriveBonuses(state);
-  const gearColorBonus =
-    color === 'blue'
-      ? bonuses.bluePollenBonus +
-        gifted.bluePollenBonus +
-        nectar.blueBonus +
-        bq.bluePollenBonus +
-        badge.bluePollenBonus +
-        amulet.bluePollenBonus +
-        stickers.bluePollenBonus +
-        robo.bluePollenBonus +
-        digital.bluePollenBonus
-      : color === 'red'
-        ? bonuses.redPollenBonus +
-          gifted.redPollenBonus +
-          nectar.redBonus +
-          bq.redPollenBonus +
-          badge.redPollenBonus +
-          amulet.redPollenBonus +
-          stickers.redPollenBonus +
-          robo.redPollenBonus +
-          digital.redPollenBonus
-        : bonuses.whitePollenBonus +
-          gifted.whitePollenBonus +
-          nectar.whiteBonus +
-          bq.whitePollenBonus +
-          badge.whitePollenBonus +
-          amulet.whitePollenBonus +
-          stickers.whitePollenBonus +
-          robo.whitePollenBonus +
-          digital.whitePollenBonus;
-  const gearMult = 1 + gearColorBonus;
-  if (!buffs) return gearMult;
 
-  const markStacks = getActiveBuffStacks(buffs, 'pollen_mark', nowSec);
-  const inspireStacks = getActiveBuffStacks(buffs, 'inspire', nowSec);
-  const boostId: BuffId =
-    color === 'blue'
-      ? 'blue_boost'
-      : color === 'red'
-        ? 'red_boost'
-        : 'white_boost';
-  const berryId: BuffId =
-    color === 'blue'
-      ? 'berry_blue'
-      : color === 'red'
-        ? 'berry_red'
-        : 'berry_white';
-  const boostStacks = getActiveBuffStacks(buffs, boostId, nowSec);
-  const berryStacks = getActiveBuffStacks(buffs, berryId, nowSec);
-  const seedStacks = getActiveBuffStacks(buffs, 'seed_boost', nowSec);
+  const colorParts: PollenMultiplierPart[] = [];
+  const pushColorPart = (id: string, label: string, bonus: number, source: string) => {
+    if (bonus > 0) {
+      colorParts.push({ id, category: 'color', label, bonus, source });
+    }
+  };
 
-  const oilStacks = getActiveBuffStacks(buffs, 'oil_boost', nowSec);
-  const enzymesStacks = getActiveBuffStacks(buffs, 'enzymes_boost', nowSec);
-  const glueStacks = getActiveBuffStacks(buffs, 'glue_boost', nowSec);
-  const cloudStacks = getActiveBuffStacks(buffs, 'cloud_boost', nowSec);
-  const extractStacks =
-    color === 'red'
-      ? getActiveBuffStacks(buffs, 'red_extract_boost', nowSec)
-      : color === 'blue'
-        ? getActiveBuffStacks(buffs, 'blue_extract_boost', nowSec)
-        : 0;
-  const tropicalStacks =
-    color === 'white' ? getActiveBuffStacks(buffs, 'tropical_boost', nowSec) : 0;
-  const smoothieStacks = getActiveBuffStacks(buffs, 'super_smoothie_boost', nowSec);
-  const redDriveStacks =
-    color === 'red' ? getActiveBuffStacks(buffs, 'red_drive_boost', nowSec) : 0;
-  const blueDriveStacks =
-    color === 'blue' ? getActiveBuffStacks(buffs, 'blue_drive_boost', nowSec) : 0;
-  const whiteDriveStacks =
-    color === 'white' ? getActiveBuffStacks(buffs, 'white_drive_boost', nowSec) : 0;
-  const glitchedDriveStacks = getActiveBuffStacks(buffs, 'glitched_drive_boost', nowSec);
+  const gearBonus =
+    color === 'blue'
+      ? bonuses.bluePollenBonus
+      : color === 'red'
+        ? bonuses.redPollenBonus
+        : bonuses.whitePollenBonus;
+  const giftedBonus =
+    color === 'blue'
+      ? gifted.bluePollenBonus
+      : color === 'red'
+        ? gifted.redPollenBonus
+        : gifted.whitePollenBonus;
+  const nectarBonus =
+    color === 'blue'
+      ? nectar.blueBonus
+      : color === 'red'
+        ? nectar.redBonus
+        : nectar.whiteBonus;
+  const bqBonus =
+    color === 'blue'
+      ? bq.bluePollenBonus
+      : color === 'red'
+        ? bq.redPollenBonus
+        : bq.whitePollenBonus;
+  const badgeBonus =
+    color === 'blue'
+      ? badge.bluePollenBonus
+      : color === 'red'
+        ? badge.redPollenBonus
+        : badge.whitePollenBonus;
+  const amuletBonus =
+    color === 'blue'
+      ? amulet.bluePollenBonus
+      : color === 'red'
+        ? amulet.redPollenBonus
+        : amulet.whitePollenBonus;
+  const stickerBonus =
+    color === 'blue'
+      ? stickers.bluePollenBonus
+      : color === 'red'
+        ? stickers.redPollenBonus
+        : stickers.whitePollenBonus;
+  const roboBonus =
+    color === 'blue'
+      ? robo.bluePollenBonus
+      : color === 'red'
+        ? robo.redPollenBonus
+        : robo.whitePollenBonus;
+  const digitalBonus =
+    color === 'blue'
+      ? digital.bluePollenBonus
+      : color === 'red'
+        ? digital.redPollenBonus
+        : digital.whitePollenBonus;
 
-  const markMult = 1 + markStacks * 0.3 * (1 + gifted.markPowerBonus);
-  const blueBoostBonus = color === 'blue' ? 1 + gifted.blueAbilityPollenBonus : 1;
-  const boostMult = 1 + boostStacks * 0.25 * blueBoostBonus;
-  const berryMult = 1 + berryStacks * 0.3;
-  const seedMult = 1 + seedStacks * 0.15;
-  const craftBoostMult =
-    1 +
-    (oilStacks > 0 ? 0.15 : 0) +
-    (enzymesStacks > 0 ? 0.15 : 0) +
-    (glueStacks > 0 ? (color === 'white' ? 0.45 : 0.15) : 0) +
-    (cloudStacks > 0 ? 0.2 : 0) +
-    (extractStacks > 0 ? 0.35 : 0) +
-    (tropicalStacks > 0 ? 0.4 : 0) +
-    (smoothieStacks > 0 ? 0.35 : 0) +
-    (redDriveStacks > 0 ? 0.4 : 0) +
-    (blueDriveStacks > 0 ? 0.4 : 0) +
-    (whiteDriveStacks > 0 ? 0.4 : 0) +
-    (glitchedDriveStacks > 0 ? 0.35 : 0);
-  const inspireMult = inspireStacks > 0 ? Math.pow(2, Math.min(2, inspireStacks)) : 1;
-  return markMult * boostMult * berryMult * seedMult * craftBoostMult * inspireMult * gearMult;
+  pushColorPart('equip_color', 'Снаряжение и сеты', gearBonus, 'Экипировка');
+  pushColorPart('gifted_color', 'Одарённые пчёлы', giftedBonus, 'Улей');
+  pushColorPart('nectar_color', 'Нектары', nectarBonus, 'Плантаторы');
+  pushColorPart('beequip_color', 'Биквипы роя', bqBonus, 'Биквипы');
+  pushColorPart('badge_color', 'Значки пасеки', badgeBonus, 'Ранги');
+  pushColorPart('amulet_color', 'Амулеты', amuletBonus, 'Амулеты');
+  pushColorPart('sticker_color', 'Стикеры', stickerBonus, 'Коллекция');
+  pushColorPart('robo_color', 'Робо-улучшения', roboBonus, 'Робо-челлендж');
+  pushColorPart('drive_color', 'Цифровые драйвы', digitalBonus, 'Цифровая пчела');
+
+  const marksParts: PollenMultiplierPart[] = [];
+  const pushMarksPart = (id: string, label: string, bonus: number, source: string) => {
+    if (bonus > 0) {
+      marksParts.push({ id, category: 'marks', label, bonus, source });
+    }
+  };
+
+  if (buffs) {
+    const boostId: BuffId =
+      color === 'blue'
+        ? 'blue_boost'
+        : color === 'red'
+          ? 'red_boost'
+          : 'white_boost';
+    const boostLabel =
+      color === 'blue'
+        ? 'Синий буст'
+        : color === 'red'
+          ? 'Красный буст'
+          : 'Белый буст';
+    const boostStacks = getActiveBuffStacks(buffs, boostId, nowSec);
+    if (boostStacks > 0) {
+      const blueAbilityFactor = color === 'blue' ? 1 + gifted.blueAbilityPollenBonus : 1;
+      pushColorPart(
+        boostId,
+        `${boostLabel} ×${boostStacks}`,
+        boostStacks * POLLEN_COLOR_BOOST_PER_STACK * blueAbilityFactor,
+        'Жетон',
+      );
+    }
+
+    const berryId: BuffId =
+      color === 'blue'
+        ? 'berry_blue'
+        : color === 'red'
+          ? 'berry_red'
+          : 'berry_white';
+    const berryLabel =
+      color === 'blue'
+        ? 'Черничный сок'
+        : color === 'red'
+          ? 'Клубничный сок'
+          : 'Ананасовый сок';
+    const berryStacks = getActiveBuffStacks(buffs, berryId, nowSec);
+    if (berryStacks > 0) {
+      pushColorPart(berryId, berryLabel, berryStacks * POLLEN_BERRY_BONUS, 'Ягода');
+    }
+
+    if (color === 'red' && getActiveBuffStacks(buffs, 'red_extract_boost', nowSec) > 0) {
+      pushColorPart('red_extract_boost', 'Красный экстракт', POLLEN_EXTRACT_BONUS, 'Блендер');
+    }
+    if (color === 'blue' && getActiveBuffStacks(buffs, 'blue_extract_boost', nowSec) > 0) {
+      pushColorPart('blue_extract_boost', 'Синий экстракт', POLLEN_EXTRACT_BONUS, 'Блендер');
+    }
+    if (color === 'white' && getActiveBuffStacks(buffs, 'tropical_boost', nowSec) > 0) {
+      pushColorPart('tropical_boost', 'Троп. напиток', POLLEN_TROPICAL_WHITE_BONUS, 'Расходник');
+    }
+    const glueStacks = getActiveBuffStacks(buffs, 'glue_boost', nowSec);
+    if (color === 'white' && glueStacks > 0) {
+      pushColorPart('glue_boost_white', 'Клей (белая)', POLLEN_GLUE_WHITE_BONUS, 'Блендер');
+    }
+    if (color === 'red' && getActiveBuffStacks(buffs, 'red_drive_boost', nowSec) > 0) {
+      pushColorPart('red_drive_boost', 'Красный драйв', POLLEN_COLOR_DRIVE_BONUS, 'Драйв');
+    }
+    if (color === 'blue' && getActiveBuffStacks(buffs, 'blue_drive_boost', nowSec) > 0) {
+      pushColorPart('blue_drive_boost', 'Синий драйв', POLLEN_COLOR_DRIVE_BONUS, 'Драйв');
+    }
+    if (color === 'white' && getActiveBuffStacks(buffs, 'white_drive_boost', nowSec) > 0) {
+      pushColorPart('white_drive_boost', 'Белый драйв', POLLEN_COLOR_DRIVE_BONUS, 'Драйв');
+    }
+
+    const markStacks = getActiveBuffStacks(buffs, 'pollen_mark', nowSec);
+    if (markStacks > 0) {
+      pushMarksPart(
+        'pollen_mark',
+        `Метка пыльцы ×${markStacks}`,
+        markStacks * POLLEN_MARK_PER_STACK * (1 + gifted.markPowerBonus),
+        'Жетон',
+      );
+    }
+    const seedStacks = getActiveBuffStacks(buffs, 'seed_boost', nowSec);
+    if (seedStacks > 0) {
+      pushMarksPart('seed_boost', 'Масло семечек', seedStacks * POLLEN_SEED_BOOST_BONUS, 'Семечки');
+    }
+    const inspireStacks = getActiveBuffStacks(buffs, 'inspire', nowSec);
+    if (inspireStacks > 0) {
+      pushMarksPart('inspire', 'Вдохновение', INSPIRE_POLLEN_BONUS, 'Жетон');
+    }
+    if (getActiveBuffStacks(buffs, 'oil_boost', nowSec) > 0) {
+      pushMarksPart('oil_boost', 'Масло', POLLEN_OIL_BONUS, 'Блендер');
+    }
+    if (getActiveBuffStacks(buffs, 'enzymes_boost', nowSec) > 0) {
+      pushMarksPart('enzymes_boost', 'Энзимы', POLLEN_ENZYMES_BONUS, 'Блендер');
+    }
+    if (glueStacks > 0) {
+      pushMarksPart('glue_boost_global', 'Клей (сбор)', POLLEN_GLUE_GLOBAL_BONUS, 'Блендер');
+    }
+    if (getActiveBuffStacks(buffs, 'cloud_boost', nowSec) > 0) {
+      pushMarksPart('cloud_boost', 'Облачный дождь', POLLEN_CLOUD_BONUS, 'Облако');
+    }
+    if (getActiveBuffStacks(buffs, 'super_smoothie_boost', nowSec) > 0) {
+      pushMarksPart('super_smoothie_boost', 'Супер-смузи', POLLEN_SUPER_SMOOTHIE_BONUS, 'Блендер');
+    }
+    if (getActiveBuffStacks(buffs, 'glitched_drive_boost', nowSec) > 0) {
+      pushMarksPart('glitched_drive_boost', 'Глючный драйв', POLLEN_GLITCHED_DRIVE_BONUS, 'Драйв');
+    }
+  }
+
+  const fieldParts: PollenMultiplierPart[] = [];
+  if (fieldId && state) {
+    const isBoostedField =
+      state.fieldBoosterFieldId === fieldId || state.fieldBoosterExtraFieldId === fieldId;
+    if (isBoostedField && getActiveBuffStacks(buffs, 'field_boost', nowSec) > 0) {
+      const boosterMult = Math.max(1, state.fieldBoosterMult ?? FIELD_BOOST_DEFAULT_MULT);
+      if (boosterMult > 1) {
+        fieldParts.push({
+          id: 'field_boost',
+          category: 'field',
+          label: `Бустер поля (×${boosterMult})`,
+          bonus: boosterMult - 1,
+          source: 'Бустер',
+        });
+      }
+    }
+    const windBonus = getFieldWindBonus(state, fieldId, nowMs);
+    if (windBonus.pollenBonus > 0) {
+      fieldParts.push({
+        id: 'wind_shrine',
+        category: 'field',
+        label: `Ветер святилища ×${windBonus.stacks}`,
+        bonus: windBonus.pollenBonus,
+        source: 'Святилище',
+      });
+    }
+    const planterMult = getPlanterFieldBonusMult(state, fieldId);
+    if (planterMult > 1) {
+      fieldParts.push({
+        id: 'planter_field',
+        category: 'field',
+        label: 'Плантатор на поле',
+        bonus: planterMult - 1,
+        source: 'Плантатор',
+      });
+    }
+  }
+
+  const buildCategory = (
+    id: PollenMultiplierCategorySummary['id'],
+    label: string,
+    cap: number,
+    catParts: PollenMultiplierPart[],
+  ): PollenMultiplierCategorySummary => {
+    const rawMult = 1 + catParts.reduce((sum, p) => sum + p.bonus, 0);
+    const mult = Math.min(cap, rawMult);
+    return {
+      id,
+      label,
+      rawMult,
+      mult,
+      cap,
+      capped: rawMult > cap + 1e-9,
+      parts: catParts,
+    };
+  };
+
+  const colorCat = buildCategory('color', 'Цвет и снаряжение', POLLEN_COLOR_CATEGORY_CAP, colorParts);
+  const marksCat = buildCategory('marks', 'Метки и бусты', POLLEN_MARKS_CATEGORY_CAP, marksParts);
+  const fieldCat = buildCategory('field', 'Поле и стихии', POLLEN_FIELD_CATEGORY_CAP, fieldParts);
+  const categories = [colorCat, marksCat, fieldCat];
+  const rawTotal = colorCat.mult * marksCat.mult * fieldCat.mult;
+  const { total, diminishingApplied } = applyPollenDiminishingReturns(rawTotal);
+
+  return {
+    color,
+    fieldId: fieldId ?? null,
+    categories,
+    parts: [...colorParts, ...marksParts, ...fieldParts],
+    rawTotal,
+    total,
+    softCap: POLLEN_BUFF_SOFT_CAP,
+    overallCap: POLLEN_BUFF_OVERALL_CAP,
+    diminishingApplied,
+  };
+}
+
+export function getColorPollenBuffMultiplier(
+  buffs: ActiveBuffs | undefined,
+  color: PollenColor,
+  nowSec: number,
+  state?: GameSaveState,
+  fieldId?: FieldId | null,
+  nowMs = Date.now(),
+): number {
+  return getPollenMultiplierBreakdown(state, buffs, color, nowSec, fieldId, nowMs).total;
 }
 
 export function getSwarmAttackMultiplier(
@@ -344,9 +572,9 @@ export function getCritStats(
   const robo = getRoboActiveRunBonuses(state);
   const digital = getDigitalDriveBonuses(state);
   const critChance = Math.min(
-    0.75,
+    CRIT_CHANCE_CAP,
     0.03 +
-      focusStacks * 0.05 +
+      focusStacks * FOCUS_CRIT_CHANCE_PER_STACK +
       gifted.critChanceBonus +
       bq.critChanceBonus +
       badge.critChanceBonus +
@@ -360,7 +588,7 @@ export function getCritStats(
   );
   const critMultiplier =
     1.5 +
-    (melodyStacks > 0 ? 1.0 : 0) +
+    (melodyStacks > 0 ? MELODY_CRIT_POWER_BONUS : 0) +
     gifted.critPowerBonus +
     bq.critPowerBonus +
     amulet.critPowerBonus;
@@ -612,7 +840,7 @@ export function isPointInToolZone(
 
 export function getGatherCoefficient(state: GameSaveState): number {
   const tool = getCurrentTool(state);
-  const toolFactor = 1 + (tool.power - TOOLS[0].power) * 0.012;
+  const toolFactor = 1 + (tool.power - TOOLS[0].power) * TOOL_COEFF_PER_POWER;
   const gifted = getGiftedBonuses(state.bees);
   const nectar = getNectarBonuses(state);
   const bq = getBeequipHiveBonuses(state);
@@ -816,12 +1044,16 @@ export function getConvertRatePerSec(
 ): number {
   let beeConvertSum = 0;
   for (const b of state.bees) {
-    const beeBase = 24 + b.level * 6 + (b.speciesId === 'honey' ? 18 : 0);
+    const beeBase =
+      BEE_CONVERT_BASE +
+      Math.max(0, b.level - 1) * BEE_CONVERT_PER_LEVEL +
+      (b.speciesId === 'honey' ? 24 : 0);
     const mutMult = b.mutation?.kind === 'convert' ? 1 + b.mutation.valuePct / 100 : 1;
     const bqBeeMult = getBeeBeequipMultipliers(state, b.uid).convertMult;
     const tabbyMult = getTabbyLoveMultiplier(b.speciesId, state);
     beeConvertSum += beeBase * mutMult * bqBeeMult * tabbyMult;
   }
+  const swarmSynergyBonus = 1 + state.bees.length * BEE_CONVERT_SWARM_BONUS_PER_BEE;
   const gifted = getGiftedBonuses(state.bees);
   const nectar = getNectarBonuses(state);
   const bq = getBeequipHiveBonuses(state);
@@ -840,7 +1072,7 @@ export function getConvertRatePerSec(
   const whiteDriveStacks = getActiveBuffStacks(buffs, 'white_drive_boost', nowSec);
   const markRateMult =
     1 +
-    honeyMarkStacks * 0.35 * (1 + gifted.markPowerBonus) +
+    honeyMarkStacks * HONEY_MARK_CONVERT_SPEED_PER_STACK * (1 + gifted.markPowerBonus) +
     seedStacks * 0.25 +
     (enzymesStacks > 0 ? 0.25 : 0) +
     (festiveStacks > 0 ? 1.0 : 0) +
@@ -856,7 +1088,7 @@ export function getConvertRatePerSec(
     robo.convertBonus +
     digital.convertBonus +
     mastery.convertBonus;
-  const base = BASE_CONVERT_RATE + beeConvertSum;
+  const base = (BASE_CONVERT_RATE + beeConvertSum) * swarmSynergyBonus;
   return Math.round(base * markRateMult * giftedHoneyBonus * gearConvertMult);
 }
 
@@ -896,6 +1128,8 @@ export function getPlayerStatSummary(
   state: GameSaveState,
   buffs?: ActiveBuffs,
   nowSec = 0,
+  fieldId?: FieldId | null,
+  nowMs = Date.now(),
 ): PlayerStatSummary {
   const totalDefHp = getTotalDefenseAndHpBonuses(state);
   const gifted = getGiftedBonuses(state.bees);
@@ -906,7 +1140,7 @@ export function getPlayerStatSummary(
   const speedMult =
     (1 + getTotalSpeedBonus(state)) *
     (1 +
-      hasteStacks * 0.1 +
+      hasteStacks * HASTE_PLAYER_SPEED_PER_STACK +
       (oilStacks > 0 ? 0.2 : 0) +
       (smoothieStacks > 0 ? 0.15 : 0) +
       (glitchedDriveStacks > 0 ? 0.2 : 0)) *
@@ -916,9 +1150,9 @@ export function getPlayerStatSummary(
     capacity: getBackpackCapacity(state),
     convertRatePerSec: getConvertRatePerSec(state, buffs, nowSec),
     gatherCoeff: getGatherCoefficient(state),
-    whiteMult: getColorPollenBuffMultiplier(buffs, 'white', nowSec, state),
-    blueMult: getColorPollenBuffMultiplier(buffs, 'blue', nowSec, state),
-    redMult: getColorPollenBuffMultiplier(buffs, 'red', nowSec, state),
+    whiteMult: getColorPollenBuffMultiplier(buffs, 'white', nowSec, state, fieldId, nowMs),
+    blueMult: getColorPollenBuffMultiplier(buffs, 'blue', nowSec, state, fieldId, nowMs),
+    redMult: getColorPollenBuffMultiplier(buffs, 'red', nowSec, state, fieldId, nowMs),
     speedMult,
     attackMult: getSwarmAttackMultiplier(buffs, state.bees, nowSec, state),
     defenseRatio: totalDefHp.defenseBonus,
@@ -944,7 +1178,7 @@ export function getConversionMultiplier(
   const honeyMarkStacks = getActiveBuffStacks(buffs, 'honey_mark', nowSec);
   const gumdropsStacks = getActiveBuffStacks(buffs, 'gumdrops_boost', nowSec);
   const buffMult =
-    (1 + honeyMarkStacks * 0.25 * (1 + gifted.markPowerBonus)) *
+    (1 + honeyMarkStacks * HONEY_MARK_HONEY_BONUS_PER_STACK * (1 + gifted.markPowerBonus)) *
     (gumdropsStacks > 0 ? 1.2 : 1.0);
   return goldenAlchemyBonus * crimsonCobaltBonus * buffMult * (1 + gifted.honeyPerPollenBonus);
 }
