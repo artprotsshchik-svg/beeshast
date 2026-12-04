@@ -20,7 +20,7 @@ use crate::logic::{
     get_crit_stats, get_egg_price, get_gather_coefficient, get_gifted_bonuses,
     get_hive_slot_cost, get_instant_conversion_ratio, get_item_count, get_meta_milestone_views,
     get_player_stat_summary, harvest_planter, is_field_unlocked, is_planter_planted,
-    plant_planter, sync_unlocked_badges,
+    parse_planter_id, plant_planter, sync_unlocked_badges,
 };
 use crate::math::js_round;
 use crate::types::{
@@ -273,7 +273,7 @@ pub fn estimate_field_economy(
         + field.color_weights.blue * summary.blue_mult
         + field.color_weights.red * summary.red_mult;
 
-    let avg_layers = if field.required_bees == 0 {
+    let avg_layers: f64 = if field.required_bees == 0 {
         2.0
     } else if field.required_bees <= 10 {
         3.0
@@ -1090,11 +1090,11 @@ pub fn run_economy_simulation(
             for p in &snapshot_planters {
                 if p.progress_sec >= p.duration_sec {
                     let harv = harvest_planter(catalog, &state, p.slot, rng.next_f64());
-                    if harv.ok {
+                    if let (true, Some(planter_id)) = (harv.ok, parse_planter_id(&p.planter_id)) {
                         state = plant_planter(
                             catalog,
                             &harv.state,
-                            p.planter_id,
+                            planter_id,
                             cur_est.field.id,
                             sim_ms,
                             None,

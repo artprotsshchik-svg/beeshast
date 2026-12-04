@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 
-use rand::RngExt;
 
 use crate::catalog::GameCatalog;
 use crate::error::CoreResult;
@@ -376,11 +375,6 @@ pub trait EngineRuntimeContext {
 
     fn play_sound(&mut self, sound: SimSound) {
         self.push_event(SimEvent::Sound(sound));
-    }
-
-    /// Удобный helper для RNG в `[0, 1)` из произвольного `RngExt`.
-    fn next_rng_from<R: RngExt>(rng: &mut R) -> f64 {
-        rng.random()
     }
 }
 

@@ -27,7 +27,7 @@ use crate::logic::{
     harvest_planter, hotbar_assignable_to_item_id, is_backpack_full, is_blender_ready,
     is_field_gate_open, is_planter_ready, is_point_in_tool_zone, is_wind_shrine_unlocked,
     item_id_as_str, parse_planter_id, pick_flower_pollen_color, plant_planter,
-    planter_id_as_str, reclaim_planter, roll_sticker_drop, sample_flower_special_type,
+    reclaim_planter, roll_sticker_drop, sample_flower_special_type,
     use_boost_item, ActiveWorldEventFlags, BoostUseResult, ConsumeHotbarResult,
     HarvestPlanterResult, PlantPlanterResult, ReclaimPlanterResult, StickerDropSource,
     UseBoostOptions,
@@ -4463,14 +4463,13 @@ fn buff_id_as_str(id: BuffId) -> &'static str {
         BuffId::BerryWhite => "berry_white",
         BuffId::SeedBoost => "seed_boost",
         BuffId::StingerAttack => "stinger_attack",
-        BuffId::GumdropBoost => "gumdrop_boost",
+        BuffId::GumdropsBoost => "gumdrops_boost",
         BuffId::FieldBoost => "field_boost",
         BuffId::OilBoost => "oil_boost",
         BuffId::EnzymesBoost => "enzymes_boost",
         BuffId::RedExtractBoost => "red_extract_boost",
         BuffId::BlueExtractBoost => "blue_extract_boost",
         BuffId::GlueBoost => "glue_boost",
-        BuffId::GlitterBoost => "glitter_boost",
         BuffId::TropicalBoost => "tropical_boost",
         BuffId::CloudBoost => "cloud_boost",
         BuffId::SuperSmoothieBoost => "super_smoothie_boost",
@@ -4506,18 +4505,20 @@ fn sprout_tier_id_as_str(tier: SproutTierId) -> &'static str {
 
 fn blender_recipe_id_as_str(id: BlenderRecipeId) -> &'static str {
     match id {
-        BlenderRecipeId::RedExtract => "red_extract",
-        BlenderRecipeId::BlueExtract => "blue_extract",
-        BlenderRecipeId::Oil => "oil",
-        BlenderRecipeId::Enzymes => "enzymes",
-        BlenderRecipeId::Glue => "glue",
-        BlenderRecipeId::Glitter => "glitter",
-        BlenderRecipeId::TropicalDrink => "tropical_drink",
-        BlenderRecipeId::GumdropsCraft => "gumdrops_craft",
-        BlenderRecipeId::SuperSmoothie => "super_smoothie",
-        BlenderRecipeId::SoftWaxCraft => "soft_wax_craft",
-        BlenderRecipeId::HardWaxCraft => "hard_wax_craft",
-        BlenderRecipeId::SwirledWaxCraft => "swirled_wax_craft",
+        BlenderRecipeId::CraftOil => "craft_oil",
+        BlenderRecipeId::CraftEnzymes => "craft_enzymes",
+        BlenderRecipeId::CraftRedExtract => "craft_red_extract",
+        BlenderRecipeId::CraftBlueExtract => "craft_blue_extract",
+        BlenderRecipeId::CraftGlue => "craft_glue",
+        BlenderRecipeId::CraftGlitter => "craft_glitter",
+        BlenderRecipeId::CraftTropicalDrink => "craft_tropical_drink",
+        BlenderRecipeId::CraftSoftWax => "craft_soft_wax",
+        BlenderRecipeId::CraftHardWax => "craft_hard_wax",
+        BlenderRecipeId::CraftMicroConverter => "craft_micro_converter",
+        BlenderRecipeId::CraftMoonCharm => "craft_moon_charm",
+        BlenderRecipeId::CraftSmoothDice => "craft_smooth_dice",
+        BlenderRecipeId::CraftLoadedDice => "craft_loaded_dice",
+        BlenderRecipeId::CraftSuperSmoothie => "craft_super_smoothie",
     }
 }
 
@@ -4590,21 +4591,20 @@ fn tool_id_as_str(id: ToolId) -> &'static str {
 
 fn guard_id_as_str(id: crate::types::GuardId) -> &'static str {
     match id {
-        crate::types::GuardId::BlueGuard => "blue_guard",
-        crate::types::GuardId::RedGuard => "red_guard",
-        crate::types::GuardId::BuckoGuard => "bucko_guard",
+        crate::types::GuardId::BraveGuard => "brave_guard",
         crate::types::GuardId::RileyGuard => "riley_guard",
-        crate::types::GuardId::CrimsonCobaltGuard => "crimson_cobalt_guard",
+        crate::types::GuardId::BuckoGuard => "bucko_guard",
+        crate::types::GuardId::CrimsonGuard => "crimson_guard",
+        crate::types::GuardId::CobaltGuard => "cobalt_guard",
     }
 }
 
 fn sprinkler_id_as_str(id: crate::types::SprinklerId) -> &'static str {
     match id {
         crate::types::SprinklerId::BasicSprinkler => "basic_sprinkler",
-        crate::types::SprinklerId::SilverSoaker => "silver_soaker",
-        crate::types::SprinklerId::GoldenGushers => "golden_gushers",
-        crate::types::SprinklerId::DiamondDrenchers => "diamond_drenchers",
-        crate::types::SprinklerId::SupremeSaturator => "supreme_saturator",
+        crate::types::SprinklerId::SilverSprinkler => "silver_sprinkler",
+        crate::types::SprinklerId::GoldenSprinkler => "golden_sprinkler",
+        crate::types::SprinklerId::DiamondSprinkler => "diamond_sprinkler",
     }
 }
 
@@ -4616,7 +4616,7 @@ mod tests {
     #[test]
     fn chunk_generation_is_deterministic_with_hash2d() {
         let cat = global_catalog().expect("catalog");
-        let save = create_initial_save_state(cat);
+        let save = create_initial_save_state(cat, 1000);
         let e1 = SwarmSimulationEngine::with_catalog(cat.clone(), save.clone(), 42, 1000);
         let e2 = SwarmSimulationEngine::with_catalog(cat.clone(), save, 42, 1000);
 
@@ -4629,7 +4629,7 @@ mod tests {
     #[test]
     fn collision_pushes_player_out_of_locked_five_bee_gate() {
         let cat = global_catalog().expect("catalog");
-        let save = create_initial_save_state(cat);
+        let save = create_initial_save_state(cat, 1000);
         let mut engine = SwarmSimulationEngine::with_catalog(cat.clone(), save, 7, 1000);
         engine.set_phase(GamePhase::Playing);
 
@@ -4658,7 +4658,7 @@ mod tests {
     #[test]
     fn net_swing_gathers_pollen_and_increments_tool_swings() {
         let cat = global_catalog().expect("catalog");
-        let mut save = create_initial_save_state(cat);
+        let mut save = create_initial_save_state(cat, 2000);
         let sunflower = cat.field(FieldId::Sunflower).expect("sunflower");
         save.field_id = FieldId::Sunflower;
         let mut engine = SwarmSimulationEngine::with_catalog(cat.clone(), save, 123, 2000);
@@ -4685,7 +4685,7 @@ mod tests {
     #[test]
     fn hive_conversion_drains_colored_pollen_and_completes() {
         let cat = global_catalog().expect("catalog");
-        let mut save = create_initial_save_state(cat);
+        let mut save = create_initial_save_state(cat, 5000);
         save.pollen = 40.0;
         let mut engine = SwarmSimulationEngine::with_catalog(cat.clone(), save, 99, 5000);
         engine.set_phase(GamePhase::Playing);
@@ -4718,7 +4718,7 @@ mod tests {
     #[test]
     fn boost_and_hud_snapshot_dedup_work_cleanly() {
         let cat = global_catalog().expect("catalog");
-        let mut save = create_initial_save_state(cat);
+        let mut save = create_initial_save_state(cat, 10_000);
         save = add_inventory_item(cat, &save, ItemId::Oil, 1);
         let mut engine = SwarmSimulationEngine::with_catalog(cat.clone(), save, 55, 10_000);
         engine.set_phase(GamePhase::Playing);

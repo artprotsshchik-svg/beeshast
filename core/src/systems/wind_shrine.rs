@@ -677,7 +677,7 @@ mod tests {
             unlocked_belts: Vec::new(),
             guard_id: None,
             unlocked_guards: Some(Vec::new()),
-            hive_slots: 35,
+            hive_slots: 36, // запас слота, иначе Windy Bee не помещается в заполненный улей
             treats: 5,
             star_treats: 0,
             egg_inventory: BTreeMap::new(),

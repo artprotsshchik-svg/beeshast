@@ -2431,7 +2431,7 @@ mod tests {
             self.buffs = apply_buff_stack(self.catalog, &self.buffs, id, self.elapsed_sec, None);
         }
         fn get_max_player_hp(&self, save: &GameSaveState) -> f64 {
-            get_total_defense_and_hp_bonuses(self.catalog, Some(save)).max_hp
+            get_total_defense_and_hp_bonuses(self.catalog, Some(save)).max_hp_bonus
         }
         fn for_each_flower_in_box(
             &self,

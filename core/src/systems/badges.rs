@@ -338,7 +338,7 @@ mod tests {
         create_initial_consumable_items, create_initial_inventory, get_item_count,
     };
     use crate::types::{
-        BackpackId, BeeSpeciesId, FieldId, GameStats, OwnedBee, PollenByColor, ToolId,
+        BackpackId, BeeSpeciesId, FieldId, GameStats, ItemId, OwnedBee, PollenByColor, ToolId,
     };
     use std::collections::BTreeMap;
 

@@ -79,12 +79,12 @@
 | `SIM-EVENTS-1` | `core` | `src/game/engine/WorldEventController.ts` (часть 1/3, L1–550: Sprouts, Honey Storm) | `SIM-CTX`, `SIM-TOKEN` | `done` | — |
 | `SIM-EVENTS-2` | `core` | `src/game/engine/WorldEventController.ts` (часть 2/3, L551–1100: Stick Bug, Meteor Shower, Gumdrop Rain) | `SIM-EVENTS-1` | `done` | — |
 | `SIM-EVENTS-3` | `core` | `src/game/engine/WorldEventController.ts` (часть 3/3, L1101–1651: Firefly/Night, Robo/Ant челлендж-ран в мире) | `SIM-EVENTS-2`, `SIM-MOBS-2` | `done` | — |
-| `SIM-ENGINE-1` | `core` | `src/game/engine.ts` (часть 1/6, L1–560: состояние мира симуляции, инициализация, поля/цветы, чанки) | `CORE-RANDOM`, `SIM-SPRINKLER`, `SIM-SWARM-2`, `SIM-MOBS-2`, `SIM-EVENTS-3` | `in_progress` | — |
-| `SIM-ENGINE-2` | `core` | `src/game/engine.ts` (часть 2/6, L561–1120: движение игрока, коллизии, ворота полей, улей/блендер/шрайн триггеры) | `SIM-ENGINE-1` | `todo` | — |
-| `SIM-ENGINE-3` | `core` | `src/game/engine.ts` (часть 3/6, L1121–1680: взмах инструментом, сбор пыльцы по формам зон, криты) | `SIM-ENGINE-2` | `todo` | — |
-| `SIM-ENGINE-4` | `core` | `src/game/engine.ts` (часть 4/6, L1681–2240: тик роя/конвертации/баффов/плантаторов, оффлайн-синк) | `SIM-ENGINE-3` | `todo` | — |
-| `SIM-ENGINE-5` | `core` | `src/game/engine.ts` (часть 5/6, L2241–2800: боевой цикл, публичные команды от UI к симуляции) | `SIM-ENGINE-4` | `todo` | — |
-| `SIM-ENGINE-6` | `core` | `src/game/engine.ts` (часть 6/6, L2801–3347: снапшот HUD, события визуала/аудио для крейта `game`) | `SIM-ENGINE-5` | `todo` | — |
+| `SIM-ENGINE-1` | `core` | `src/game/engine.ts` (часть 1/6, L1–560: состояние мира симуляции, инициализация, поля/цветы, чанки) | `CORE-RANDOM`, `SIM-SPRINKLER`, `SIM-SWARM-2`, `SIM-MOBS-2`, `SIM-EVENTS-3` | `done` | — |
+| `SIM-ENGINE-2` | `core` | `src/game/engine.ts` (часть 2/6, L561–1120: движение игрока, коллизии, ворота полей, улей/блендер/шрайн триггеры) | `SIM-ENGINE-1` | `done` | — |
+| `SIM-ENGINE-3` | `core` | `src/game/engine.ts` (часть 3/6, L1121–1680: взмах инструментом, сбор пыльцы по формам зон, криты) | `SIM-ENGINE-2` | `done` | — |
+| `SIM-ENGINE-4` | `core` | `src/game/engine.ts` (часть 4/6, L1681–2240: тик роя/конвертации/баффов/плантаторов, оффлайн-синк) | `SIM-ENGINE-3` | `done` | — |
+| `SIM-ENGINE-5` | `core` | `src/game/engine.ts` (часть 5/6, L2241–2800: боевой цикл, публичные команды от UI к симуляции) | `SIM-ENGINE-4` | `done` | — |
+| `SIM-ENGINE-6` | `core` | `src/game/engine.ts` (часть 6/6, L2801–3347: снапшот HUD, события визуала/аудио для крейта `game`) | `SIM-ENGINE-5` | `done` | — |
 
 ---
 
@@ -94,20 +94,20 @@
 
 | ID | Крейт | Файл TS (диапазон строк) | Зависимости | Статус | Привязанные тесты (`src/game/logic.test.ts`) |
 |---|---|---|---|---|---|
-| `GAME-SCAFFOLD` | `game` | Создание `game/Cargo.toml`, `game/src/main.rs` (подключение `bevy` и `roymed_core`) | `SIM-ENGINE-6` | `todo` | — |
-| `GAME-THEME` | `game` | `src/game/theme.ts` (L1–323) | `GAME-SCAFFOLD` | `todo` | — |
-| `GAME-AUDIO` | `game` | `src/game/audio.ts` (L1–320, адаптация процедурного звука под Bevy Audio) | `GAME-SCAFFOLD` | `todo` | — |
-| `GAME-RENDER-TYPES` | `game` | `src/game/render/types.ts` (L1–436, ECS-компоненты визуальных сущностей) | `GAME-THEME`, `SIM-ENGINE-6` | `todo` | — |
-| `GAME-RENDER-FLOWERS-1` | `game` | `src/game/render/flowers.ts` (часть 1/2, L1–506) | `GAME-RENDER-TYPES` | `todo` | — |
-| `GAME-RENDER-FLOWERS-2` | `game` | `src/game/render/flowers.ts` (часть 2/2, L507–1012) | `GAME-RENDER-FLOWERS-1` | `todo` | — |
-| `GAME-RENDER-EFFECTS-1` | `game` | `src/game/render/effects.ts` (часть 1/3, L1–500) | `GAME-RENDER-TYPES` | `todo` | — |
-| `GAME-RENDER-EFFECTS-2` | `game` | `src/game/render/effects.ts` (часть 2/3, L501–1000) | `GAME-RENDER-EFFECTS-1` | `todo` | — |
-| `GAME-RENDER-EFFECTS-3` | `game` | `src/game/render/effects.ts` (часть 3/3, L1001–1490) | `GAME-RENDER-EFFECTS-2` | `todo` | — |
-| `GAME-RENDER-CHARS-1` | `game` | `src/game/render/characters.ts` (часть 1/5, L1–510) | `GAME-RENDER-TYPES` | `todo` | — |
-| `GAME-RENDER-CHARS-2` | `game` | `src/game/render/characters.ts` (часть 2/5, L511–1020) | `GAME-RENDER-CHARS-1` | `todo` | — |
-| `GAME-RENDER-CHARS-3` | `game` | `src/game/render/characters.ts` (часть 3/5, L1021–1530) | `GAME-RENDER-CHARS-2` | `todo` | — |
-| `GAME-RENDER-CHARS-4` | `game` | `src/game/render/characters.ts` (часть 4/5, L1531–2040) | `GAME-RENDER-CHARS-3` | `todo` | — |
-| `GAME-RENDER-CHARS-5` | `game` | `src/game/render/characters.ts` (часть 5/5, L2041–2542) | `GAME-RENDER-CHARS-4` | `todo` | — |
+| `GAME-SCAFFOLD` | `game` | Создание `game/Cargo.toml`, `game/src/main.rs` (подключение `bevy` и `roymed_core`) | `SIM-ENGINE-6` | `done` | — |
+| `GAME-THEME` | `game` | `src/game/theme.ts` (L1–323) | `GAME-SCAFFOLD` | `done` | — |
+| `GAME-AUDIO` | `game` | `src/game/audio.ts` (L1–320, адаптация процедурного звука под Bevy Audio) | `GAME-SCAFFOLD` | `done` | — |
+| `GAME-RENDER-TYPES` | `game` | `src/game/render/types.ts` (L1–436, ECS-компоненты визуальных сущностей) | `GAME-THEME`, `SIM-ENGINE-6` | `done` | — |
+| `GAME-RENDER-FLOWERS-1` | `game` | `src/game/render/flowers.ts` (часть 1/2, L1–506) | `GAME-RENDER-TYPES` | `done` | — |
+| `GAME-RENDER-FLOWERS-2` | `game` | `src/game/render/flowers.ts` (часть 2/2, L507–1012) | `GAME-RENDER-FLOWERS-1` | `done` | — |
+| `GAME-RENDER-EFFECTS-1` | `game` | `src/game/render/effects.ts` (часть 1/3, L1–500) | `GAME-RENDER-TYPES` | `done` | — |
+| `GAME-RENDER-EFFECTS-2` | `game` | `src/game/render/effects.ts` (часть 2/3, L501–1000) | `GAME-RENDER-EFFECTS-1` | `done` | — |
+| `GAME-RENDER-EFFECTS-3` | `game` | `src/game/render/effects.ts` (часть 3/3, L1001–1490) | `GAME-RENDER-EFFECTS-2` | `done` | — |
+| `GAME-RENDER-CHARS-1` | `game` | `src/game/render/characters.ts` (часть 1/5, L1–510) | `GAME-RENDER-TYPES` | `done` | — |
+| `GAME-RENDER-CHARS-2` | `game` | `src/game/render/characters.ts` (часть 2/5, L511–1020) | `GAME-RENDER-CHARS-1` | `done` | — |
+| `GAME-RENDER-CHARS-3` | `game` | `src/game/render/characters.ts` (часть 3/5, L1021–1530) | `GAME-RENDER-CHARS-2` | `done` | — |
+| `GAME-RENDER-CHARS-4` | `game` | `src/game/render/characters.ts` (часть 4/5, L1531–2040) | `GAME-RENDER-CHARS-3` | `done` | — |
+| `GAME-RENDER-CHARS-5` | `game` | `src/game/render/characters.ts` (часть 5/5, L2041–2542) | `GAME-RENDER-CHARS-4` | `done` | — |
 | `GAME-RENDER-WORLD-1` | `game` | `src/game/render/world.ts` (часть 1/5, L1–570, `ROAD_SEGMENTS` и базовая геометрия карты) | `GAME-RENDER-TYPES` | `todo` | L3039 `E1 expanded world keeps HIVE_PLAZA centered, unstretched road widths, and valid field/boss/road bounds` |
 | `GAME-RENDER-WORLD-2` | `game` | `src/game/render/world.ts` (часть 2/5, L571–1140) | `GAME-RENDER-WORLD-1` | `todo` | — |
 | `GAME-RENDER-WORLD-3` | `game` | `src/game/render/world.ts` (часть 3/5, L1141–1710) | `GAME-RENDER-WORLD-2` | `todo` | — |

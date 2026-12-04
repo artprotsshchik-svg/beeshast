@@ -24,13 +24,10 @@
 4. **Перенос тестов в `#[cfg(test)]`**
    - Перенести все привязанные тесты из `src/game/logic.test.ts` в `#[cfg(test)]` целевого модуля с сохранением названий (в `snake_case`) и ожидаемых значений.
 
-5. **Ручной аудит кода (без `cargo`)**
-   - Перечитать весь написанный/изменённый Rust-код на:
-     - ошибки заимствований и времени жизни;
-     - несовпадения типов (`f64` vs `usize`/`u32`/`i32`, `Option`, `Result`);
-     - неиспользуемые импорты, переменные, мёртвый код;
-     - соответствие JSON-полей каталогам `core/data/catalog/*.json` и TS-сейвам.
-   - Никогда не утверждать, что код проверен компилятором `cargo`.
+5. **Проверка компилятором и аудит**
+   - Выполнить `cargo build -p roymed_core` и `cargo test -p roymed_core`; исправить все ошибки и предупреждения.
+   - Дополнительно перечитать код на: заимствования/время жизни, несовпадения числовых типов, мёртвый код, соответствие JSON-полей каталогам `core/data/catalog/*.json` и TS-сейвам.
+   - Утверждать «проверено cargo» можно только после успешного прогона команд выше.
 
 6. **Фиксация состояния**
    - Обновить `migration/TASKS.md` (`todo` → `done`).
@@ -49,7 +46,7 @@
 - [x] `TYPES-2` *(не проверено cargo)* — перенос `src/game/types.ts` (L561–1125)
 - [x] `TYPES-3` *(не проверено cargo)* — перенос `src/game/types.ts` (L1126–1696)
 - [x] `CAT-RUST` *(не проверено cargo)* — загрузчик JSON каталогов + 2 функции + тесты
-- [ ] Этап 2 (`SYS-*`) — системы логики в порядке `TASKS.md`
+- [x] Этап 2 (`SYS-*`) — системы логики в порядке `TASKS.md`
   - [x] `SYS-REALTIME` (`src/game/systems/realtime.ts`) *(не проверено cargo)*
   - [x] `SYS-FORMAT` (`src/game/systems/format.ts`) *(не проверено cargo)*
   - [x] `SYS-BUFFS` (`src/game/systems/buffs.ts`) *(не проверено cargo)*
@@ -75,7 +72,7 @@
   - [x] `SYS-MINIGAMES` (`src/game/systems/minigames.ts` L1–359) *(не проверено cargo)*
   - [x] `SYS-SAVE-1`, `SYS-SAVE-2` (`src/game/systems/save.ts` L1–1103) *(не проверено cargo)*
   - [x] `CORE-LOGIC-FACADE` (`src/game/logic.ts` + `scripts/sim.ts`) *(не проверено cargo)*
-- [ ] Этап 3 (`SIM-*`) — детерминированная симуляция мира в порядке `TASKS.md`
+- [x] Этап 3 (`SIM-*`) — детерминированная симуляция мира в порядке `TASKS.md`
   - [x] `SIM-CTX` (`src/game/engine/EngineContext.ts` L1–123) *(не проверено cargo)*
   - [x] `SIM-SPRINKLER` (`src/game/engine/SprinklerController.ts` L1–168) *(не проверено cargo)*
   - [x] `SIM-TOKEN` (`src/game/engine/TokenController.ts` L1–597) *(не проверено cargo)*
@@ -86,5 +83,21 @@
   - [x] `SIM-EVENTS-1` (`src/game/engine/WorldEventController.ts` L1–550) *(не проверено cargo)*
   - [x] `SIM-EVENTS-2` (`src/game/engine/WorldEventController.ts` L551–1100) *(не проверено cargo)*
   - [x] `SIM-EVENTS-3` (`src/game/engine/WorldEventController.ts` L1101–1652) *(не проверено cargo)*
-  - [ ] `SIM-ENGINE-1` (`src/game/engine.ts` L1–560)
-- [ ] Этап 4 (`GAME-*`) — презентация и 3D-рендер на Bevy (позже)
+  - [x] `SIM-ENGINE-1` .. `SIM-ENGINE-6` (`src/game/engine.ts` L1–3347) *(проверено cargo в архиве)*
+- [ ] Этап 4 (`GAME-*`) — презентация и 3D-рендер на Bevy
+  - [x] `GAME-SCAFFOLD` (`Cargo.toml`, `game/Cargo.toml`, `game/src/{lib,main,app}.rs`) *(не проверено cargo)*
+  - [x] `GAME-THEME` (`src/game/theme.ts` L1–323 → `game/src/theme.rs`) *(не проверено cargo)*
+  - [x] `GAME-AUDIO` (`src/game/audio.ts` L1–320 → `game/src/audio.rs`) *(не проверено cargo)*
+  - [x] `GAME-RENDER-TYPES` (`src/game/render/types.ts` L1–436 → `game/src/render/{mod,types}.rs`) *(не проверено cargo)*
+  - [x] `GAME-RENDER-FLOWERS-1`, `GAME-RENDER-FLOWERS-2` (`src/game/render/flowers.ts` L1–1013 → `game/src/render/{mesh_builder,flowers}.rs`) *(не проверено cargo)*
+  - [x] `GAME-RENDER-EFFECTS-1` .. `GAME-RENDER-EFFECTS-3` (`src/game/render/effects.ts` L1–1491 → `game/src/render/effects.rs`) *(не проверено cargo)*
+  - [x] `GAME-RENDER-CHARS-1` .. `GAME-RENDER-CHARS-5` (`src/game/render/characters.ts` L1–2543 → `game/src/render/characters.rs`) *(не проверено cargo)*
+  - [ ] `GAME-RENDER-WORLD-1` (`src/game/render/world.ts` L1–570)
+
+---
+
+## Вопросы / неясности
+
+Закрыты (см. `CONTRACT.md`, раздел «Решения по Этапу 4»): версия Bevy, формат 3D, аудио, UI.
+
+Ранее заявленное «в среде нет `cargo`» оказалось неверным. После первого реального прогона `cargo` исправлены: нарушение dyn-совместимости `EngineRuntimeContext` (удалён неиспользуемый generic-метод `next_rng_from`), типы в `sim.rs`, устаревшие поля в тестовых фикстурах, фикстура Wind Shrine. Теперь `cargo build` и `cargo test -p roymed_core` проходят (107 тестов).
