@@ -69,7 +69,22 @@
   - [x] `SYS-ECONOMY-1` (`src/game/systems/economy.ts` L598–1039 + L1282–1329) *(не проверено cargo)*
   - [x] `SYS-WIND-SHRINE` (`src/game/systems/windShrine.ts` L1–448) *(не проверено cargo)*
   - [x] `SYS-ECONOMY-2` (`src/game/systems/economy.ts` L106–597) *(не проверено cargo)*
-  - [ ] `SYS-ECONOMY-3` (`src/game/systems/economy.ts` L1040–1281 + L1330–1383)
-  - [ ] Остальные `SYS-*` по `TASKS.md`
+  - [x] `SYS-ECONOMY-3` (`src/game/systems/economy.ts` L1040–1281 + L1330–1383) *(не проверено cargo)*
+  - [x] `SYS-COMBAT` (`src/game/systems/combat.ts` L1–188) *(не проверено cargo)*
+  - [x] `SYS-EVENTS-1`, `SYS-EVENTS-2` (`src/game/systems/events.ts` L1–640) *(не проверено cargo)*
+  - [x] `SYS-MINIGAMES` (`src/game/systems/minigames.ts` L1–359) *(не проверено cargo)*
+  - [x] `SYS-SAVE-1`, `SYS-SAVE-2` (`src/game/systems/save.ts` L1–1103) *(не проверено cargo)*
+  - [x] `CORE-LOGIC-FACADE` (`src/game/logic.ts` + `scripts/sim.ts`) *(не проверено cargo)*
 - [ ] Этап 3 (`SIM-*`) — детерминированная симуляция мира в порядке `TASKS.md`
+  - [x] `SIM-CTX` (`src/game/engine/EngineContext.ts` L1–123) *(не проверено cargo)*
+  - [x] `SIM-SPRINKLER` (`src/game/engine/SprinklerController.ts` L1–168) *(не проверено cargo)*
+  - [x] `SIM-TOKEN` (`src/game/engine/TokenController.ts` L1–597) *(не проверено cargo)*
+  - [x] `SIM-SWARM-1` (`src/game/engine/BeeSwarmController.ts` L1–520) *(не проверено cargo)*
+  - [x] `SIM-SWARM-2` (`src/game/engine/BeeSwarmController.ts` L521–1038) *(не проверено cargo)*
+  - [x] `SIM-MOBS-1` (`src/game/engine/MobBossController.ts` L1–600) *(не проверено cargo)*
+  - [x] `SIM-MOBS-2` (`src/game/engine/MobBossController.ts` L601–1204) *(не проверено cargo)*
+  - [x] `SIM-EVENTS-1` (`src/game/engine/WorldEventController.ts` L1–550) *(не проверено cargo)*
+  - [x] `SIM-EVENTS-2` (`src/game/engine/WorldEventController.ts` L551–1100) *(не проверено cargo)*
+  - [x] `SIM-EVENTS-3` (`src/game/engine/WorldEventController.ts` L1101–1652) *(не проверено cargo)*
+  - [ ] `SIM-ENGINE-1` (`src/game/engine.ts` L1–560)
 - [ ] Этап 4 (`GAME-*`) — презентация и 3D-рендер на Bevy (позже)

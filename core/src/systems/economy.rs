@@ -1,23 +1,31 @@
-//! Экономика экипировки, множителей пыльцы/атаки/крита, вместимости, инструментов и свинга (`src/game/systems/economy.ts`, части 1–2/3).
+//! Экономика экипировки, множителей пыльцы/атаки/крита, вместимости, конвертации, сбора пыльцы и бейджей (`src/game/systems/economy.ts`, части 1–3/3).
 
 use crate::catalog::GameCatalog;
 use crate::error::{CoreError, CoreResult};
 use crate::math::js_round;
 use crate::systems::amulets::get_amulet_bonuses;
-use crate::systems::badges::get_badge_bonuses;
-use crate::systems::beequips::get_beequip_hive_bonuses;
-use crate::systems::bees::{get_active_synergies, get_gifted_bonuses};
+use crate::systems::badges::{get_badge_bonuses, get_claimable_badges_count};
+use crate::systems::beequips::{get_bee_beequip_multipliers, get_beequip_hive_bonuses};
+use crate::systems::bees::{
+    get_active_synergies, get_egg_price, get_gifted_bonuses, get_hive_slot_cost,
+    get_tabby_love_multiplier,
+};
 use crate::systems::buffs::get_active_buff_stacks;
-use crate::systems::meta::get_mastery_rank_summary;
+use crate::systems::crafting::is_blender_ready;
+use crate::systems::items::get_item_count;
+use crate::systems::meta::{get_claimable_meta_milestones_count, get_mastery_rank_summary};
 use crate::systems::planters::{get_nectar_bonuses, get_planter_field_bonus_mult};
 use crate::systems::robo_challenge::{get_digital_drive_bonuses, get_robo_active_run_bonuses};
 use crate::systems::stickers::get_sticker_stack_bonuses;
 use crate::systems::wind_shrine::get_field_wind_bonus;
+use crate::systems::world::get_unlocked_fields;
 use crate::types::{
-    ActiveBuffs, BackpackDef, BackpackId, BeltId, BootsId, BuffId, EquipmentSetDef, FieldId,
-    GameSaveState, GuardId, MaskId, OwnedBee, PartialEquipmentBonuses, PollenColor,
+    ActiveBuffs, BackpackDef, BackpackId, BeeMutationKind, BeeSpeciesId, BeltId, BootsId, BuffId,
+    EquipmentSetDef, FieldId, GameSaveState, GuardId, ItemId, MaskId, OwnedBee,
+    PartialEquipmentBonuses, PlayerStatSummary, PollenByColor, PollenColor,
     PollenMultiplierBreakdown, PollenMultiplierCategoryId, PollenMultiplierCategorySummary,
-    PollenMultiplierPart, SprinklerDef, SprinklerId, SynergyId, ToolDef, ToolId, ToolZoneShape,
+    PollenMultiplierPart, SprinklerDef, SprinklerId, SynergyId, TabBadgeCounts, ToolDef, ToolId,
+    ToolZoneShape,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -58,6 +66,22 @@ pub struct TotalDefenseAndHp {
 pub struct CritStats {
     pub crit_chance: f64,
     pub crit_multiplier: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AddPollenResult {
+    pub state: GameSaveState,
+    pub added: f64,
+    pub overflow: f64,
+    pub is_full: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AddColoredPollenBatchResult {
+    pub state: GameSaveState,
+    pub added: f64,
+    pub added_by_color: PollenByColor,
+    pub is_full: bool,
 }
 
 /// Возвращает активные сеты экипировки для текущего снаряжения (1:1 `getActiveEquipmentSets`).
@@ -1532,6 +1556,388 @@ pub fn convert_pollen_amount(
     }
 }
 
+/// Скорость конвертации пыльцы в мёд у улья в единицах в секунду (1:1 `getConvertRatePerSec`).
+pub fn get_convert_rate_per_sec(
+    catalog: &GameCatalog,
+    state: &GameSaveState,
+    buffs: Option<&ActiveBuffs>,
+    now_sec: f64,
+) -> f64 {
+    let mut bee_convert_sum = 0.0;
+    for b in &state.bees {
+        let bee_base = catalog.constants.bee_convert_base
+            + (b.level.saturating_sub(1) as f64) * catalog.constants.bee_convert_per_level
+            + if b.species_id == BeeSpeciesId::Honey {
+                24.0
+            } else {
+                0.0
+            };
+        let mut_mult = match &b.mutation {
+            Some(m) if m.kind == BeeMutationKind::Convert => 1.0 + m.value_pct / 100.0,
+            _ => 1.0,
+        };
+        let bq_bee_mult = get_bee_beequip_multipliers(catalog, Some(state), &b.uid).convert_mult;
+        let tabby_mult = get_tabby_love_multiplier(catalog, b.species_id, Some(state));
+        bee_convert_sum += bee_base * mut_mult * bq_bee_mult * tabby_mult;
+    }
+
+    let swarm_synergy_bonus =
+        1.0 + (state.bees.len() as f64) * catalog.constants.bee_convert_swarm_bonus_per_bee;
+    let gifted = get_gifted_bonuses(&state.bees);
+    let nectar = get_nectar_bonuses(catalog, Some(state));
+    let bq = get_beequip_hive_bonuses(catalog, Some(state));
+    let badge = get_badge_bonuses(catalog, Some(state));
+    let amulet = get_amulet_bonuses(catalog, Some(state));
+    let stickers = get_sticker_stack_bonuses(catalog, Some(state));
+    let robo = get_robo_active_run_bonuses(catalog, Some(state));
+    let digital = get_digital_drive_bonuses(catalog, Some(state));
+    let mastery = get_mastery_rank_summary(catalog, Some(state))
+        .map(|m| m.bonuses)
+        .unwrap_or_default();
+    let gifted_honey_bonus = 1.0 + gifted.convert_rate_bonus + nectar.convert_bonus;
+
+    let honey_mark_stacks = get_active_buff_stacks(buffs, BuffId::HoneyMark, now_sec);
+    let seed_stacks = get_active_buff_stacks(buffs, BuffId::SeedBoost, now_sec);
+    let enzymes_stacks = get_active_buff_stacks(buffs, BuffId::EnzymesBoost, now_sec);
+    let festive_stacks = get_active_buff_stacks(buffs, BuffId::FestiveBlessing, now_sec);
+    let smoothie_stacks = get_active_buff_stacks(buffs, BuffId::SuperSmoothieBoost, now_sec);
+    let white_drive_stacks = get_active_buff_stacks(buffs, BuffId::WhiteDriveBoost, now_sec);
+
+    let mark_rate_mult = 1.0
+        + (honey_mark_stacks as f64)
+            * catalog.constants.honey_mark_convert_speed_per_stack
+            * (1.0 + gifted.mark_power_bonus)
+        + (seed_stacks as f64) * 0.25
+        + if enzymes_stacks > 0 { 0.25 } else { 0.0 }
+        + if festive_stacks > 0 { 1.0 } else { 0.0 }
+        + if smoothie_stacks > 0 { 0.4 } else { 0.0 }
+        + if white_drive_stacks > 0 { 0.25 } else { 0.0 };
+
+    let gear_convert_mult = 1.0
+        + get_equipment_bonuses(catalog, Some(state)).convert_bonus
+        + bq.convert_bonus
+        + badge.convert_bonus
+        + amulet.convert_bonus
+        + stickers.convert_bonus
+        + robo.convert_bonus
+        + digital.convert_bonus
+        + mastery.convert_bonus;
+
+    let base = (catalog.constants.base_convert_rate + bee_convert_sum) * swarm_synergy_bonus;
+    js_round(base * mark_rate_mult * gifted_honey_bonus * gear_convert_mult)
+}
+
+/// Доля мгновенной конвертации пыльцы заданного цвета (с капом `0.75`, 1:1 `getInstantConversionRatio`).
+pub fn get_instant_conversion_ratio(
+    catalog: &GameCatalog,
+    state: &GameSaveState,
+    color: PollenColor,
+    buffs: Option<&ActiveBuffs>,
+    now_sec: f64,
+    field_id: Option<FieldId>,
+    now_ms: u64,
+) -> f64 {
+    let gifted = get_gifted_bonuses(&state.bees);
+    let amulet = get_amulet_bonuses(catalog, Some(state));
+    let stickers = get_sticker_stack_bonuses(catalog, Some(state));
+    let digital = get_digital_drive_bonuses(catalog, Some(state));
+    let wind_bonus = field_id
+        .map(|fid| get_field_wind_bonus(catalog, Some(state), Some(fid), now_ms).instant_convert_bonus)
+        .unwrap_or(0.0);
+    let festive_stacks = get_active_buff_stacks(buffs, BuffId::FestiveBlessing, now_sec);
+    let color_bonus = match color {
+        PollenColor::White => gifted.white_instant_convert_bonus,
+        PollenColor::Blue => gifted.blue_instant_convert_bonus,
+        PollenColor::Red => gifted.red_instant_convert_bonus,
+    };
+    0.75_f64.min(
+        gifted.instant_convert_bonus
+            + color_bonus
+            + amulet.instant_convert_ratio
+            + stickers.instant_convert_ratio
+            + digital.instant_convert_ratio
+            + wind_bonus
+            + if festive_stacks > 0 { 0.15 } else { 0.0 },
+    )
+}
+
+/// Сводка боевых и экономических характеристик игрока для HUD и тестов (1:1 `getPlayerStatSummary`).
+pub fn get_player_stat_summary(
+    catalog: &GameCatalog,
+    state: &GameSaveState,
+    buffs: Option<&ActiveBuffs>,
+    now_sec: f64,
+    field_id: Option<FieldId>,
+    now_ms: u64,
+) -> PlayerStatSummary {
+    let total_def_hp = get_total_defense_and_hp_bonuses(catalog, Some(state));
+    let gifted = get_gifted_bonuses(&state.bees);
+    let haste_stacks = get_active_buff_stacks(buffs, BuffId::Haste, now_sec);
+    let oil_stacks = get_active_buff_stacks(buffs, BuffId::OilBoost, now_sec);
+    let smoothie_stacks = get_active_buff_stacks(buffs, BuffId::SuperSmoothieBoost, now_sec);
+    let glitched_drive_stacks =
+        get_active_buff_stacks(buffs, BuffId::GlitchedDriveBoost, now_sec);
+    let speed_mult = (1.0 + get_total_speed_bonus(catalog, Some(state)))
+        * (1.0
+            + (haste_stacks as f64) * catalog.constants.haste_player_speed_per_stack
+            + if oil_stacks > 0 { 0.2 } else { 0.0 }
+            + if smoothie_stacks > 0 { 0.15 } else { 0.0 }
+            + if glitched_drive_stacks > 0 { 0.2 } else { 0.0 })
+        * (1.0 + gifted.player_speed_bonus);
+    let crit = get_crit_stats(catalog, buffs, &state.bees, now_sec, Some(state));
+
+    // TS-QUIRK: getPlayerStatSummary вызывает getBackpackCapacity(state) без buffs и nowSec.
+    let capacity = get_backpack_capacity(catalog, state, None, 0.0);
+
+    PlayerStatSummary {
+        capacity,
+        convert_rate_per_sec: get_convert_rate_per_sec(catalog, state, buffs, now_sec),
+        gather_coeff: get_gather_coefficient(catalog, state),
+        white_mult: get_color_pollen_buff_multiplier(
+            catalog,
+            buffs,
+            PollenColor::White,
+            now_sec,
+            Some(state),
+            field_id,
+            now_ms,
+        ),
+        blue_mult: get_color_pollen_buff_multiplier(
+            catalog,
+            buffs,
+            PollenColor::Blue,
+            now_sec,
+            Some(state),
+            field_id,
+            now_ms,
+        ),
+        red_mult: get_color_pollen_buff_multiplier(
+            catalog,
+            buffs,
+            PollenColor::Red,
+            now_sec,
+            Some(state),
+            field_id,
+            now_ms,
+        ),
+        speed_mult,
+        attack_mult: get_swarm_attack_multiplier(catalog, buffs, &state.bees, now_sec, Some(state)),
+        defense_ratio: total_def_hp.defense_bonus,
+        max_hp: 100.0 + total_def_hp.max_hp_bonus,
+        crit_chance: crit.crit_chance,
+        crit_multiplier: crit.crit_multiplier,
+    }
+}
+
+/// Добавляет пыльцу одного цвета в рюкзак с учётом вместимости и переполнения (1:1 `addPollen`).
+pub fn add_pollen(
+    catalog: &GameCatalog,
+    state: &GameSaveState,
+    raw_pollen: f64,
+    color: PollenColor,
+    buffs: Option<&ActiveBuffs>,
+    now_sec: f64,
+) -> AddPollenResult {
+    let capacity = get_backpack_capacity(catalog, state, buffs, now_sec);
+    let clean_raw = 0.0_f64.max(raw_pollen);
+    let space_left = 0.0_f64.max(capacity - state.pollen);
+    if clean_raw <= 0.0 || space_left <= 0.0 {
+        return AddPollenResult {
+            state: state.clone(),
+            added: 0.0,
+            overflow: clean_raw,
+            is_full: state.pollen >= capacity,
+        };
+    }
+
+    let added = clean_raw.min(space_left);
+    let next_pollen = capacity.min(state.pollen + added);
+    let overflow = 0.0_f64.max(clean_raw - added);
+
+    let mut next_state = state.clone();
+    next_state.pollen = next_pollen;
+    next_state.stats.total_pollen = state.stats.total_pollen + added;
+    match color {
+        PollenColor::White => {
+            next_state.stats.pollen_by_color.white = state.stats.pollen_by_color.white + added;
+        }
+        PollenColor::Blue => {
+            next_state.stats.pollen_by_color.blue = state.stats.pollen_by_color.blue + added;
+        }
+        PollenColor::Red => {
+            next_state.stats.pollen_by_color.red = state.stats.pollen_by_color.red + added;
+        }
+    }
+
+    AddPollenResult {
+        state: next_state,
+        added,
+        overflow,
+        is_full: next_pollen >= capacity - 0.01,
+    }
+}
+
+/// Добавляет пакет разноцветной пыльцы в рюкзак, пропорционально урезая при нехватке места (1:1 `addColoredPollenBatch`).
+pub fn add_colored_pollen_batch(
+    catalog: &GameCatalog,
+    state: &GameSaveState,
+    batch: &PollenByColor,
+    buffs: Option<&ActiveBuffs>,
+    now_sec: f64,
+) -> AddColoredPollenBatchResult {
+    let w = 0.0_f64.max(batch.white);
+    let b = 0.0_f64.max(batch.blue);
+    let r = 0.0_f64.max(batch.red);
+    let raw_total = w + b + r;
+    let capacity = get_backpack_capacity(catalog, state, buffs, now_sec);
+    let space_left = 0.0_f64.max(capacity - state.pollen);
+
+    if raw_total <= 0.0 || space_left <= 0.0 {
+        return AddColoredPollenBatchResult {
+            state: state.clone(),
+            added: 0.0,
+            added_by_color: PollenByColor::default(),
+            is_full: state.pollen >= capacity,
+        };
+    }
+
+    let ratio = 1.0_f64.min(space_left / raw_total);
+    let add_w = w * ratio;
+    let add_b = b * ratio;
+    let add_r = r * ratio;
+    let added = add_w + add_b + add_r;
+    let next_pollen = capacity.min(state.pollen + added);
+
+    let mut next_state = state.clone();
+    next_state.pollen = next_pollen;
+    next_state.stats.total_pollen = state.stats.total_pollen + added;
+    next_state.stats.pollen_by_color = PollenByColor {
+        white: state.stats.pollen_by_color.white + add_w,
+        blue: state.stats.pollen_by_color.blue + add_b,
+        red: state.stats.pollen_by_color.red + add_r,
+    };
+
+    AddColoredPollenBatchResult {
+        state: next_state,
+        added,
+        added_by_color: PollenByColor {
+            white: add_w,
+            blue: add_b,
+            red: add_r,
+        },
+        is_full: next_pollen >= capacity - 0.01,
+    }
+}
+
+/// Счётчики уведомлений-бейджей на вкладках мастерской и HUD (1:1 `getTabBadgeCounts`).
+pub fn get_tab_badge_counts(catalog: &GameCatalog, state: &GameSaveState) -> TabBadgeCounts {
+    let can_buy_slot = state.hive_slots < catalog.constants.max_hive_slots
+        && state.honey >= get_hive_slot_cost(catalog, state.hive_slots);
+    let has_free_egg = state.egg_inventory.values().any(|&v| v > 0);
+    let can_hatch_in_empty_slot = (state.bees.len() as u32) < state.hive_slots
+        && (has_free_egg
+            || catalog
+                .bees
+                .eggs
+                .iter()
+                .any(|e| state.honey >= get_egg_price(catalog, state, e.id)));
+    let can_feed_bee = state.treats > 0
+        && state
+            .bees
+            .iter()
+            .any(|b| b.level < catalog.constants.max_bee_level);
+
+    let affordable_tools = catalog
+        .equipment
+        .tools
+        .iter()
+        .filter(|t| !state.unlocked_tools.contains(&t.id) && state.honey >= t.cost)
+        .count() as u32;
+    let affordable_backpacks = catalog
+        .equipment
+        .backpacks
+        .iter()
+        .filter(|b| !state.unlocked_backpacks.contains(&b.id) && state.honey >= b.cost)
+        .count() as u32;
+    let affordable_sprinklers = catalog
+        .equipment
+        .sprinklers
+        .iter()
+        .filter(|sp| !state.unlocked_sprinklers.contains(&sp.id) && state.honey >= sp.cost)
+        .count() as u32;
+
+    let unlocked_guards = state.unlocked_guards.as_deref().unwrap_or(&[]);
+    let affordable_gear = (catalog
+        .equipment
+        .masks
+        .iter()
+        .filter(|m| !state.unlocked_masks.contains(&m.id) && state.honey >= m.cost)
+        .count()
+        + catalog
+            .equipment
+            .boots
+            .iter()
+            .filter(|b| !state.unlocked_boots.contains(&b.id) && state.honey >= b.cost)
+            .count()
+        + catalog
+            .equipment
+            .belts
+            .iter()
+            .filter(|b| !state.unlocked_belts.contains(&b.id) && state.honey >= b.cost)
+            .count()
+        + catalog
+            .equipment
+            .guards
+            .iter()
+            .filter(|g| !unlocked_guards.contains(&g.id) && state.honey >= g.cost)
+            .count()) as u32;
+
+    let ready_planters = state
+        .planters
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .filter(|p| p.duration_sec > 0.0 && p.progress_sec >= p.duration_sec)
+        .count() as u32;
+    let ready_blender = if is_blender_ready(state.blender_queue.as_ref()) {
+        1
+    } else {
+        0
+    };
+
+    let new_locations = get_unlocked_fields(catalog, state)
+        .into_iter()
+        .filter(|f| !state.seen_fields.contains(&f.id))
+        .count() as u32;
+
+    let claimable_badges = get_claimable_badges_count(catalog, Some(state));
+    let claimable_milestones =
+        get_claimable_meta_milestones_count(catalog, Some(state)).unwrap_or(0) as u32;
+    let full_with_converter = if is_backpack_full(catalog, state, None, 0.0)
+        && get_item_count(catalog, state, ItemId::MicroConverter) > 0
+    {
+        1
+    } else {
+        0
+    };
+
+    TabBadgeCounts {
+        swarm: (if can_hatch_in_empty_slot { 1 } else { 0 })
+            + (if can_buy_slot { 1 } else { 0 })
+            + (if can_feed_bee { 1 } else { 0 }),
+        shop: affordable_tools
+            + affordable_backpacks
+            + affordable_sprinklers
+            + affordable_gear
+            + ready_planters
+            + ready_blender,
+        inventory: full_with_converter,
+        map: new_locations,
+        ranks: claimable_badges + claimable_milestones,
+        new_locations,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2084,5 +2490,173 @@ mod tests {
             Some(&crit_state),
         );
         assert!(full_crit.crit_chance <= cat.constants.crit_chance_cap + 1e-9);
+    }
+
+    #[test]
+    fn backpack_capacity_starts_at_200_and_stops_gathering_when_full() {
+        // Из `src/game/logic.test.ts` L315-337
+        let cat = global_catalog().expect("catalog");
+        let s = make_test_state();
+        assert_eq!(get_backpack_capacity(cat, &s, None, 0.0), 200.0);
+        assert!(!is_backpack_full(cat, &s, None, 0.0));
+
+        let r1 = add_pollen(cat, &s, 140.0, PollenColor::White, None, 0.0);
+        assert_eq!(r1.added, 140.0);
+        assert_eq!(r1.state.pollen, 140.0);
+        assert_eq!(r1.state.stats.pollen_by_color.white, 140.0);
+        assert!(!r1.is_full);
+
+        let r2 = add_pollen(cat, &r1.state, 100.0, PollenColor::Blue, None, 0.0);
+        assert_eq!(r2.added, 60.0);
+        assert_eq!(r2.overflow, 40.0);
+        assert_eq!(r2.state.pollen, 200.0);
+        assert_eq!(r2.state.stats.pollen_by_color.blue, 60.0);
+        assert!(r2.is_full);
+        assert!(is_backpack_full(cat, &r2.state, None, 0.0));
+
+        let r3 = add_pollen(cat, &r2.state, 50.0, PollenColor::Red, None, 0.0);
+        assert_eq!(r3.added, 0.0);
+        assert_eq!(r3.state.pollen, 200.0);
+    }
+
+    #[test]
+    fn colored_pollen_batch_tracks_white_blue_red_accurately_and_clamps_proportionally_at_capacity()
+    {
+        // Из `src/game/logic.test.ts` L339-349
+        let cat = global_catalog().expect("catalog");
+        let mut s = make_test_state();
+        s.pollen = 150.0;
+
+        let res = add_colored_pollen_batch(
+            cat,
+            &s,
+            &PollenByColor {
+                white: 40.0,
+                blue: 40.0,
+                red: 20.0,
+            },
+            None,
+            0.0,
+        );
+        assert_eq!(js_round(res.added), 50.0);
+        assert_eq!(js_round(res.added_by_color.white), 20.0);
+        assert_eq!(js_round(res.added_by_color.blue), 20.0);
+        assert_eq!(js_round(res.added_by_color.red), 10.0);
+        assert!(res.is_full);
+    }
+
+    #[test]
+    fn hive_conversion_rate_and_pollen_to_honey_conversion_scale_with_bees_and_honey_mark_stacks()
+    {
+        // Из `src/game/logic.test.ts` L391-413
+        let cat = global_catalog().expect("catalog");
+        let mut s = make_test_state();
+        s.pollen = 120.0;
+        s.honey = 5000.0;
+        s.bees.push(OwnedBee {
+            uid: "b-honey".to_string(),
+            species_id: BeeSpeciesId::Honey,
+            level: 1,
+            xp: Some(0.0),
+            hive_slot: Some(1),
+            gifted: None,
+            mutation: None,
+            radioactive: None,
+        });
+
+        let mut buffs = create_initial_active_buffs(cat);
+        buffs = apply_buff_stack(cat, &buffs, BuffId::HoneyMark, 10.0, None);
+        buffs = apply_buff_stack(cat, &buffs, BuffId::HoneyMark, 11.0, None);
+        assert_eq!(
+            crate::systems::buffs::get_active_buff_stacks(Some(&buffs), BuffId::HoneyMark, 12.0),
+            2
+        );
+        assert!(
+            get_convert_rate_per_sec(cat, &s, Some(&buffs), 12.0)
+                > get_convert_rate_per_sec(cat, &s, None, 0.0)
+        );
+
+        let conv = convert_pollen_amount(cat, &s, 50.0, Some(&buffs), 12.0);
+        assert_eq!(conv.pollen_used, 50.0);
+        assert!(conv.honey_gained >= 75.0);
+        assert_eq!(conv.state.pollen, 70.0);
+    }
+
+    #[test]
+    fn phase_5_stat_summary_convert_rate_and_tab_badges_update_with_gear() {
+        // Из `src/game/logic.test.ts` L828-890 (часть SYS-ECONOMY-3)
+        let cat = global_catalog().expect("catalog");
+        let base_s = make_test_state();
+        let base_convert = get_convert_rate_per_sec(cat, &base_s, None, 0.0);
+        let base_summary = get_player_stat_summary(cat, &base_s, None, 0.0, None, 10_000);
+
+        let mut s = base_s.clone();
+        s.honey = 1_000_000.0;
+        s = buy_or_equip_mask(cat, &s, MaskId::GummyMask).state;
+        s = buy_or_equip_boots(cat, &s, BootsId::CoconutClogs).state;
+        s = buy_or_equip_belt(cat, &s, BeltId::PetalBelt).state;
+
+        assert!(get_convert_rate_per_sec(cat, &s, None, 0.0) > base_convert);
+
+        let buffs = create_initial_active_buffs(cat);
+        let summary = get_player_stat_summary(cat, &s, Some(&buffs), 0.0, None, 10_000);
+        assert!(summary.speed_mult > base_summary.speed_mult);
+        assert!(summary.max_hp > 100.0);
+        assert!(summary.attack_mult > base_summary.attack_mult);
+        assert!(summary.white_mult > base_summary.white_mult);
+
+        let mut affordable_state = make_test_state();
+        affordable_state.honey = 25_000.0;
+        let affordable = get_tab_badge_counts(cat, &affordable_state);
+        assert!(affordable.shop > 0);
+    }
+
+    #[test]
+    fn get_backpack_capacity_is_backpack_full_add_pollen_and_add_colored_pollen_batch_agree_with_active_capacity_buffs(
+    ) {
+        // Из `src/game/logic.test.ts` L2770-2795
+        let cat = global_catalog().expect("catalog");
+        let s = make_test_state();
+        let base_cap = get_backpack_capacity(cat, &s, None, 0.0);
+        assert_eq!(base_cap, 200.0);
+
+        let mut buffs = create_initial_active_buffs(cat);
+        buffs = apply_buff_stack(cat, &buffs, BuffId::BlueDriveBoost, 10.0, None);
+        let buffed_cap = get_backpack_capacity(cat, &s, Some(&buffs), 10.0);
+        assert_eq!(buffed_cap, 250.0);
+
+        let mut near_base = s.clone();
+        near_base.pollen = 200.0;
+        assert!(is_backpack_full(cat, &near_base, None, 0.0));
+        assert!(!is_backpack_full(cat, &near_base, Some(&buffs), 10.0));
+
+        let batch_res = add_colored_pollen_batch(
+            cat,
+            &near_base,
+            &PollenByColor {
+                white: 30.0,
+                blue: 10.0,
+                red: 0.0,
+            },
+            Some(&buffs),
+            10.0,
+        );
+        assert_eq!(batch_res.added, 40.0);
+        assert_eq!(batch_res.state.pollen, 240.0);
+        assert!(!batch_res.is_full);
+
+        let single_res = add_pollen(
+            cat,
+            &batch_res.state,
+            20.0,
+            PollenColor::Blue,
+            Some(&buffs),
+            10.0,
+        );
+        assert_eq!(single_res.added, 10.0);
+        assert_eq!(single_res.overflow, 10.0);
+        assert_eq!(single_res.state.pollen, buffed_cap);
+        assert!(single_res.is_full);
+        assert!(is_backpack_full(cat, &single_res.state, Some(&buffs), 10.0));
     }
 }

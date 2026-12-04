@@ -24,6 +24,18 @@
 - `SYS-ECONOMY-1` *(не проверено cargo)*: создана первая часть `core/src/systems/economy.rs` (покупка/экипировка рюкзаков, инструментов, спринклеров, масок, ботинок, поясов и гвардов; активные сеты и `get_equipment_bonuses`, `get_backpack_capacity`, `is_backpack_full`, `is_point_in_tool_zone`, `get_gather_coefficient`, `compute_tool_swing_power`, `get_conversion_multiplier`, `add_direct_honey`, `convert_pollen_amount`) с привязанными тестами из `logic.test.ts` L351–389, L681–697, L822–875, L2672–2698.
 - `SYS-WIND-SHRINE` *(не проверено cargo)*: портирован `src/game/systems/windShrine.ts` (L1–448) в `core/src/systems/wind_shrine.rs` (инициализация, открытие по пчёлам, кулдаун, титулы благосклонности, шанс приручения Windy Bee, ветры полей и их список для HUD, пожертвования с лутом/стикерами/ветрами и размещением Windy Bee) + юнит-тесты.
 - `SYS-ECONOMY-2` *(не проверено cargo)*: дополнен `core/src/systems/economy.rs` (суммарная защита/HP, скорость, детализация множителей пыльцы по 3 категориям с капами и soft-cap убывающей доходностью `get_pollen_multiplier_breakdown`, множитель цвета `get_color_pollen_buff_multiplier`, атака роя `get_swarm_attack_multiplier`, шанс и множитель крита `get_crit_stats`) с привязанными тестами из `logic.test.ts` L523–542, L1293–1298, L1891–1896, L3101–3170 и L3203–3221.
+- `SYS-ECONOMY-3` *(не проверено cargo)*: завершён `core/src/systems/economy.rs` (`get_convert_rate_per_sec`, `get_instant_conversion_ratio`, `get_player_stat_summary`, `add_pollen`, `add_colored_pollen_batch`, `get_tab_badge_counts`) с привязанными тестами из `logic.test.ts` L315–350, L391–413, L828–890 и L2770–2795.
+- `SYS-COMBAT` *(не проверено cargo)*: портирован `src/game/systems/combat.ts` (L1–188) в `core/src/systems/combat.rs` (`get_progress_power`, `get_mob_level`, `get_boss_dynamic_level`, `get_scaled_mob_stats`, `get_scaled_boss_max_hp`, `get_boss_phase`, `compute_boss_strike_damage`, `compute_lead_aim_target`, `compute_boss_rewards`, `pick_rogue_field`, `apply_boss_defeat_rewards`) с привязанными тестами из `logic.test.ts` L1114–1143, L2828–2844 и L2846–2894.
+- `SYS-EVENTS-1`, `SYS-EVENTS-2` *(не проверено cargo)*: портирован `src/game/systems/events.ts` (L1–640) в `core/src/systems/events.rs` (ростки Sprouts, Honey Storm, Stick Bug, Meteor Shower, Gumdrop Rain и статус расписания `get_scheduled_events_status`) с привязанными тестами из `logic.test.ts` L1447–1523 и L2208–2284.
+- `SYS-MINIGAMES` *(не проверено cargo)*: портирован `src/game/systems/minigames.ts` (L1–359) в `core/src/systems/minigames.rs` (Memory Match 3 тиров и Ant Challenge) с привязанными тестами из `logic.test.ts` L2286–2378.
+- `SYS-SAVE-1`, `SYS-SAVE-2` *(не проверено cargo)*: портирован `src/game/systems/save.ts` (L1–1103) в `core/src/systems/save.rs` (`SAVE_VERSION = 10`, ключи хранилища v3–v10, `create_initial_save_state`, `serialize_save_state`, санитайзеры всех подсистем, `deserialize_save_state` с миграциями v3→v10 и `tunnel_bear -> tunnel_golem`, `import_save_state_from_text`) с привязанными тестами из `logic.test.ts` L744–820, L891–900, L1017–1083, L1144–1156, L1524–1549, L1714–1740, L1897–1901, L1982–2015, L2379–2400, L2534–2543, L2725–2735 и L2756–2768.
+- `CORE-LOGIC-FACADE` *(не проверено cargo)*: создан фасад `core/src/logic.rs` (`pub use crate::systems::<module>::*;` для всех 20 систем, 1:1 `src/game/logic.ts`) и детерминированный симулятор экономики `core/src/sim.rs` (порт `scripts/sim.ts`: `Mulberry32`, `estimate_tool_area_px2`, `estimate_field_economy`, `run_economy_simulation`) с привязанным интеграционным тестом из `logic.test.ts` L3229–3353; подключено в `core/src/lib.rs`.
+- `SIM-CTX` *(не проверено cargo)*: создан слой контекста симуляции `core/src/engine/{mod.rs, entities.rs, ctx.rs}` (чистые сущности мира из `src/game/render/types.ts` без Canvas2D/DOM, контракт `EngineRuntimeContext`, очередь событий `SimEvent`/`SimSound`, боевая ссылка `WorldCombatTarget`/`WorldCombatTargetKind`, канонический сбор цветка `harvest_flower_entity`/`mark_flower_harvested_entity` + юнит-тесты); подключено в `core/src/lib.rs`.
+- `SIM-SPRINKLER` *(не проверено cargo)*: портирован `src/game/engine/SprinklerController.ts` (L1–168) в `core/src/engine/sprinkler.rs` (`SprinklerController`: `clear`, `get_regrow_boost_at`, `place_sprinkler`, `update`) + юнит-тесты; реэкспортирован в `core/src/engine/mod.rs`.
+- `SIM-TOKEN` *(не проверено cargo)*: портирован `src/game/engine/TokenController.ts` (L1–598) в `core/src/engine/token.rs` (`TokenController`: `clear`, `spawn_near_player`, `update`, `collect_tokens_in_radius`, `activate_token` для всех 19 `AbilityKind` с каноническим сбором цветов, уроном мобам/боссам/робо-мобам и рекурсивным притягиванием для `Tornado`) + юнит-тесты; реэкспортирован в `core/src/engine/mod.rs`.
+- `SIM-SWARM-1`, `SIM-SWARM-2` *(не проверено cargo)*: портирован `src/game/engine/BeeSwarmController.ts` (L1–1038) и `get_hive_cell_world_position` (`src/game/render/characters.ts` L1393–1412) в `core/src/engine/swarm.rs` (`BeeSwarmController`: `init_from_save`, `sync_bees`, `reset_positions_near`, `update`, выбор цветка с учётом спрэда/цвета/редкости, конвертация у улья, боевые атаки/рывки, статика `Shocked`, сплэш `Bomber`/`Rascal`, синергии `ChainExplosion`/`StormHaste`/`GoldenAlchemy`) + юнит-тесты; реэкспортирован в `core/src/engine/mod.rs`.
+- `SIM-MOBS-1`, `SIM-MOBS-2` *(не проверено cargo)*: портирован `src/game/engine/MobBossController.ts` (L1–1204) в `core/src/engine/mobs.rs` (`MobBossController`: инициализация мобов, боссов и пула 12 телеграфов, бродячие шипы и пробуждение Vicious Bee, ИИ-состояния `Patrol -> Chase -> Telegraph -> Dash -> Recover`, упреждающее прицеливание и паттерны всех боссов/мобов, урон/нокаут игрока, лут/стикеры/амулеты за убийство мобов и боссов) + юнит-тесты; реэкспортирован в `core/src/engine/mod.rs`.
+- `SIM-EVENTS-1`, `SIM-EVENTS-2`, `SIM-EVENTS-3` *(не проверено cargo)*: портирован `src/game/engine/WorldEventController.ts` (L1–1652) в `core/src/engine/world_events.rs` (`WorldEventController`, `AntChallengeWorldState`: ростки Sprouts и Magic Bean, Honey Storm и золотые капли, Stick Bug с тотемами-щитами и масштабированием волн, Meteor Shower, Gumdrop Rain, Robo Challenge раунды/мобы/модули, Ant Challenge волны и финиш) + 5 юнит-тестов; реэкспортирован в `core/src/engine/mod.rs`.
 
 ### Добавленные `pub`-сигнатуры
 - `scripts/export_catalogs.ts`:
@@ -308,8 +320,125 @@
   - `pub fn get_swarm_attack_multiplier(catalog: &GameCatalog, buffs: Option<&ActiveBuffs>, bees: &[OwnedBee], now_sec: f64, state: Option<&GameSaveState>) -> f64`
   - `pub fn get_crit_stats(catalog: &GameCatalog, buffs: Option<&ActiveBuffs>, bees: &[OwnedBee], now_sec: f64, state: Option<&GameSaveState>) -> CritStats`
 
+- `core/src/systems/economy.rs` (`SYS-ECONOMY-3`):
+  - `pub struct AddPollenResult`, `pub struct AddColoredPollenBatchResult`
+  - `pub fn get_convert_rate_per_sec(catalog: &GameCatalog, state: &GameSaveState, buffs: Option<&ActiveBuffs>, now_sec: f64) -> f64`
+  - `pub fn get_instant_conversion_ratio(catalog: &GameCatalog, state: &GameSaveState, field_id: Option<FieldId>, now_ms: u64) -> f64`
+  - `pub fn get_player_stat_summary(catalog: &GameCatalog, state: &GameSaveState, buffs: Option<&ActiveBuffs>, now_sec: f64) -> PlayerStatSummary`
+  - `pub fn add_pollen(catalog: &GameCatalog, state: &GameSaveState, amount: f64, color: PollenColor, buffs: Option<&ActiveBuffs>, now_sec: f64) -> AddPollenResult`
+  - `pub fn add_colored_pollen_batch(catalog: &GameCatalog, state: &GameSaveState, by_color: PollenByColor, buffs: Option<&ActiveBuffs>, now_sec: f64) -> AddColoredPollenBatchResult`
+  - `pub fn get_tab_badge_counts(catalog: &GameCatalog, state: &GameSaveState) -> TabBadgeCounts`
+
+- `core/src/systems/combat.rs` (`SYS-COMBAT`):
+  - `pub struct ScaledMobStats`, `pub struct ComputedBossRewards`, `pub struct ApplyBossDefeatResult`
+  - `pub fn get_progress_power(catalog: &GameCatalog, state: &GameSaveState) -> f64`
+  - `pub fn get_mob_level(catalog: &GameCatalog, state: &GameSaveState, base_difficulty: f64) -> u32`
+  - `pub fn get_boss_dynamic_level(catalog: &GameCatalog, state: &GameSaveState, kind: BossKind, base_difficulty: f64) -> u32`
+  - `pub fn get_scaled_mob_stats(def: &MobDef, level: u32) -> ScaledMobStats`
+  - `pub fn get_scaled_boss_max_hp(base_hp: f64, level: u32) -> f64`
+  - `pub fn get_boss_phase(hp: f64, max_hp: f64) -> u8`
+  - `pub fn compute_boss_strike_damage(base_damage: f64, phase: u8, phase2_mult: f64) -> f64`
+  - `pub fn compute_lead_aim_target(shooter: WorldPoint, target: WorldPoint, target_vel: WorldPoint, projectile_speed: f64, max_lead_sec: f64) -> WorldPoint`
+  - `pub fn compute_boss_rewards(def: &BossDef, level: u32) -> ComputedBossRewards`
+  - `pub fn pick_rogue_field<'a>(catalog: &'a GameCatalog, state: &GameSaveState, preferred_field_ids: &[FieldId], rng_val: f64) -> CoreResult<&'a FieldDef>`
+  - `pub fn apply_boss_defeat_rewards(catalog: &GameCatalog, state: &GameSaveState, def: &BossDef, level: u32, now_ms: u64) -> ApplyBossDefeatResult`
+
+- `core/src/systems/events.rs` (`SYS-EVENTS-1`, `SYS-EVENTS-2`):
+  - `pub struct SproutItemDrop`, `pub struct SproutRewardSummary`, `pub struct StickBugRewardSummary`, `pub struct ApplyStickBugResult`, `pub enum EventStartFailReason`, `pub struct EventCheckResult`, `pub struct EventStartResult`, `pub struct MeteorDropReward`, `pub struct GumdropDropReward`, `pub struct ActiveWorldEventFlags`
+  - `pub fn roll_sprout_tier<'a>(catalog: &'a GameCatalog, rng_override: Option<f64>, special_weight_mult: f64, rng: &mut impl RngExt) -> CoreResult<&'a SproutTierDef>`
+  - `pub fn compute_sprout_pollen_target(catalog: &GameCatalog, field: &FieldDef, tier_id: SproutTierId) -> CoreResult<f64>`
+  - `pub fn compute_sprout_rewards(catalog: &GameCatalog, tier_id: SproutTierId, field: &FieldDef, rng_override: Option<f64>, rng: &mut impl RngExt) -> CoreResult<SproutRewardSummary>`
+  - `pub fn apply_sprout_rewards(catalog: &GameCatalog, state: &GameSaveState, summary: &SproutRewardSummary, now_ms: u64) -> GameSaveState`
+  - `pub fn pick_sprout_field<'a>(catalog: &'a GameCatalog, state: &GameSaveState, rng_override: Option<f64>, rng: &mut impl RngExt) -> CoreResult<&'a FieldDef>`
+  - `pub fn get_honeystorm_cooldown_remaining_sec(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> f64`
+  - `pub fn can_start_honeystorm(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> EventCheckResult`
+  - `pub fn start_honeystorm_save(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> EventStartResult`
+  - `pub fn get_stick_bug_cooldown_remaining_sec(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> f64`
+  - `pub fn can_start_stick_bug(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> EventCheckResult`
+  - `pub fn start_stick_bug_save(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> EventStartResult`
+  - `pub fn compute_stick_bug_max_hp(catalog: &GameCatalog, bee_count: usize) -> f64`
+  - `pub fn compute_stick_bug_rewards(damage: f64, prev_best: f64, rng_override: Option<f64>, rng: &mut impl RngExt) -> StickBugRewardSummary`
+  - `pub fn apply_stick_bug_rewards(catalog: &GameCatalog, state: &GameSaveState, damage: f64, now_ms: u64, rng_override: Option<f64>, rng: &mut impl RngExt) -> ApplyStickBugResult`
+  - `pub fn has_mythic_or_greater_event_access(catalog: &GameCatalog, state: &GameSaveState) -> bool`
+  - `pub fn get_meteor_shower_cooldown_remaining_sec(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> f64`
+  - `pub fn can_start_meteor_shower(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> EventCheckResult`
+  - `pub fn start_meteor_shower_save(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> EventStartResult`
+  - `pub fn compute_meteor_drop_reward(bee_count: usize, rng_override: Option<f64>, rng: &mut impl RngExt) -> MeteorDropReward`
+  - `pub fn get_gumdrop_rain_cooldown_remaining_sec(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> f64`
+  - `pub fn can_start_gumdrop_rain(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> EventCheckResult`
+  - `pub fn start_gumdrop_rain_save(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> EventStartResult`
+  - `pub fn compute_gumdrop_drop_reward(rng_override: Option<f64>, rng: &mut impl RngExt) -> GumdropDropReward`
+  - `pub fn get_scheduled_events_status(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64, active_flags: &ActiveWorldEventFlags) -> Vec<ScheduledEventStatus>`
+
+- `core/src/systems/minigames.rs` (`SYS-MINIGAMES`):
+  - `pub struct AntChallengeItemDrop`, `pub struct AntChallengeRewardSummary`, `pub enum MemoryMatchPlayFailReason`, `pub struct MemoryMatchCheckResult`, `pub struct StartMemoryMatchResult`, `pub struct ClaimFreeAntPassResult`, `pub enum AntPassPayment`, `pub enum BuyAntPassFailReason`, `pub struct BuyAntPassResult`, `pub enum AntStartFailReason`, `pub struct CanStartAntResult`, `pub struct StartAntChallengeResult`, `pub struct ApplyAntRewardsResult`
+  - `pub fn get_memory_match_cooldown_remaining_sec(catalog: &GameCatalog, state: &GameSaveState, tier_id: MemoryMatchTierId, now_ms: u64) -> CoreResult<f64>`
+  - `pub fn can_play_memory_match(catalog: &GameCatalog, state: &GameSaveState, tier_id: MemoryMatchTierId, now_ms: u64) -> CoreResult<MemoryMatchCheckResult>`
+  - `pub fn create_memory_match_board_with_sampler<F: FnMut() -> f64>(catalog: &GameCatalog, tier_id: MemoryMatchTierId, rng_fn: F) -> CoreResult<Vec<MemoryMatchCard>>`
+  - `pub fn create_memory_match_board(catalog: &GameCatalog, tier_id: MemoryMatchTierId, rng: &mut impl RngExt) -> CoreResult<Vec<MemoryMatchCard>>`
+  - `pub fn start_memory_match_session_with_sampler<F: FnMut() -> f64>(catalog: &GameCatalog, state: &GameSaveState, tier_id: MemoryMatchTierId, now_ms: u64, rng_fn: F) -> CoreResult<StartMemoryMatchResult>`
+  - `pub fn start_memory_match_session(catalog: &GameCatalog, state: &GameSaveState, tier_id: MemoryMatchTierId, now_ms: u64, rng: &mut impl RngExt) -> CoreResult<StartMemoryMatchResult>`
+  - `pub fn apply_memory_match_completion(catalog: &GameCatalog, state: &GameSaveState, collected_rewards: &[MemoryMatchRewardDef]) -> GameSaveState`
+  - `pub fn get_ant_pass_free_cooldown_remaining_sec(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> f64`
+  - `pub fn claim_free_ant_pass(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> ClaimFreeAntPassResult`
+  - `pub fn buy_ant_pass(catalog: &GameCatalog, state: &GameSaveState, payment: AntPassPayment) -> BuyAntPassResult`
+  - `pub fn can_start_ant_challenge(catalog: &GameCatalog, state: &GameSaveState) -> CanStartAntResult`
+  - `pub fn start_ant_challenge_save(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> StartAntChallengeResult`
+  - `pub fn get_ant_rank_label(score: u32) -> &'static str`
+  - `pub fn compute_ant_challenge_rewards(score: u32, prev_best: f64, rng_override: Option<f64>, rng: &mut impl RngExt) -> AntChallengeRewardSummary`
+  - `pub fn apply_ant_challenge_rewards(catalog: &GameCatalog, state: &GameSaveState, score: f64, now_ms: u64, rng_override: Option<f64>, rng: &mut impl RngExt) -> ApplyAntRewardsResult`
+
+- `core/src/systems/save.rs` (`SYS-SAVE-1`, `SYS-SAVE-2`):
+  - `pub const SAVE_VERSION: u32 = 10`
+  - `pub const SAVE_STORAGE_KEY: &str = "roy_i_med_save_v10"`
+  - `pub const LEGACY_SAVE_STORAGE_KEY_V9: &str` .. `LEGACY_SAVE_STORAGE_KEY_V3: &str`
+  - `pub struct ImportSaveResult`
+  - `pub fn create_initial_save_state(catalog: &GameCatalog, now_ms: u64) -> GameSaveState`
+  - `pub fn serialize_save_state(catalog: &GameCatalog, state: &GameSaveState, now_ms: u64) -> CoreResult<String>`
+  - `pub fn sanitize_planters(catalog: &GameCatalog, raw: Option<&serde_json::Value>) -> Vec<PlanterSaveEntry>`
+  - `pub fn sanitize_nectars(raw: Option<&serde_json::Value>) -> NectarLevelsSave`
+  - `pub fn sanitize_events(raw: Option<&serde_json::Value>) -> WorldEventsSaveState`
+  - `pub fn sanitize_beequips(catalog: &GameCatalog, raw: Option<&serde_json::Value>) -> Vec<BeequipSaveEntry>`
+  - `pub fn sanitize_hotbar_slots(catalog: &GameCatalog, raw: Option<&serde_json::Value>) -> Vec<HotbarAssignableId>`
+  - `pub fn sanitize_blender_queue(catalog: &GameCatalog, raw: Option<&serde_json::Value>) -> Option<BlenderJob>`
+  - `pub fn sanitize_achievements(raw: Option<&serde_json::Value>) -> AchievementSaveState`
+  - `pub fn sanitize_amulets(catalog: &GameCatalog, raw: Option<&serde_json::Value>) -> AmuletSaveState`
+  - `pub fn sanitize_purchased_event_bees(catalog: &GameCatalog, raw: Option<&serde_json::Value>, bees: &[OwnedBee]) -> Vec<BeeSpeciesId>`
+  - `pub fn sanitize_robo_run_state(catalog: &GameCatalog, raw: Option<&serde_json::Value>) -> Option<RoboRunState>`
+  - `pub fn sanitize_robo_challenge(catalog: &GameCatalog, raw: Option<&serde_json::Value>) -> RoboChallengeSaveState`
+  - `pub fn sanitize_stickers(catalog: &GameCatalog, raw: Option<&serde_json::Value>) -> StickerSaveState`
+  - `pub fn sanitize_wind_shrine(catalog: &GameCatalog, raw: Option<&serde_json::Value>) -> WindShrineSaveState`
+  - `pub fn deserialize_save_state(catalog: &GameCatalog, raw: Option<&str>) -> GameSaveState`
+  - `pub fn import_save_state_from_text(catalog: &GameCatalog, raw_text: &str) -> ImportSaveResult`
+- `core/src/logic.rs` (`roymed_core::logic`):
+  - реэкспорт `pub use crate::systems::<mod>::*;` для всех 20 модулей логики (`amulets`, `badges`, `beequips`, `bees`, `buffs`, `combat`, `crafting`, `economy`, `events`, `format`, `items`, `meta`, `minigames`, `planters`, `realtime`, `robo_challenge`, `save`, `stickers`, `wind_shrine`, `world`)
+- `core/src/sim.rs` (`roymed_core::sim`, ключевые типы и функции реэкспортированы в `roymed_core`):
+  - `pub const CHUNK_SIZE: f64 = 360.0`, `pub const FLOWERS_GRID: u32 = 10`
+  - `pub struct FieldEconomyEstimate`, `pub struct MilestoneRecord`, `pub struct SimStepMetrics`, `pub struct SimulationResult`, `pub struct Mulberry32`
+  - `pub fn estimate_tool_area_px2(tool: &ToolDef) -> f64`
+  - `pub fn estimate_field_economy(catalog: &GameCatalog, state: &GameSaveState, field: &FieldDef, steady_buffs: Option<&ActiveBuffs>) -> CoreResult<FieldEconomyEstimate>`
+  - `pub fn run_economy_simulation(catalog: &GameCatalog, seed: Option<u32>, max_sim_sec: Option<f64>) -> CoreResult<SimulationResult>`
+- `core/src/engine/{mod.rs, entities.rs, ctx.rs}` (`roymed_core::engine`, `SIM-CTX`):
+  - сущности: `FloatGroupKey`, `FlowerEntity`, `AbilityTokenEntity`, `BeeState`, `BeeConvertPhase`, `BeeActor`, `CombatAiState`, `MobPatternKind`, `MobEntity`, `RoboMobEntity`, `BossEntity`, `FieldStingerEntity`, `TelegraphShape`, `TelegraphStrike`, `ActiveSproutEntity`, `HoneyDropEntity`, `StickTotemEntity`, `StickBugEntity`, `MeteorDropEntity`, `GumdropDropEntity`, `AntChallengeMobEntity`
+  - события и контекст: `SimAbilitySound`, `SimSound`, `SimEvent`, `WorldCombatTargetKind`, `WorldCombatTarget`, `EngineRuntimeContext` (включая `mutate_save_with_env`)
+  - `pub fn harvest_flower_entity(...) -> f64`, `pub fn mark_flower_harvested_entity(...)`, `pub fn resolve_layer_break(layer_break: Option<u32>) -> u32`
+- `core/src/engine/sprinkler.rs` (`roymed_core::engine::sprinkler`, `SIM-SPRINKLER`):
+  - `pub struct SprinklerController` (`new`, `clear`, `get_regrow_boost_at`, `place_sprinkler`, `update`)
+- `core/src/engine/token.rs` (`roymed_core::engine::token`, `SIM-TOKEN`):
+  - `pub struct TokenController` (`new`, `clear`, `spawn_near_player`, `update`, `collect_tokens_in_radius`, `activate_token`)
+- `core/src/engine/swarm.rs` (`roymed_core::engine::swarm`, `SIM-SWARM-1`, `SIM-SWARM-2`):
+  - `pub fn get_hive_cell_world_position(catalog: &GameCatalog, slot_index: usize) -> WorldPoint`
+  - `pub struct BeeSwarmController` (`new`, `init_from_save`, `sync_bees`, `reset_positions_near`, `update`)
+
+- `core/src/engine/mobs.rs` (`roymed_core::engine::mobs`, `SIM-MOBS-1`, `SIM-MOBS-2`):
+  - `pub type RogueHintSnapshot = HudRogueHint`
+  - `pub struct MobBossController` (`new`, `init`, `reset_player_hp`, `get_nearest_alive_boss`, `get_rogue_hint`, `check_stinger_interact`, `update`, `damage_player`, `damage_mob_by_id`, `damage_mob_at`, `damage_boss_by_kind`, `damage_boss_at`)
+- `core/src/engine/world_events.rs` (`roymed_core::engine::world_events`, `SIM-EVENTS-1`, `SIM-EVENTS-2`, `SIM-EVENTS-3`):
+  - `pub struct AntChallengeWorldState { pub active: bool, pub field_id: FieldId, pub wave: u32, pub score: u32, pub remaining_sec: f64 }`
+  - `pub struct WorldEventController` (`new`, `clear`, `plant_magic_bean`, `on_field_pollen_gathered`, `start_honeystorm`, `start_stick_bug`, `damage_stick_totem_by_id`, `damage_stick_bug`, `damage_stick_target`, `update`, `damage_robo_mob_by_id`, `start_robo_challenge`, `buy_robo_upgrade`, `skip_robo_upgrade`, `reroll_robo_upgrades`, `abandon_robo_challenge`, `start_meteor_shower`, `start_gumdrop_rain`, `start_ant_challenge`, `damage_ant_mob_by_id`, `damage_ant_target`, `handle_player_defeat_in_challenge`)
+
 ## В работе
-- `SYS-ECONOMY-3` (Этап 2)
+- `SIM-ENGINE-1` (Этап 3)
 
 ## Решения
 - В `core/data/catalog/*.json` выгружаются только канонические данные; производные индексные словари (`*_BY_ID`, `BEE_SPECIES` как map, `REGULAR_BEE_SPECIES_LIST`, `EVENT_BEE_SPECIES_LIST`) намеренно исключены и будут строиться в `CAT-RUST` из массивов (для `BEE_SPECIES` сохранён упорядоченный массив `BEE_SPECIES_LIST`).
@@ -344,3 +473,14 @@
 - В `SYS-ECONOMY-1` для устранения циклической зависимости с `SYS-WIND-SHRINE` функции `get_active_equipment_sets`, `get_equipment_bonuses` и `get_conversion_multiplier` включены сразу в первую часть `economy.rs`; для `get_equipment_bonuses` выделена структура `EquipmentBonusesSummary` (9 полей `EquipmentBonuses` + `max_hp_bonus`), а `get_backpack`/`get_tool` возвращают `CoreResult`.
 - В `SYS-WIND-SHRINE` `donate_to_wind_shrine` принимает `Option<f64>` для детерминированных тестов наряду с `&mut impl RngExt` и явный `now_ms: u64`; `get_active_field_winds_list` возвращает `Vec<HudActiveFieldWind>`.
 - В `SYS-ECONOMY-2` функции `get_pollen_multiplier_breakdown` и `get_color_pollen_buff_multiplier` принимают явный `now_ms: u64` вместо `Date.now()`; для возвращаемых структур добавлены `TotalDefenseAndHp` и `CritStats`.
+- В `SYS-ECONOMY-3` `add_colored_pollen_batch` принимает типизированный `PollenByColor` (вместо `Partial<PollenByColor>`), а `get_player_stat_summary` вызывает `get_backpack_capacity(..., None, 0.0)` 1:1 с TS (помечено `// TS-QUIRK`).
+- В `SYS-COMBAT` `pick_rogue_field` возвращает `CoreResult<&FieldDef>` (защита от пустого каталога), а `apply_boss_defeat_rewards` принимает явный `now_ms: u64`.
+- В `SYS-EVENTS` для детерминированных тестов добавлен `Option<f64>` + `&mut impl RngExt`, явный `now_ms: u64`, enum `EventStartFailReason`, а состояние активных событий для `get_scheduled_events_status` передаётся через `ActiveWorldEventFlags`.
+- В `SYS-MINIGAMES` добавлены `*_with_sampler` варианты для `create_memory_match_board` и `start_memory_match_session` (для LCG-тестов на замыканиях), enum `AntPassPayment` (`Honey | Tickets`), а `apply_ant_challenge_rewards` принимает `Option<f64>` + `&mut impl RngExt` и `now_ms: u64`.
+- В `SYS-SAVE` `create_initial_save_state` и `serialize_save_state` принимают явный `now_ms: u64`, `serialize_save_state` возвращает `CoreResult<String>`, а `deserialize_save_state` разбирает вход через `serde_json::Value` для толерантной 1:1 санитизации произвольных/битых JSON-полей без падения всей десериализации.
+- В `CORE-LOGIC-FACADE` `estimate_field_economy` и `run_economy_simulation` возвращают `CoreResult<...>`; `Mulberry32` оформлен как структура с методом `next_f64(&mut self)`; в `build_steady_state_buffs` выделен маппинг `AbilityKind -> Option<BuffId>` для не-мгновенных баффов из `TOKEN_META`.
+- В `SIM-CTX` вместо прямых вызовов Canvas2D/`AudioContext` контроллеры эмитят типизированные события `SimEvent`/`SimSound`; вместо callback `applyDamage` в `WorldCombatTarget` используется `WorldCombatTargetKind`; изменение состояния цветков и нанесение урона по ID/виду выполняется через методы `EngineRuntimeContext` без конфликтов заимствования.
+- В `SIM-SPRINKLER` для `PlacedSprinkler.id` вместо `Date.now() + Math.random()` используются детерминированные `ctx.now_ms()` и `ctx.random_f64()`; `EngineRuntimeContext` дополнен `mutate_save_with_env` для доступа к `catalog`, `buffs` и `elapsed_sec` внутри апдейтера сейва без клонирования каталога.
+- В `SIM-TOKEN` и `SIM-SWARM` все вызовы `Math.random()` заменены на `ctx.random_f64()`, сбор цветов в `TokenController::collect_flowers` принимает `CollectFlowersOptions`, а перекрёстный вызов `ctx.mutate_save_with_env` заменяет прямые замыкания `setSaveState` без захвата ссылок на каталог/баффы.
+- В `SIM-MOBS` `MobBossController::get_nearest_alive_boss` и `get_rogue_hint` принимают `&GameCatalog`, `init` принимает `ctx: &mut dyn EngineRuntimeContext` для детерминированных фаз, а `damage_mob_by_id` / `damage_boss_by_kind` работают по ID/виду сущности вместо прямой мутабельной ссылки; генерация дропа амулетов передаёт предсэмплированные `ctx.random_f64()` в `roll_boss_amulet_drop`.
+- В `SIM-EVENTS` методы прямого урона по сущностям (`damageStickTotemDirect`, `damageStickBugDirect`, `damageRoboMob`, `damageAntMobDirect`) переведены на идентификаторы (`damage_stick_totem_by_id`, `damage_stick_bug`, `damage_robo_mob_by_id`, `damage_ant_mob_by_id`) для исключения алиасинга; все `Math.random()`/`Date.now()` заменены на `ctx.random_f64()`/`ctx.now_ms()`, а палитра гамдропов `GUMDROP_PALETTE` зафиксирована 1:1 с `THEME.effects.gumdropPalette`.

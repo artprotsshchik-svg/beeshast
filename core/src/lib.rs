@@ -2,9 +2,12 @@
 //! Модули логики, типов, каталогов и симуляции добавляются инкрементально по `migration/TASKS.md`.
 
 pub mod catalog;
+pub mod engine;
 pub mod error;
+pub mod logic;
 pub mod math;
 pub mod random;
+pub mod sim;
 pub mod systems;
 pub mod types;
 
@@ -12,6 +15,10 @@ pub use catalog::{global_catalog, GameCatalog};
 pub use error::{CoreError, CoreResult};
 pub use math::js_round;
 pub use random::hash2d;
+pub use sim::{
+    estimate_field_economy, run_economy_simulation, FieldEconomyEstimate, MilestoneRecord,
+    Mulberry32, SimStepMetrics, SimulationResult,
+};
 
 #[cfg(test)]
 mod tests {
