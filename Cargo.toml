@@ -16,3 +16,10 @@ thiserror = "2.0.21"
 rand = "0.10.4"
 rand_chacha = "0.10.0"
 bevy = { version = "=0.20.1", features = ["wav"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+

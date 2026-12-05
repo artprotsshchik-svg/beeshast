@@ -6,3 +6,5 @@ edition.workspace = true
 [dependencies]
 roymed_core = { path = "../core" }
 bevy.workspace = true
+rand.workspace = true
+rand_chacha.workspace = true

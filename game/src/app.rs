@@ -1,25 +1,33 @@
-//! Базовый цикл Bevy `0.20.1`: связь ввода, камеры, минимального `bevy_ui` HUD и аудио
-//! с детерминированной симуляцией `roymed_core::engine::SwarmSimulationEngine` (`GAME-SCAFFOLD`).
-
-use std::time::{SystemTime, UNIX_EPOCH};
+//! Основной цикл Bevy `0.20.1`: связь ввода, камеры, 3D-рендера, аудио и полного `bevy_ui`
+//! с детерминированной симуляцией `roymed_core::engine::SwarmSimulationEngine`.
 
 use bevy::input::mouse::AccumulatedMouseScroll;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::render::settings::{Backends, PowerPreference, RenderCreation, WgpuSettings};
+use bevy::render::RenderPlugin;
+use bevy::ui::Pressed;
+use bevy::ui_widgets::Button as UiButton;
 use bevy::window::{PrimaryWindow, WindowResolution};
 use roymed_core::engine::{SimEvent, SwarmSimulationEngine};
-use roymed_core::logic::{create_initial_save_state, format_num};
+use roymed_core::logic::apply_memory_match_completion;
 use roymed_core::types::{
-    FieldId, GamePhase, HotbarAssignableId, HudSnapshot, WorldPoint,
+    BossKind, EntityInspectKind, GamePhase, HudSnapshot, MobKind, WorldPoint,
 };
 use roymed_core::{global_catalog, CoreResult};
 
 use crate::audio::{play_sim_sound, GameAudioPlugin, SoundBank, SoundEngineState};
 use crate::render::{
     sim_to_world_xz, sync_billboards_to_camera, world_xz_to_sim, CharactersRenderPlugin,
-    EffectsRenderPlugin, FloatingTextPriority, FloatingTextVfx, FlowerRenderPlugin, GameUpdateSet,
-    LightningArcVfx, ParticleVfx, ShockwaveVfx, SwingArcVfx, WorldRenderPlugin, SIM_TO_WORLD,
+    EffectsRenderPlugin, EntityHotspotRegistry, FloatingTextPriority, FloatingTextVfx,
+    FlowerRenderPlugin, GameUpdateSet, LightningArcVfx, ParticleVfx, ShockwaveVfx, SwingArcVfx,
+    WorldRenderPlugin, SIM_TO_WORLD,
 };
 use crate::theme::{parse_theme_color_or, THEME};
+use crate::ui::common::{
+    ascii_text, format_ascii_num, load_save_from_disk, now_epoch_ms, UiPalette,
+};
+use crate::ui::{ActiveBannerToast, GameUiPlugin, UiState, WorkshopTab};
 
 const BASE_CAM_HEIGHT: f32 = 38.0;
 const BASE_CAM_Z_BACK: f32 = 25.0;
@@ -51,115 +59,115 @@ pub struct PendingRenderEvents {
 #[derive(Component)]
 struct MainCameraRig;
 
-#[derive(Component)]
-struct HudMainText;
-
-#[derive(Component)]
-struct HudStatusText;
-
-#[derive(Component)]
-struct HudHotbarText;
-
-#[derive(Component)]
-struct HudControlsText;
-
-fn unix_epoch_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(1_700_000_000_000, |d| d.as_millis() as u64)
-}
-
-fn format_ascii_num(n: f64) -> String {
-    if n.is_nan() {
-        return "NaN".to_string();
-    }
-    if n.is_infinite() {
-        return if n.is_sign_negative() { "-Inf" } else { "Inf" }.to_string();
-    }
-    format_num(n).replace('\u{00a0}', " ")
-}
-
-fn field_id_ascii(id: FieldId) -> &'static str {
-    match id {
-        FieldId::Dandelion => "Dandelion",
-        FieldId::Sunflower => "Sunflower",
-        FieldId::Mushroom => "Mushroom",
-        FieldId::BlueFlower => "Blue Flower",
-        FieldId::Clover => "Clover",
-        FieldId::Spider => "Spider",
-        FieldId::Strawberry => "Strawberry",
-        FieldId::Bamboo => "Bamboo",
-        FieldId::Pineapple => "Pineapple",
-        FieldId::Stump => "Stump",
-        FieldId::Pumpkin => "Pumpkin",
-        FieldId::PineTree => "Pine Tree",
-        FieldId::Cactus => "Cactus",
-        FieldId::Rose => "Rose",
-        FieldId::Coconut => "Coconut",
-        FieldId::MountainTop => "Mountain Top",
-        FieldId::Pepper => "Pepper",
+fn parse_inspect_kind(kind_label: &str, is_boss: bool) -> Option<EntityInspectKind> {
+    if is_boss {
+        let boss = match kind_label {
+            "KingBeetle" => BossKind::KingBeetle,
+            "TunnelGolem" => BossKind::TunnelGolem,
+            "StumpSnail" => BossKind::StumpSnail,
+            "CommandoChick" => BossKind::CommandoChick,
+            "CoconutCrab" => BossKind::CoconutCrab,
+            "MondoChick" => BossKind::MondoChick,
+            "ViciousBee" => BossKind::ViciousBee,
+            _ => return None,
+        };
+        Some(EntityInspectKind::Boss(boss))
+    } else {
+        let mob = match kind_label {
+            "Ladybug" => MobKind::Ladybug,
+            "RhinoBeetle" => MobKind::RhinoBeetle,
+            "Spider" => MobKind::Spider,
+            "Scorpion" => MobKind::Scorpion,
+            "Werewolf" => MobKind::Werewolf,
+            "Mantis" => MobKind::Mantis,
+            "Ant" => MobKind::Ant,
+            "CaveMonster" => MobKind::CaveMonster,
+            "MiniCrab" => MobKind::MiniCrab,
+            _ => return None,
+        };
+        Some(EntityInspectKind::Mob(mob))
     }
 }
 
-fn hotbar_id_short_ascii(id: HotbarAssignableId) -> &'static str {
-    match id {
-        HotbarAssignableId::Sprinkler => "Sprk",
-        HotbarAssignableId::Treat => "Treat",
-        HotbarAssignableId::Strawberry => "Straw",
-        HotbarAssignableId::Blueberry => "Blue",
-        HotbarAssignableId::Pineapple => "Pine",
-        HotbarAssignableId::SunflowerSeed => "Seed",
-        HotbarAssignableId::Stinger => "Sting",
-        HotbarAssignableId::MicroConverter => "Micro",
-        HotbarAssignableId::Gumdrops => "Gums",
-        HotbarAssignableId::FieldDice => "Dice",
-        HotbarAssignableId::SmoothDice => "SDice",
-        HotbarAssignableId::LoadedDice => "LDice",
-        HotbarAssignableId::MagicBean => "Bean",
-        HotbarAssignableId::CloudVial => "Cloud",
-        HotbarAssignableId::TropicalDrink => "Trop",
-        HotbarAssignableId::Oil => "Oil",
-        HotbarAssignableId::Enzymes => "Enzy",
-        HotbarAssignableId::RedExtract => "RedEx",
-        HotbarAssignableId::BlueExtract => "BluEx",
-        HotbarAssignableId::Glue => "Glue",
-        HotbarAssignableId::Glitter => "Glit",
-        HotbarAssignableId::SuperSmoothie => "Smth",
-        HotbarAssignableId::RedDrive => "RDrv",
-        HotbarAssignableId::BlueDrive => "BDrv",
-        HotbarAssignableId::WhiteDrive => "WDrv",
-        HotbarAssignableId::GlitchedDrive => "GDrv",
-    }
-}
-
-/// Запускает Bevy 3D приложение с подключённым ядром `roymed_core`.
+/// Запускает Bevy 3D приложение с подключённым ядром `roymed_core` и полным `bevy_ui`.
 pub fn run() -> CoreResult<()> {
     let catalog = global_catalog()?.clone();
-    let now_ms = unix_epoch_ms();
-    let initial_save = create_initial_save_state(&catalog, now_ms);
-    let mut engine = SwarmSimulationEngine::with_catalog(catalog, initial_save, 1337, now_ms);
-    engine.set_phase(GamePhase::Playing);
+    let now_ms = now_epoch_ms();
+    let (loaded_save, has_saved_progress, offline_summary) = load_save_from_disk(&catalog, now_ms);
+    let initial_muted = loaded_save.muted;
+    let autostart = std::env::args().any(|a| a == "--autostart");
+
+    let mut engine = SwarmSimulationEngine::with_catalog(catalog, loaded_save, 1337, now_ms);
+    engine.set_phase(if autostart {
+        GamePhase::Playing
+    } else {
+        GamePhase::Title
+    });
     engine.resize(1280.0, 720.0);
     engine.emit_hud_snapshot();
 
     let initial_hud = engine.latest_hud_snapshot().cloned();
+    let mut sound_state = SoundEngineState::default();
+    sound_state.set_muted(initial_muted);
+
+    let ui_state = UiState {
+        has_saved_progress,
+        offline_summary,
+        ..default()
+    };
+
+    #[cfg(target_os = "windows")]
+    if std::env::var_os("DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1").is_none() {
+        // Избегаем VK_INCOMPLETE в Vulkan loader на гибридных ноутбуках AMD + NVIDIA.
+        std::env::set_var("DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1", "1");
+    }
+
+    let preferred_backends = {
+        #[cfg(target_os = "windows")]
+        {
+            if std::env::var_os("WGPU_BACKEND").is_none() {
+                // Предпочитаем Vulkan по умолчанию на Windows, чтобы избежать DX12 ResizeBuffers (0x887A0001).
+                Some(Backends::VULKAN)
+            } else {
+                None
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            None
+        }
+    };
 
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Roy i Med (Bevy 3D)".to_string(),
-                resolution: WindowResolution::new(1280, 720),
-                ..default()
-            }),
-            ..default()
-        }))
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Roy i Med (Bevy 3D)".to_string(),
+                        resolution: WindowResolution::new(1280, 720),
+                        ..default()
+                    }),
+                    ..default()
+                })
+                .set(RenderPlugin {
+                    render_creation: RenderCreation::Automatic(WgpuSettings {
+                        backends: preferred_backends,
+                        power_preference: PowerPreference::HighPerformance,
+                        ..default()
+                    }),
+                    ..default()
+                }),
+        )
         .add_plugins((
             GameAudioPlugin,
             WorldRenderPlugin,
             FlowerRenderPlugin,
             EffectsRenderPlugin,
             CharactersRenderPlugin,
+            GameUiPlugin,
         ))
+        .insert_resource(sound_state)
+        .insert_resource(ui_state)
         .insert_resource(ClearColor(THEME.world.backdrop_bg))
         .insert_resource(GlobalAmbientLight {
             color: Color::WHITE,
@@ -182,7 +190,7 @@ pub fn run() -> CoreResult<()> {
             )
                 .chain(),
         )
-        .add_systems(Startup, (setup_camera_and_lighting, setup_minimal_hud))
+        .add_systems(Startup, setup_camera_and_lighting)
         .add_systems(
             Update,
             (
@@ -194,9 +202,7 @@ pub fn run() -> CoreResult<()> {
                     .chain()
                     .in_set(GameUpdateSet::Input),
                 step_simulation_system.in_set(GameUpdateSet::Sim),
-                (camera_follow_system, update_minimal_hud_system)
-                    .chain()
-                    .in_set(GameUpdateSet::Camera),
+                camera_follow_system.in_set(GameUpdateSet::Camera),
             ),
         )
         .add_systems(
@@ -208,23 +214,19 @@ pub fn run() -> CoreResult<()> {
     Ok(())
 }
 
-fn setup_camera_and_lighting(
-    mut commands: Commands,
-    sim: Res<SimEngineResource>,
-) {
+fn setup_camera_and_lighting(mut commands: Commands, sim: Res<SimEngineResource>) {
     let world = sim.engine.world();
 
-    // Направленный солнечный свет
     commands.spawn((
         DirectionalLight {
             illuminance: 14_000.0,
-            shadows_enabled: true,
+            // Все объекты уже рисуют собственные мягкие тени на земле; отключаем 4 каскадных shadow-pass.
+            shadow_maps_enabled: false,
             ..default()
         },
         Transform::from_xyz(35.0, 75.0, 45.0).looking_at(Vec3::ZERO, Vec3::Y),
     ));
 
-    // Наклонная top-down 3D камера
     let zoom = w_camera_zoom(world);
     let center_x = world.camera_x + (world.width / zoom) * 0.5;
     let center_y = world.camera_y + (world.height / zoom) * 0.5;
@@ -232,6 +234,7 @@ fn setup_camera_and_lighting(
     commands.spawn((
         MainCameraRig,
         Camera3d::default(),
+        Msaa::Sample2,
         Transform::from_xyz(
             cam_target.x,
             BASE_CAM_HEIGHT / zoom as f32,
@@ -246,85 +249,10 @@ fn w_camera_zoom(w: &roymed_core::engine::SimWorldState) -> f64 {
     w.camera_zoom.clamp(0.35, 2.5)
 }
 
-fn setup_minimal_hud(mut commands: Commands) {
-    // Верхний левый блок характеристик (поверх HudSnapshot)
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(14.0),
-                top: Val::Px(14.0),
-                padding: UiRect::all(Val::Px(10.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
-                border: UiRect::all(Val::Px(2.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.11, 0.07, 0.03, 0.82)),
-            BorderColor::all(THEME.ui.amber_warm),
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                HudMainText,
-                Text::new("Honey: 0 | Pollen: 0/200 | Tickets: 0"),
-                TextFont {
-                    font_size: 16.0,
-                    ..default()
-                },
-                TextColor(THEME.ui.cream_text),
-            ));
-            parent.spawn((
-                HudStatusText,
-                Text::new("Field: Plaza | HP: 100/100 | Bees: 1/10"),
-                TextFont {
-                    font_size: 14.0,
-                    ..default()
-                },
-                TextColor(THEME.ui.pale_yellow),
-            ));
-        });
-
-    // Нижняя панель хотбара и подсказок управления
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(14.0),
-                bottom: Val::Px(14.0),
-                padding: UiRect::all(Val::Px(10.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(4.0),
-                border: UiRect::all(Val::Px(2.0)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(0.11, 0.07, 0.03, 0.82)),
-            BorderColor::all(THEME.ui.gold),
-        ))
-        .with_children(|parent| {
-            parent.spawn((
-                HudHotbarText,
-                Text::new("Hotbar: ..."),
-                TextFont {
-                    font_size: 13.0,
-                    ..default()
-                },
-                TextColor(THEME.ui.cream_text),
-            ));
-            parent.spawn((
-                HudControlsText,
-                Text::new("WASD Move | LMB/Space Swing | E Interact | R Sprinkler | C Convert | H Hive | 1-0 Hotbar | M Mute | Esc Pause"),
-                TextFont {
-                    font_size: 12.0,
-                    ..default()
-                },
-                TextColor(THEME.ui.amber),
-            ));
-        });
-}
-
 fn sync_viewport_and_zoom_system(
     windows: Query<&Window, With<PrimaryWindow>>,
     scroll: Res<AccumulatedMouseScroll>,
+    ui: Res<UiState>,
     mut sim: ResMut<SimEngineResource>,
 ) {
     if let Ok(win) = windows.single() {
@@ -336,16 +264,131 @@ fn sync_viewport_and_zoom_system(
             sim.engine.resize(w, h);
         }
     }
-    if scroll.delta.y.abs() > 0.001 {
+    let phase = sim.engine.world().phase;
+    if !ui.is_blocking_world(phase) && scroll.delta.y.abs() > 0.001 {
         sim.engine.adjust_zoom(scroll.delta.y as f64 * 0.08);
     }
+}
+
+fn toggle_tab_shortcut(ui: &mut UiState, sim: &mut SimEngineResource, tab: WorkshopTab) {
+    sim.engine.clear_inputs();
+    ui.active_tab = if ui.active_tab == Some(tab) {
+        None
+    } else {
+        Some(tab)
+    };
+    ui.saved_drawer_scroll_y = 0.0;
+    ui.dirty = true;
 }
 
 fn keyboard_input_system(
     keys: Res<ButtonInput<KeyCode>>,
     mut sim: ResMut<SimEngineResource>,
+    mut ui: ResMut<UiState>,
     mut sound_state: ResMut<SoundEngineState>,
 ) {
+    let phase = sim.engine.world().phase;
+
+    // На титульном экране Enter / Space запускает игру
+    if phase == GamePhase::Title {
+        if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
+            sim.engine.clear_inputs();
+            sim.engine.set_phase(GamePhase::Playing);
+            ui.confirm_reset = false;
+            ui.dirty = true;
+        }
+        return;
+    }
+
+    // Отключение звука (M) работает в любом активном режиме
+    if keys.just_pressed(KeyCode::KeyM) {
+        sound_state.toggle_muted();
+        let muted = sound_state.is_muted();
+        sim.engine.mutate_save(|_, s| {
+            let mut next = s.clone();
+            next.muted = muted;
+            next
+        });
+        ui.dirty = true;
+    }
+
+    // Esc / P: сперва закрываем открытые инспектор/модалки/дроуэр, затем переключаем паузу
+    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyP) {
+        sim.engine.clear_inputs();
+        if ui.inspect_entity.is_some() {
+            ui.inspect_entity = None;
+            ui.dirty = true;
+            return;
+        }
+        if ui.egg_hatch_result.is_some() {
+            ui.egg_hatch_result = None;
+            ui.dirty = true;
+            return;
+        }
+        if ui.blender_open {
+            ui.blender_open = false;
+            ui.dirty = true;
+            return;
+        }
+        if ui.wind_shrine_open {
+            ui.wind_shrine_open = false;
+            ui.dirty = true;
+            return;
+        }
+        if let Some(mm) = ui.memory_match.take() {
+            let catalog = sim.engine.catalog().clone();
+            let next = apply_memory_match_completion(&catalog, sim.engine.save(), &mm.rewards);
+            sim.engine.replace_save_state(next);
+            ui.dirty = true;
+            return;
+        }
+        if ui.active_tab.is_some() {
+            ui.active_tab = None;
+            ui.saved_drawer_scroll_y = 0.0;
+            ui.dirty = true;
+            return;
+        }
+        let next_phase = match phase {
+            GamePhase::Playing => GamePhase::Paused,
+            GamePhase::Paused | GamePhase::Title => GamePhase::Playing,
+        };
+        ui.confirm_reset = false;
+        ui.save_notice = None;
+        sim.engine.set_phase(next_phase);
+        ui.dirty = true;
+        return;
+    }
+
+    if phase != GamePhase::Playing || ui.is_modal_open() {
+        return;
+    }
+
+    // Горячие клавиши 5 вкладок мастерской
+    if keys.just_pressed(KeyCode::KeyH) {
+        toggle_tab_shortcut(&mut ui, &mut sim, WorkshopTab::Swarm);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyB) {
+        toggle_tab_shortcut(&mut ui, &mut sim, WorkshopTab::Shop);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyI) {
+        toggle_tab_shortcut(&mut ui, &mut sim, WorkshopTab::Inventory);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyG) {
+        toggle_tab_shortcut(&mut ui, &mut sim, WorkshopTab::Map);
+        return;
+    }
+    if keys.just_pressed(KeyCode::KeyK) {
+        toggle_tab_shortcut(&mut ui, &mut sim, WorkshopTab::Ranks);
+        return;
+    }
+
+    if ui.active_tab.is_some() {
+        return;
+    }
+
     const MOVE_KEYS: &[(KeyCode, &str)] = &[
         (KeyCode::KeyW, "KeyW"),
         (KeyCode::KeyA, "KeyA"),
@@ -368,7 +411,7 @@ fn keyboard_input_system(
     if keys.just_pressed(KeyCode::Space) {
         sim.engine.trigger_net_swing();
     }
-    if keys.just_pressed(KeyCode::KeyE) {
+    if keys.just_pressed(KeyCode::KeyE) || keys.just_pressed(KeyCode::KeyF) {
         sim.engine.interact_nearby();
     }
     if keys.just_pressed(KeyCode::KeyR) {
@@ -377,31 +420,29 @@ fn keyboard_input_system(
     if keys.just_pressed(KeyCode::KeyC) {
         sim.engine.start_conversion();
     }
-    if keys.just_pressed(KeyCode::KeyH) {
-        sim.engine.teleport_to_hive();
-    }
-    if keys.just_pressed(KeyCode::KeyM) {
-        sound_state.toggle_muted();
-    }
-    if keys.just_pressed(KeyCode::Escape) {
-        let next_phase = match sim.engine.world().phase {
-            GamePhase::Playing => GamePhase::Paused,
-            GamePhase::Paused | GamePhase::Title => GamePhase::Playing,
-        };
-        sim.engine.set_phase(next_phase);
-    }
 
+    // 1-based слоты хотбара (1..=10) 1:1 с SwarmSimulationEngine::use_hotbar_slot
     const HOTBAR_KEYS: &[(KeyCode, usize)] = &[
-        (KeyCode::Digit1, 0),
-        (KeyCode::Digit2, 1),
-        (KeyCode::Digit3, 2),
-        (KeyCode::Digit4, 3),
-        (KeyCode::Digit5, 4),
-        (KeyCode::Digit6, 5),
-        (KeyCode::Digit7, 6),
-        (KeyCode::Digit8, 7),
-        (KeyCode::Digit9, 8),
-        (KeyCode::Digit0, 9),
+        (KeyCode::Digit1, 1),
+        (KeyCode::Digit2, 2),
+        (KeyCode::Digit3, 3),
+        (KeyCode::Digit4, 4),
+        (KeyCode::Digit5, 5),
+        (KeyCode::Digit6, 6),
+        (KeyCode::Digit7, 7),
+        (KeyCode::Digit8, 8),
+        (KeyCode::Digit9, 9),
+        (KeyCode::Digit0, 10),
+        (KeyCode::Numpad1, 1),
+        (KeyCode::Numpad2, 2),
+        (KeyCode::Numpad3, 3),
+        (KeyCode::Numpad4, 4),
+        (KeyCode::Numpad5, 5),
+        (KeyCode::Numpad6, 6),
+        (KeyCode::Numpad7, 7),
+        (KeyCode::Numpad8, 8),
+        (KeyCode::Numpad9, 9),
+        (KeyCode::Numpad0, 10),
     ];
     for &(code, slot) in HOTBAR_KEYS {
         if keys.just_pressed(code) {
@@ -414,8 +455,26 @@ fn pointer_input_system(
     mouse: Res<ButtonInput<MouseButton>>,
     windows: Query<&Window, With<PrimaryWindow>>,
     cameras: Query<(&Camera, &GlobalTransform), With<MainCameraRig>>,
+    ui_buttons: Query<(&Hovered, Has<Pressed>), With<UiButton>>,
+    hotspots: Res<EntityHotspotRegistry>,
+    mut ui: ResMut<UiState>,
     mut sim: ResMut<SimEngineResource>,
 ) {
+    if mouse.just_released(MouseButton::Left) {
+        sim.engine.handle_pointer_up();
+    }
+
+    let phase = sim.engine.world().phase;
+    if ui.is_blocking_world(phase) {
+        return;
+    }
+    if ui_buttons
+        .iter()
+        .any(|(hovered, pressed)| hovered.get() || pressed)
+    {
+        return;
+    }
+
     let Ok(window) = windows.single() else {
         return;
     };
@@ -430,15 +489,36 @@ fn pointer_input_system(
                 let (sx, sy) = world_xz_to_sim(hit);
                 let is_down = mouse.pressed(MouseButton::Left);
                 sim.engine.handle_pointer_move_world(sx, sy, is_down);
+
                 if mouse.just_pressed(MouseButton::Left) {
+                    // Проверяем клик по значку (i) над мобом/боссом
+                    let mut best_hotspot: Option<(f64, crate::render::EntityInfoHotspot, EntityInspectKind)> =
+                        None;
+                    for hs in &hotspots.frame_hotspots {
+                        let d = (sx - hs.x).hypot(sy - hs.y);
+                        if d <= hs.r + 10.0 {
+                            if let Some(kind) = parse_inspect_kind(&hs.kind_label, hs.is_boss) {
+                                if best_hotspot.as_ref().is_none_or(|b| d < b.0) {
+                                    best_hotspot = Some((d, hs.clone(), kind));
+                                }
+                            }
+                        }
+                    }
+
+                    if let Some((_, hs, kind)) = best_hotspot {
+                        ui.inspect_entity = Some((hs, kind));
+                        ui.dirty = true;
+                        return;
+                    }
+
+                    if ui.inspect_entity.is_some() {
+                        ui.inspect_entity = None;
+                        ui.dirty = true;
+                    }
                     sim.engine.handle_pointer_down_world(sx, sy);
                 }
             }
         }
-    }
-
-    if mouse.just_released(MouseButton::Left) {
-        sim.engine.handle_pointer_up();
     }
 }
 
@@ -447,12 +527,13 @@ fn step_simulation_system(
     time: Res<Time>,
     mut sim: ResMut<SimEngineResource>,
     mut hud: ResMut<HudSnapshotState>,
+    mut ui: ResMut<UiState>,
     mut pending_vfx: ResMut<PendingRenderEvents>,
     sound_bank: Option<Res<SoundBank>>,
     mut sound_state: ResMut<SoundEngineState>,
 ) {
     let dt = time.delta_secs_f64();
-    let now_ms = unix_epoch_ms();
+    let now_ms = now_epoch_ms();
     sim.engine.step_at(dt, now_ms);
 
     let events = sim.engine.drain_events();
@@ -466,6 +547,46 @@ fn step_simulation_system(
                 if let Some(bank) = sound_bank.as_deref() {
                     play_sim_sound(&mut commands, bank, &mut sound_state, sound);
                 }
+            }
+            SimEvent::ShowBanner {
+                text,
+                subtext,
+                color,
+                duration,
+            } => {
+                ui.banner_toast = Some(ActiveBannerToast {
+                    text: ascii_text(&text),
+                    subtext: subtext.as_deref().map(ascii_text),
+                    color: parse_theme_color_or(&color, UiPalette::ACCENT_GOLD),
+                    timer: duration.unwrap_or(2.6).max(0.5) as f32,
+                });
+                ui.dirty = true;
+            }
+            SimEvent::OpenWindShrine => {
+                ui.wind_shrine_open = true;
+                ui.dirty = true;
+            }
+            SimEvent::OpenBlender => {
+                ui.blender_open = true;
+                ui.dirty = true;
+            }
+            SimEvent::SelectHiveBee { bee_uid } => {
+                ui.selected_bee_uid = Some(bee_uid);
+                ui.active_tab = Some(WorkshopTab::Swarm);
+                ui.dirty = true;
+            }
+            SimEvent::BossAmuletDrop(offer) => {
+                ui.boss_amulet_offer = Some(offer);
+                ui.dirty = true;
+            }
+            SimEvent::PlayerDefeated => {
+                ui.banner_toast = Some(ActiveBannerToast {
+                    text: "Knocked Out! Returning to Hive...".to_string(),
+                    subtext: None,
+                    color: UiPalette::ACCENT_RED,
+                    timer: 2.5,
+                });
+                ui.dirty = true;
             }
             SimEvent::SpawnParticles {
                 x,
@@ -609,16 +730,10 @@ fn step_simulation_system(
                     ));
                 }
             }
-            SimEvent::ShowBanner { .. }
-            | SimEvent::EmitColoredPollenNumbers { .. }
+            SimEvent::EmitColoredPollenNumbers { .. }
             | SimEvent::AddTrauma { .. }
             | SimEvent::NotifyBackpackFull
-            | SimEvent::EmitHudSnapshot
-            | SimEvent::OpenWindShrine
-            | SimEvent::OpenBlender
-            | SimEvent::SelectHiveBee { .. }
-            | SimEvent::PlayerDefeated
-            | SimEvent::BossAmuletDrop(_) => {}
+            | SimEvent::EmitHudSnapshot => {}
         }
     }
 }
@@ -650,99 +765,4 @@ fn camera_follow_system(
     let blend = (time.delta_secs() * 10.0).clamp(0.0, 1.0);
     cam_tf.translation = cam_tf.translation.lerp(desired_pos, blend);
     cam_tf.look_at(Vec3::new(target.x, 0.0, target.z), Vec3::Y);
-}
-
-fn update_minimal_hud_system(
-    mut hud: ResMut<HudSnapshotState>,
-    sound_state: Res<SoundEngineState>,
-    sim: Res<SimEngineResource>,
-    mut q_main: Query<
-        &mut Text,
-        (
-            With<HudMainText>,
-            Without<HudStatusText>,
-            Without<HudHotbarText>,
-        ),
-    >,
-    mut q_status: Query<
-        &mut Text,
-        (
-            With<HudStatusText>,
-            Without<HudMainText>,
-            Without<HudHotbarText>,
-        ),
-    >,
-    mut q_hotbar: Query<
-        &mut Text,
-        (
-            With<HudHotbarText>,
-            Without<HudMainText>,
-            Without<HudStatusText>,
-        ),
-    >,
-) {
-    if !hud.dirty {
-        return;
-    }
-    let Some(snap) = hud.latest.as_ref() else {
-        return;
-    };
-    hud.dirty = false;
-
-    if let Ok(mut text) = q_main.single_mut() {
-        let mut line = format!(
-            "Honey: {} | Pollen: {}/{} | Tickets: {}",
-            format_ascii_num(snap.honey),
-            format_ascii_num(snap.pollen),
-            format_ascii_num(snap.capacity),
-            format_ascii_num(snap.tickets),
-        );
-        if snap.is_backpack_full {
-            line.push_str(" [FULL]");
-        } else if snap.converting {
-            line.push_str(" [CONVERTING]");
-        }
-        **text = line;
-    }
-
-    if let Ok(mut text) = q_status.single_mut() {
-        let loc = snap.field_id.map_or("Hive Plaza", field_id_ascii);
-        let phase_tag = match sim.engine.world().phase {
-            GamePhase::Title => "Title",
-            GamePhase::Playing => "Playing",
-            GamePhase::Paused => "Paused",
-        };
-        let mute_tag = if sound_state.is_muted() {
-            " | Muted"
-        } else {
-            ""
-        };
-        **text = format!(
-            "Loc: {} ({:.0}m, {:.0}m) | HP: {:.0}/{:.0} | Bees: {}/{} | {}{}",
-            loc,
-            snap.world_meters.x,
-            snap.world_meters.y,
-            snap.player_hp,
-            snap.player_max_hp,
-            snap.bee_count,
-            snap.hive_slots,
-            phase_tag,
-            mute_tag,
-        );
-    }
-
-    if let Ok(mut text) = q_hotbar.single_mut() {
-        let slots = snap
-            .hotbar_slots
-            .iter()
-            .enumerate()
-            .map(|(idx, id)| {
-                let key_num = if idx == 9 { 0 } else { idx + 1 };
-                let count = snap.hotbar_counts.get(id).copied().unwrap_or(0);
-                format!("[{}:{}={}]", key_num, hotbar_id_short_ascii(*id), count)
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
-        **text = format!("Hotbar: {slots}");
-    }
 }

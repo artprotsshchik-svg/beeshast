@@ -362,17 +362,19 @@ pub struct AntChallengeMobVisual {
     pub bob_phase: f64,
 }
 
-/// Ориентирует все сущности с `BillboardSprite` параллельно повороту активной камеры.
+/// Ориентирует видимые сущности с `BillboardSprite` параллельно повороту активной камеры.
 pub fn sync_billboards_to_camera(
     cameras: Query<&Transform, (With<Camera3d>, Without<BillboardSprite>)>,
-    mut billboards: Query<&mut Transform, (With<BillboardSprite>, Without<Camera3d>)>,
+    mut billboards: Query<(&mut Transform, &Visibility), (With<BillboardSprite>, Without<Camera3d>)>,
 ) {
     let Ok(cam_tf) = cameras.single() else {
         return;
     };
     let cam_rot = cam_tf.rotation;
-    for mut tf in &mut billboards {
-        tf.rotation = cam_rot;
+    for (mut tf, vis) in &mut billboards {
+        if *vis != Visibility::Hidden && !tf.rotation.abs_diff_eq(cam_rot, 1e-4) {
+            tf.rotation = cam_rot;
+        }
     }
 }
 

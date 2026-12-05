@@ -1058,7 +1058,7 @@ fn spawn_float_ui_and_overlays(mut commands: Commands) {
             },
             Text::new(""),
             TextFont {
-                font_size: THEME.effects.routine_font_px,
+                font_size: FontSize::Px(THEME.effects.routine_font_px),
                 ..default()
             },
             TextColor(THEME.ui.cream_text),
@@ -2104,8 +2104,10 @@ fn sync_floating_text_and_flash_ui_system(
         if a > 0.008 {
             let (r, g, b) = THEME.effects.electric_flash_rgb;
             bg.0 = Color::srgba(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a);
-            *vis = Visibility::Inherited;
-        } else {
+            if *vis != Visibility::Inherited {
+                *vis = Visibility::Inherited;
+            }
+        } else if *vis != Visibility::Hidden {
             *vis = Visibility::Hidden;
         }
     }
@@ -2121,9 +2123,13 @@ fn sync_floating_text_and_flash_ui_system(
             );
             node.left = Val::Px(pos.x);
             node.top = Val::Px(pos.y);
-            bg.0 = orb.color;
-            *vis = Visibility::Inherited;
-        } else {
+            if bg.0 != orb.color {
+                bg.0 = orb.color;
+            }
+            if *vis != Visibility::Inherited {
+                *vis = Visibility::Inherited;
+            }
+        } else if *vis != Visibility::Hidden {
             *vis = Visibility::Hidden;
         }
     }
@@ -2132,11 +2138,15 @@ fn sync_floating_text_and_flash_ui_system(
     let cam = cam_q.single().ok();
     for (slot, mut node, mut text, mut font, mut color, mut vis) in &mut float_ui_q {
         let Some((camera, cam_tf)) = cam else {
-            *vis = Visibility::Hidden;
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
             continue;
         };
         let Some(ft) = fx.floating_texts.get(slot.0).filter(|f| f.active) else {
-            *vis = Visibility::Hidden;
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
             continue;
         };
         let world_pos = sim_to_world_xz(ft.x, ft.y, 1.45);
@@ -2154,11 +2164,22 @@ fn sync_floating_text_and_flash_ui_system(
             };
             node.left = Val::Px(vp.x - 24.0);
             node.top = Val::Px(vp.y - 12.0);
-            **text = ascii_readable_vfx_text(&ft.text);
-            font.font_size = (base_px * (ft.scale as f32)).clamp(11.0, 32.0);
-            color.0 = ft.color.with_alpha(alpha);
-            *vis = Visibility::Inherited;
-        } else {
+            let safe = ascii_readable_vfx_text(&ft.text);
+            if **text != safe {
+                **text = safe;
+            }
+            let target_font = FontSize::Px((base_px * (ft.scale as f32)).clamp(11.0, 32.0));
+            if font.font_size != target_font {
+                font.font_size = target_font;
+            }
+            let target_col = ft.color.with_alpha(alpha);
+            if color.0 != target_col {
+                color.0 = target_col;
+            }
+            if *vis != Visibility::Inherited {
+                *vis = Visibility::Inherited;
+            }
+        } else if *vis != Visibility::Hidden {
             *vis = Visibility::Hidden;
         }
     }

@@ -1755,7 +1755,7 @@ fn setup_world_labels_ui(mut commands: Commands) {
             },
             Text::new(""),
             TextFont {
-                font_size: 11.5,
+                font_size: FontSize::Px(11.5),
                 ..default()
             },
             TextColor(THEME.ui.cream_text),
@@ -1769,7 +1769,7 @@ fn setup_static_world_once(
     sim: &SimEngineResource,
     cache: &mut WorldAssetCache,
     meshes: &mut Assets<Mesh>,
-    materials: &mut Assets<StandardMaterial>,
+    _materials: &mut Assets<StandardMaterial>,
 ) {
     if cache.static_spawned {
         return;
@@ -2632,21 +2632,39 @@ fn sync_world_labels_ui_system(
     let cam = cam_q.single().ok();
     for (slot, mut node, mut text, mut font, mut color, mut vis) in &mut ui_q {
         let Some((camera, cam_tf)) = cam else {
-            *vis = Visibility::Hidden;
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
             continue;
         };
         let Some((world_pos, raw_label, col, px)) = labels.items.get(slot.0) else {
-            *vis = Visibility::Hidden;
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
             continue;
         };
         if let Ok(vp) = camera.world_to_viewport(cam_tf, *world_pos) {
-            node.left = Val::Px(vp.x - 46.0);
-            node.top = Val::Px(vp.y - 9.0);
-            **text = world_ascii_label(raw_label);
-            font.font_size = *px;
-            color.0 = *col;
-            *vis = Visibility::Inherited;
-        } else {
+            let left = Val::Px(vp.x - 46.0);
+            let top = Val::Px(vp.y - 9.0);
+            if node.left != left || node.top != top {
+                node.left = left;
+                node.top = top;
+            }
+            let safe = world_ascii_label(raw_label);
+            if **text != safe {
+                **text = safe;
+            }
+            let target_font = FontSize::Px(*px);
+            if font.font_size != target_font {
+                font.font_size = target_font;
+            }
+            if color.0 != *col {
+                color.0 = *col;
+            }
+            if *vis != Visibility::Inherited {
+                *vis = Visibility::Inherited;
+            }
+        } else if *vis != Visibility::Hidden {
             *vis = Visibility::Hidden;
         }
     }

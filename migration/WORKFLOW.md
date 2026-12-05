@@ -93,6 +93,7 @@
   - [x] `GAME-RENDER-EFFECTS-1` .. `GAME-RENDER-EFFECTS-3` (`src/game/render/effects.ts` L1–1491 → `game/src/render/effects.rs`) *(не проверено cargo)*
   - [x] `GAME-RENDER-CHARS-1` .. `GAME-RENDER-CHARS-5` (`src/game/render/characters.ts` L1–2543 → `game/src/render/characters.rs`) *(не проверено cargo)*
   - [x] `GAME-RENDER-WORLD-1` .. `GAME-RENDER-WORLD-5` (`src/game/render/world.ts` L1–2836 → `game/src/render/world.rs`) *(не проверено cargo)*
+  - [x] `GAME-UI-1` .. `GAME-UI-4` (полный `bevy_ui` HUD/Title/Pause/Drawer/Modals → `game/src/ui/*.rs` + интеграция в `game/src/{lib,app}.rs`) *(не проверено cargo)*
 
 ---
 

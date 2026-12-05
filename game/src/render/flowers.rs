@@ -1438,17 +1438,19 @@ impl FlowerAssetCache {
 }
 
 #[derive(Resource, Default)]
-struct FlowerEntityIndex {
-    by_key: HashMap<String, Entity>,
+pub struct FlowerEntityIndex {
+    by_key: HashMap<String, (Entity, u64)>,
+    frame_gen: u64,
     vis_sprinklers_buf: Vec<(FieldId, f64, f64, f64)>,
     boosted_fields_buf: HashSet<FieldId>,
+    stale_keys_buf: Vec<String>,
 }
 
 #[derive(Component)]
-struct FlowerPartNode;
+pub struct FlowerPartNode;
 
 #[derive(Component)]
-struct FlowerRenderParts {
+pub struct FlowerRenderParts {
     body: Entity,
     shadow: Entity,
     tool_ring: Entity,
@@ -1460,6 +1462,40 @@ struct FlowerRenderParts {
     boost_sparkle: Entity,
     pips: [Entity; 5],
 }
+
+#[derive(Component)]
+struct FlowerSyncCache {
+    initialized: bool,
+    last_scale: f32,
+    last_hop_y: f32,
+    last_sway: f32,
+    last_vis_mask: u16,
+    last_tool_full: bool,
+    last_pip_count: u8,
+}
+
+impl Default for FlowerSyncCache {
+    fn default() -> Self {
+        Self {
+            initialized: false,
+            last_scale: -1.0,
+            last_hop_y: -1.0,
+            last_sway: 100.0,
+            last_vis_mask: 0,
+            last_tool_full: false,
+            last_pip_count: 0,
+        }
+    }
+}
+
+const MASK_TOOL: u16 = 1 << 0;
+const MASK_SPRINKLER: u16 = 1 << 1;
+const MASK_BOOST: u16 = 1 << 2;
+const MASK_HALO: u16 = 1 << 3;
+const MASK_SPARKLES: u16 = 1 << 4;
+const MASK_DROP0: u16 = 1 << 5;
+const MASK_DROP1: u16 = 1 << 6;
+const MASK_BOOST_SPARKLE: u16 = 1 << 7;
 
 /// Синхронизирует `FlowerRenderState` из `SimEngineResource` (`boosted_fields`, спринклеры, тул-хайлайт).
 pub fn sync_flowers_state_system(
@@ -1568,7 +1604,7 @@ fn spawn_flower_entity(
                     FlowerPartNode,
                     Mesh3d(assets.mesh_shadow_disc.clone()),
                     MeshMaterial3d(assets.mat_shadow.clone()),
-                    Transform::default(),
+                    Transform::from_xyz(0.0, 0.005, 0.12 * SIM_TO_WORLD),
                     Visibility::Inherited,
                 ))
                 .id();
@@ -1690,6 +1726,7 @@ fn spawn_flower_entity(
             }
         })
         .insert(FlowerCachedKey(sprite_key))
+        .insert(FlowerSyncCache::default())
         .insert(FlowerRenderParts {
             body,
             shadow,
@@ -1708,7 +1745,7 @@ fn spawn_flower_entity(
 }
 
 #[derive(Component, Clone, PartialEq, Eq)]
-struct FlowerCachedKey(String);
+pub struct FlowerCachedKey(String);
 
 /// Синхронизирует пул Bevy-сущностей цветов с `SimEngineResource.world().active_flower_keys`
 /// и анимирует покачивание, подпрыгивание, кольца, капли воды, блестки и индикаторы слоёв.
@@ -1721,9 +1758,9 @@ pub fn sync_flower_entities_system(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut q_root: Query<(
-        &mut Transform,
         &mut FlowerVisual,
         &mut FlowerCachedKey,
+        &mut FlowerSyncCache,
         &FlowerRenderParts,
     )>,
     mut q_part: Query<
@@ -1773,37 +1810,18 @@ pub fn sync_flower_entities_system(
     let t_range = tool_hi.map_or(0.0, |t| t.tool.range);
     let t_full = tool_hi.is_some_and(|t| t.backpack_full);
 
-    // Деспаун цветов, ушедших за активный диапазон видимых ключей
-    let mut visible_keys: HashSet<&str> = HashSet::with_capacity(w.active_flower_keys.len());
-    for key in &w.active_flower_keys {
-        if let Some(f) = w.flowers.get(key) {
-            if f.x >= view_min_x && f.x <= view_max_x && f.y >= view_min_y && f.y <= view_max_y {
-                visible_keys.insert(key.as_str());
-            }
-        }
-    }
-
-    let stale_keys: Vec<String> = index
-        .by_key
-        .keys()
-        .filter(|k| !visible_keys.contains(k.as_str()))
-        .cloned()
-        .collect();
-    for key in stale_keys {
-        if let Some(ent) = index.by_key.remove(&key) {
-            commands.entity(ent).despawn();
-        }
-    }
-
+    let idx = &mut *index;
+    idx.frame_gen = idx.frame_gen.wrapping_add(1);
+    let current_gen = idx.frame_gen;
     let elapsed = w.elapsed_sec;
 
     for key in &w.active_flower_keys {
-        if !visible_keys.contains(key.as_str()) {
-            continue;
-        }
         let Some(f) = w.flowers.get(key) else {
             continue;
         };
+        if f.x < view_min_x || f.x > view_max_x || f.y < view_min_y || f.y > view_max_y {
+            continue;
+        }
         let phase = get_flower_phase(f);
         let active = is_flower_active_phase(phase);
 
@@ -1815,7 +1833,7 @@ pub fn sync_flower_entities_system(
                     && is_point_in_tool_zone(tx, ty, t_angle, &th.tool, f.x, f.y)
             });
 
-        let under_sprinkler = index.vis_sprinklers_buf.iter().any(|&(fid, sx, sy, r_sq)| {
+        let under_sprinkler = idx.vis_sprinklers_buf.iter().any(|&(fid, sx, sy, r_sq)| {
             fid == f.field_id && {
                 let dx = f.x - sx;
                 let dy = f.y - sy;
@@ -1823,15 +1841,16 @@ pub fn sync_flower_entities_system(
             }
         });
 
-        let is_field_boosted = active && index.boosted_fields_buf.contains(&f.field_id);
+        let is_field_boosted = active && idx.boosted_fields_buf.contains(&f.field_id);
 
         let scale = compute_flower_scale(f, phase, is_tool_target) as f32;
         let hop_y = (compute_flower_hop_px(f.bounce) as f32) * SIM_TO_WORLD;
         let sway_angle = compute_flower_sway_angle(f.id, elapsed, active) as f32;
 
-        if let Some(&root_ent) = index.by_key.get(key) {
-            if let Ok((mut root_tf, mut vis, mut cached_key, parts)) = q_root.get_mut(root_ent) {
-                root_tf.translation = sim_to_world_xz(f.x, f.y, 0.0);
+        if let Some(entry) = idx.by_key.get_mut(key) {
+            entry.1 = current_gen;
+            let root_ent = entry.0;
+            if let Ok((mut vis, mut cached_key, mut sync_cache, parts)) = q_root.get_mut(root_ent) {
                 vis.phase = phase;
                 vis.bounce = f.bounce;
                 vis.bloom_pop = f.bloom_pop;
@@ -1856,75 +1875,119 @@ pub fn sync_flower_entities_system(
                     cached_key.0 = next_key;
                 }
 
-                // 1) Основной 3D-меш цветка
-                if let Ok((mut b_tf, _)) = q_part.get_mut(parts.body) {
-                    b_tf.translation = Vec3::new(0.0, hop_y, 0.0);
-                    b_tf.rotation = Quat::from_rotation_z(-sway_angle);
-                    b_tf.scale = Vec3::splat(scale);
-                }
+                let force = !sync_cache.initialized;
+                let scale_changed = force || (scale - sync_cache.last_scale).abs() > 1e-4;
+                let hop_changed = force || (hop_y - sync_cache.last_hop_y).abs() > 1e-4;
+                let sway_changed = force || (sway_angle - sync_cache.last_sway).abs() > 0.0025;
 
-                // 2) Мягкая тень на газоне
-                if let Ok((mut s_tf, _)) = q_part.get_mut(parts.shadow) {
-                    s_tf.translation = Vec3::new(0.0, 0.005, 0.12 * SIM_TO_WORLD);
-                    s_tf.scale = Vec3::new(scale, 1.0, scale);
-                }
-
-                // 3) Подсветка зоны инструмента
-                if is_tool_target {
-                    if let Ok((_, mut tr_mat)) = q_mesh_mat.get_mut(parts.tool_ring) {
-                        tr_mat.0 = if t_full {
-                            assets.mat_tool_full.clone()
-                        } else {
-                            assets.mat_tool_ok.clone()
-                        };
+                // 1) Основной 3D-меш цветка (обновляем Transform только при реальном изменении)
+                if scale_changed || hop_changed || sway_changed {
+                    if let Ok((mut b_tf, _)) = q_part.get_mut(parts.body) {
+                        if hop_changed {
+                            b_tf.translation.y = hop_y;
+                        }
+                        if sway_changed {
+                            b_tf.rotation = Quat::from_rotation_z(-sway_angle);
+                        }
+                        if scale_changed {
+                            b_tf.scale = Vec3::splat(scale);
+                        }
                     }
                 }
-                if let Ok((mut tr_tf, mut tr_vis)) = q_part.get_mut(parts.tool_ring) {
-                    *tr_vis = if is_tool_target {
-                        tr_tf.scale = Vec3::splat(scale * 1.12);
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    };
+
+                // 2) Мягкая тень на газоне (translation выставлен при спавне)
+                if scale_changed {
+                    if let Ok((mut s_tf, _)) = q_part.get_mut(parts.shadow) {
+                        s_tf.scale = Vec3::new(scale, 1.0, scale);
+                    }
+                }
+
+                let prev_mask = sync_cache.last_vis_mask;
+
+                // 3) Подсветка зоны инструмента
+                let was_tool = (prev_mask & MASK_TOOL) != 0;
+                if is_tool_target {
+                    if !was_tool || sync_cache.last_tool_full != t_full {
+                        if let Ok((_, mut tr_mat)) = q_mesh_mat.get_mut(parts.tool_ring) {
+                            tr_mat.0 = if t_full {
+                                assets.mat_tool_full.clone()
+                            } else {
+                                assets.mat_tool_ok.clone()
+                            };
+                        }
+                    }
+                    if !was_tool || scale_changed {
+                        if let Ok((mut tr_tf, mut tr_vis)) = q_part.get_mut(parts.tool_ring) {
+                            tr_tf.scale = Vec3::splat(scale * 1.12);
+                            if *tr_vis != Visibility::Inherited {
+                                *tr_vis = Visibility::Inherited;
+                            }
+                        }
+                    }
+                } else if was_tool {
+                    if let Ok((_, mut tr_vis)) = q_part.get_mut(parts.tool_ring) {
+                        *tr_vis = Visibility::Hidden;
+                    }
                 }
 
                 // 4) Кольцо влажности спринклера
-                if let Ok((mut sr_tf, mut sr_vis)) = q_part.get_mut(parts.sprinkler_ring) {
-                    *sr_vis = if under_sprinkler {
-                        sr_tf.scale = Vec3::splat(scale * 1.04);
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    };
+                let was_spr = (prev_mask & MASK_SPRINKLER) != 0;
+                if under_sprinkler {
+                    if !was_spr || scale_changed {
+                        if let Ok((mut sr_tf, mut sr_vis)) = q_part.get_mut(parts.sprinkler_ring) {
+                            sr_tf.scale = Vec3::splat(scale * 1.04);
+                            if *sr_vis != Visibility::Inherited {
+                                *sr_vis = Visibility::Inherited;
+                            }
+                        }
+                    }
+                } else if was_spr {
+                    if let Ok((_, mut sr_vis)) = q_part.get_mut(parts.sprinkler_ring) {
+                        *sr_vis = Visibility::Hidden;
+                    }
                 }
 
                 // 5) Пульсирующее кольцо field_boost
-                if let Ok((mut br_tf, mut br_vis)) = q_part.get_mut(parts.boost_ring) {
-                    *br_vis = if is_field_boosted {
+                let was_boost = (prev_mask & MASK_BOOST) != 0;
+                if is_field_boosted {
+                    if let Ok((mut br_tf, mut br_vis)) = q_part.get_mut(parts.boost_ring) {
                         let pulse = 1.08 + 0.08 * ((elapsed * 3.8 + (f.id as f64) * 0.5).sin() as f32);
                         br_tf.scale = Vec3::splat(scale * pulse);
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    };
+                        if *br_vis != Visibility::Inherited {
+                            *br_vis = Visibility::Inherited;
+                        }
+                    }
+                } else if was_boost {
+                    if let Ok((_, mut br_vis)) = q_part.get_mut(parts.boost_ring) {
+                        *br_vis = Visibility::Hidden;
+                    }
                 }
 
                 // 6) Многослойный ореол (layers >= 3)
-                if let Ok((mut hr_tf, mut hr_vis)) = q_part.get_mut(parts.halo_ring) {
-                    *hr_vis = if active && f.layers >= 3 {
-                        hr_tf.scale = Vec3::splat(scale * 1.1);
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    };
+                let show_halo = active && f.layers >= 3;
+                let was_halo = (prev_mask & MASK_HALO) != 0;
+                if show_halo {
+                    if !was_halo || scale_changed {
+                        if let Ok((mut hr_tf, mut hr_vis)) = q_part.get_mut(parts.halo_ring) {
+                            hr_tf.scale = Vec3::splat(scale * 1.1);
+                            if *hr_vis != Visibility::Inherited {
+                                *hr_vis = Visibility::Inherited;
+                            }
+                        }
+                    }
+                } else if was_halo {
+                    if let Ok((_, mut hr_vis)) = q_part.get_mut(parts.halo_ring) {
+                        *hr_vis = Visibility::Hidden;
+                    }
                 }
 
                 // 7) 3 орбитальных звёздных блеска для golden / rich / buff
                 let show_special_sparkles = active && f.special_type != FlowerSpecialType::Normal;
-                let base_phase = elapsed * 3.2 + (f.id as f64) * 1.17;
-                for (k, &sp_ent) in parts.sparkles.iter().enumerate() {
-                    if let Ok((mut sp_tf, mut sp_vis)) = q_part.get_mut(sp_ent) {
-                        if show_special_sparkles {
+                let was_sparkles = (prev_mask & MASK_SPARKLES) != 0;
+                if show_special_sparkles {
+                    let base_phase = elapsed * 3.2 + (f.id as f64) * 1.17;
+                    for (k, &sp_ent) in parts.sparkles.iter().enumerate() {
+                        if let Ok((mut sp_tf, mut sp_vis)) = q_part.get_mut(sp_ent) {
                             let kf = k as f64;
                             let p = base_phase + kf * 2.094;
                             let pulse = 0.5 + 0.5 * (p * 1.9).sin();
@@ -1937,42 +2000,60 @@ pub fn sync_flower_entities_system(
                             let sz = ((p + kf * 0.7).sin() * (8.5 + kf * 1.6)) as f32 * scale * SIM_TO_WORLD;
                             sp_tf.translation = Vec3::new(sx, sy, sz);
                             sp_tf.scale = Vec3::splat(sr * 0.045);
-                            *sp_vis = Visibility::Inherited;
-                        } else {
+                            if *sp_vis != Visibility::Inherited {
+                                *sp_vis = Visibility::Inherited;
+                            }
+                        }
+                    }
+                } else if was_sparkles {
+                    for &sp_ent in &parts.sparkles {
+                        if let Ok((_, mut sp_vis)) = q_part.get_mut(sp_ent) {
                             *sp_vis = Visibility::Hidden;
                         }
                     }
                 }
 
                 // 8) Водяные капли от спринклера
-                let drop_phase_1 = ((elapsed * 1.9 + (f.id as f64) * 0.37) % 1.0) as f32;
+                let was_drop0 = (prev_mask & MASK_DROP0) != 0;
                 let dx_offset = (((f.id % 3) as f32) - 1.0) * 5.2 * SIM_TO_WORLD;
-                if let Ok((mut d1_tf, mut d1_vis)) = q_part.get_mut(parts.drops[0]) {
-                    *d1_vis = if under_sprinkler {
+                if under_sprinkler {
+                    let drop_phase_1 = ((elapsed * 1.9 + (f.id as f64) * 0.37) % 1.0) as f32;
+                    if let Ok((mut d1_tf, mut d1_vis)) = q_part.get_mut(parts.drops[0]) {
                         let y = hop_y + (12.0 * scale - drop_phase_1 * 10.0) * SIM_TO_WORLD + 0.35;
                         d1_tf.translation = Vec3::new(dx_offset, y, 0.15);
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    };
+                        if *d1_vis != Visibility::Inherited {
+                            *d1_vis = Visibility::Inherited;
+                        }
+                    }
+                } else if was_drop0 {
+                    if let Ok((_, mut d1_vis)) = q_part.get_mut(parts.drops[0]) {
+                        *d1_vis = Visibility::Hidden;
+                    }
                 }
+
                 let show_drop_2 = under_sprinkler && ((f.id + (elapsed * 4.0).floor() as u64) % 2 == 0);
-                if let Ok((mut d2_tf, mut d2_vis)) = q_part.get_mut(parts.drops[1]) {
-                    *d2_vis = if show_drop_2 {
-                        let drop_phase_2 = ((elapsed * 2.3 + (f.id as f64) * 0.61 + 0.45) % 1.0) as f32;
+                let was_drop1 = (prev_mask & MASK_DROP1) != 0;
+                if show_drop_2 {
+                    let drop_phase_2 = ((elapsed * 2.3 + (f.id as f64) * 0.61 + 0.45) % 1.0) as f32;
+                    if let Ok((mut d2_tf, mut d2_vis)) = q_part.get_mut(parts.drops[1]) {
                         let y = hop_y + (10.0 * scale - drop_phase_2 * 9.0) * SIM_TO_WORLD + 0.35;
                         d2_tf.translation = Vec3::new(-dx_offset * 0.85, y, -0.1);
-                        Visibility::Inherited
-                    } else {
-                        Visibility::Hidden
-                    };
+                        if *d2_vis != Visibility::Inherited {
+                            *d2_vis = Visibility::Inherited;
+                        }
+                    }
+                } else if was_drop1 {
+                    if let Ok((_, mut d2_vis)) = q_part.get_mut(parts.drops[1]) {
+                        *d2_vis = Visibility::Hidden;
+                    }
                 }
 
                 // 9) Восходящая искра field_boost
                 let show_boost_sparkle =
                     is_field_boosted && ((f.id + (elapsed * 3.0).floor() as u64) % 3 == 0);
-                if let Ok((mut bs_tf, mut bs_vis)) = q_part.get_mut(parts.boost_sparkle) {
-                    if show_boost_sparkle {
+                let was_boost_sparkle = (prev_mask & MASK_BOOST_SPARKLE) != 0;
+                if show_boost_sparkle {
+                    if let Ok((mut bs_tf, mut bs_vis)) = q_part.get_mut(parts.boost_sparkle) {
                         let rise_phase = ((elapsed * 1.35 + (f.id as f64) * 0.29) % 1.0) as f32;
                         let gx = ((rise_phase as f64 * std::f64::consts::TAU + (f.id as f64)).sin() * 4.5)
                             as f32
@@ -1980,34 +2061,78 @@ pub fn sync_flower_entities_system(
                         let gy = hop_y + (4.0 + rise_phase * 14.0) * SIM_TO_WORLD + 0.35;
                         bs_tf.translation = Vec3::new(gx, gy, 0.15);
                         bs_tf.scale = Vec3::splat((2.2 * (1.0 - rise_phase * 0.45)) * 0.045);
-                        *bs_vis = Visibility::Inherited;
-                    } else {
+                        if *bs_vis != Visibility::Inherited {
+                            *bs_vis = Visibility::Inherited;
+                        }
+                    }
+                } else if was_boost_sparkle {
+                    if let Ok((_, mut bs_vis)) = q_part.get_mut(parts.boost_sparkle) {
                         *bs_vis = Visibility::Hidden;
                     }
                 }
 
-                // 10) Индикаторы оставшихся слоёв (до 5 пипсов)
+                // 10) Индикаторы оставшихся слоёв (до 5 пипсов, пересчёт только при смене числа слоёв)
                 let pip_count = if active && f.max_layers > 1 && f.layers > 0 {
                     (f.layers as usize).min(5)
                 } else {
                     0
                 };
-                let spacing = 4.2 * SIM_TO_WORLD;
-                let start_x = -((pip_count.saturating_sub(1) as f32) * spacing) * 0.5;
-                for (p_idx, &pip_ent) in parts.pips.iter().enumerate() {
-                    if let Ok((mut pip_tf, mut pip_vis)) = q_part.get_mut(pip_ent) {
-                        if p_idx < pip_count {
-                            pip_tf.translation = Vec3::new(
-                                start_x + (p_idx as f32) * spacing,
-                                0.08,
-                                9.2 * SIM_TO_WORLD,
-                            );
-                            *pip_vis = Visibility::Inherited;
-                        } else {
-                            *pip_vis = Visibility::Hidden;
+                let pip_count_u8 = pip_count as u8;
+                if force || sync_cache.last_pip_count != pip_count_u8 {
+                    let spacing = 4.2 * SIM_TO_WORLD;
+                    let start_x = -((pip_count.saturating_sub(1) as f32) * spacing) * 0.5;
+                    for (p_idx, &pip_ent) in parts.pips.iter().enumerate() {
+                        if let Ok((mut pip_tf, mut pip_vis)) = q_part.get_mut(pip_ent) {
+                            if p_idx < pip_count {
+                                pip_tf.translation = Vec3::new(
+                                    start_x + (p_idx as f32) * spacing,
+                                    0.08,
+                                    9.2 * SIM_TO_WORLD,
+                                );
+                                *pip_vis = Visibility::Inherited;
+                            } else {
+                                *pip_vis = Visibility::Hidden;
+                            }
                         }
                     }
                 }
+
+                let mut next_mask = 0u16;
+                if is_tool_target {
+                    next_mask |= MASK_TOOL;
+                }
+                if under_sprinkler {
+                    next_mask |= MASK_SPRINKLER | MASK_DROP0;
+                }
+                if is_field_boosted {
+                    next_mask |= MASK_BOOST;
+                }
+                if show_halo {
+                    next_mask |= MASK_HALO;
+                }
+                if show_special_sparkles {
+                    next_mask |= MASK_SPARKLES;
+                }
+                if show_drop_2 {
+                    next_mask |= MASK_DROP1;
+                }
+                if show_boost_sparkle {
+                    next_mask |= MASK_BOOST_SPARKLE;
+                }
+
+                sync_cache.initialized = true;
+                if scale_changed {
+                    sync_cache.last_scale = scale;
+                }
+                if hop_changed {
+                    sync_cache.last_hop_y = hop_y;
+                }
+                if sway_changed {
+                    sync_cache.last_sway = sway_angle;
+                }
+                sync_cache.last_vis_mask = next_mask;
+                sync_cache.last_tool_full = t_full;
+                sync_cache.last_pip_count = pip_count_u8;
             }
         } else {
             let (sprite_key, body_mesh) = assets.get_or_create_flower_mesh(&mut meshes, f, phase);
@@ -2019,7 +2144,19 @@ pub fn sync_flower_entities_system(
                 sprite_key,
                 body_mesh,
             );
-            index.by_key.insert(key.clone(), root);
+            idx.by_key.insert(key.clone(), (root, current_gen));
+        }
+    }
+
+    idx.stale_keys_buf.clear();
+    for (k, &(_, last_gen)) in &idx.by_key {
+        if last_gen != current_gen {
+            idx.stale_keys_buf.push(k.clone());
+        }
+    }
+    for key in idx.stale_keys_buf.drain(..) {
+        if let Some((ent, _)) = idx.by_key.remove(&key) {
+            commands.entity(ent).despawn();
         }
     }
 }

@@ -2,7 +2,9 @@
 //! 27 видов пчёл роя, стена улья с сотами, 9 полевых мобов, 7 боссов, Robo- и Ant-мобы
 //! (`src/game/render/characters.ts` L1–2543 → Bevy 3D гибридный рендер).
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 
 use bevy::prelude::*;
 use roymed_core::catalog::GameCatalog;
@@ -1010,6 +1012,7 @@ struct CharactersAssetCache {
     mesh_unit_box: Handle<Mesh>,
     mesh_unit_sphere: Handle<Mesh>,
     mesh_ring_unit: Handle<Mesh>,
+    last_hive_cells_hash: Option<u64>,
 }
 
 impl CharactersAssetCache {
@@ -1122,6 +1125,9 @@ struct HiveStaticWallMarker {
 struct DynamicCharFxMarker;
 
 #[derive(Component)]
+struct HiveCellFxMarker;
+
+#[derive(Component)]
 struct CharLabelUiSlot(usize);
 
 const MAX_CHAR_LABEL_SLOTS: usize = 160;
@@ -1143,7 +1149,7 @@ fn setup_char_labels_ui(mut commands: Commands) {
             },
             Text::new(""),
             TextFont {
-                font_size: 11.5,
+                font_size: FontSize::Px(11.5),
                 ..default()
             },
             TextColor(THEME.ui.cream_text),
@@ -1747,6 +1753,7 @@ fn sync_hive_render_system(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut labels: ResMut<PendingCharLabels>,
     mut wall_q: Query<(&mut Mesh3d, &mut HiveStaticWallMarker)>,
+    old_hive_fx_q: Query<Entity, With<HiveCellFxMarker>>,
 ) {
     cache.ensure_shared(&mut meshes, &mut materials);
     let w = sim.engine.world();
@@ -1835,97 +1842,150 @@ fn sync_hive_render_system(
         ));
     }
 
-    // 3) Соты улья + миниатюры пчёл
+    // 3) Соты улья + миниатюры пчёл (перестраиваются только при реальном изменении состава улья/выбора)
     let slot_map = get_hive_slot_map(cat, &save.bees, cat.constants.max_hive_slots);
+    let mut hasher = DefaultHasher::new();
+    unlocked_slots.hash(&mut hasher);
+    visible_slots.hash(&mut hasher);
+    w.selected_bee_uid.hash(&mut hasher);
     for (idx, maybe_bee) in slot_map.iter().enumerate().take(visible_slots) {
-        let cell_pos = get_hive_cell_world_position(cat, idx);
-        let row = idx / WORLD_HIVE_COLS;
-        let is_unlocked = idx < unlocked_slots;
-        let owned = if is_unlocked { *maybe_bee } else { None };
-        let is_selected = owned
-            .zip(w.selected_bee_uid.as_ref())
-            .is_some_and(|(b, sel)| &b.uid == sel);
-        let is_gifted = owned.and_then(|b| b.gifted).unwrap_or(false);
-
-        let fill_col = if owned.is_some() {
-            Color::srgb_u8(0x45, 0x1A, 0x03)
-        } else if is_unlocked {
-            THEME.world.hive_empty_cell
-        } else {
-            Color::srgba(120.0 / 255.0, 53.0 / 255.0, 15.0 / 255.0, 0.55)
-        };
-        let border_col = if is_selected {
-            Color::srgb_u8(0x22, 0xD3, 0xEE)
-        } else if is_gifted {
-            THEME.world.hive_gifted_border
-        } else if owned.is_some() {
-            INK_DARK
-        } else if is_unlocked {
-            THEME.world.hive_empty_highlight
-        } else {
-            Color::srgba(202.0 / 255.0, 138.0 / 255.0, 4.0 / 255.0, 0.35)
-        };
-        let border_thick = if is_selected { 4u8 } else if is_gifted { 3u8 } else { 2u8 };
-        let hex_mh = cache
-            .hex_cell_cache
-            .entry((color_u32(fill_col), color_u32(border_col), border_thick))
-            .or_insert_with(|| meshes.add(build_hex_cell_mesh(fill_col, border_col, border_thick as f32)))
-            .clone();
-
-        let cell_y_up = 1.32 + (row as f32) * 0.08;
-        let cell_world = sim_to_world_xz(cell_pos.x, cell_pos.y, cell_y_up);
-        commands.spawn((
-            DynamicCharFxMarker,
-            Mesh3d(hex_mh),
-            MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-            Transform::from_translation(cell_world),
-        ));
-
+        idx.hash(&mut hasher);
+        let owned = if idx < unlocked_slots { *maybe_bee } else { None };
         if let Some(bee) = owned {
-            if let Some(sp) = cat.bee_species.get(&bee.species_id) {
-                let bee_mh = cache
-                    .bee_body_cache
-                    .entry((bee.species_id, is_gifted))
-                    .or_insert_with(|| meshes.add(build_bee_body_mesh(sp, is_gifted)))
-                    .clone();
-                commands.spawn((
-                    DynamicCharFxMarker,
-                    Mesh3d(bee_mh),
-                    MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-                    Transform::from_translation(cell_world + Vec3::new(0.0, 0.65, 0.0))
-                        .with_scale(Vec3::splat(1.12)),
-                ));
-            }
-            if let Some(mut_meta) = bee.mutation.as_ref().and_then(|m| cat.events.bee_mutation_meta.get(&m.kind)) {
-                let mcol = parse_theme_color_or(&mut_meta.color, THEME.ui.emerald);
-                let mat = cache.get_unlit_mat(&mut materials, mcol, 1.0);
-                commands.spawn((
-                    DynamicCharFxMarker,
-                    Mesh3d(cache.mesh_unit_sphere.clone()),
-                    MeshMaterial3d(mat),
-                    Transform::from_translation(cell_world + Vec3::new(-0.85, 0.25, -0.75))
-                        .with_scale(Vec3::splat(4.5 * SIM_TO_WORLD)),
-                ));
-            }
-            if let Some(bq) = get_equipped_beequip_for_bee(Some(save), &bee.uid) {
-                if let Some(bq_def) = parse_beequip_id(&bq.beequip_id).and_then(|id| cat.beequip_by_id.get(&id)) {
-                    let bcol = parse_theme_color_or(&bq_def.color, THEME.ui.sky);
-                    let mat = cache.get_unlit_mat(&mut materials, bcol, 1.0);
+            true.hash(&mut hasher);
+            bee.uid.hash(&mut hasher);
+            bee.species_id.hash(&mut hasher);
+            bee.gifted.hash(&mut hasher);
+            bee.mutation.as_ref().map(|m| m.kind).hash(&mut hasher);
+            get_equipped_beequip_for_bee(Some(save), &bee.uid)
+                .map(|b| b.beequip_id.as_str())
+                .hash(&mut hasher);
+        } else {
+            false.hash(&mut hasher);
+        }
+    }
+    let hive_hash = hasher.finish();
+
+    if cache.last_hive_cells_hash != Some(hive_hash) {
+        cache.last_hive_cells_hash = Some(hive_hash);
+        for ent in &old_hive_fx_q {
+            commands.entity(ent).despawn();
+        }
+
+        for (idx, maybe_bee) in slot_map.iter().enumerate().take(visible_slots) {
+            let cell_pos = get_hive_cell_world_position(cat, idx);
+            let row = idx / WORLD_HIVE_COLS;
+            let is_unlocked = idx < unlocked_slots;
+            let owned = if is_unlocked { *maybe_bee } else { None };
+            let is_selected = owned
+                .zip(w.selected_bee_uid.as_ref())
+                .is_some_and(|(b, sel)| &b.uid == sel);
+            let is_gifted = owned.and_then(|b| b.gifted).unwrap_or(false);
+
+            let fill_col = if owned.is_some() {
+                Color::srgb_u8(0x45, 0x1A, 0x03)
+            } else if is_unlocked {
+                THEME.world.hive_empty_cell
+            } else {
+                Color::srgba(120.0 / 255.0, 53.0 / 255.0, 15.0 / 255.0, 0.55)
+            };
+            let border_col = if is_selected {
+                Color::srgb_u8(0x22, 0xD3, 0xEE)
+            } else if is_gifted {
+                THEME.world.hive_gifted_border
+            } else if owned.is_some() {
+                INK_DARK
+            } else if is_unlocked {
+                THEME.world.hive_empty_highlight
+            } else {
+                Color::srgba(202.0 / 255.0, 138.0 / 255.0, 4.0 / 255.0, 0.35)
+            };
+            let border_thick = if is_selected { 4u8 } else if is_gifted { 3u8 } else { 2u8 };
+            let hex_mh = cache
+                .hex_cell_cache
+                .entry((color_u32(fill_col), color_u32(border_col), border_thick))
+                .or_insert_with(|| meshes.add(build_hex_cell_mesh(fill_col, border_col, border_thick as f32)))
+                .clone();
+
+            let cell_y_up = 1.32 + (row as f32) * 0.08;
+            let cell_world = sim_to_world_xz(cell_pos.x, cell_pos.y, cell_y_up);
+            commands.spawn((
+                HiveCellFxMarker,
+                Mesh3d(hex_mh),
+                MeshMaterial3d(cache.mat_vtx_opaque.clone()),
+                Transform::from_translation(cell_world),
+            ));
+
+            if let Some(bee) = owned {
+                if let Some(sp) = cat.bee_species.get(&bee.species_id) {
+                    let bee_mh = cache
+                        .bee_body_cache
+                        .entry((bee.species_id, is_gifted))
+                        .or_insert_with(|| meshes.add(build_bee_body_mesh(sp, is_gifted)))
+                        .clone();
                     commands.spawn((
-                        DynamicCharFxMarker,
+                        HiveCellFxMarker,
+                        Mesh3d(bee_mh),
+                        MeshMaterial3d(cache.mat_vtx_opaque.clone()),
+                        Transform::from_translation(cell_world + Vec3::new(0.0, 0.65, 0.0))
+                            .with_scale(Vec3::splat(1.12)),
+                    ));
+                }
+                if let Some(mut_meta) = bee.mutation.as_ref().and_then(|m| cat.events.bee_mutation_meta.get(&m.kind)) {
+                    let mcol = parse_theme_color_or(&mut_meta.color, THEME.ui.emerald);
+                    let mat = cache.get_unlit_mat(&mut materials, mcol, 1.0);
+                    commands.spawn((
+                        HiveCellFxMarker,
                         Mesh3d(cache.mesh_unit_sphere.clone()),
                         MeshMaterial3d(mat),
-                        Transform::from_translation(cell_world + Vec3::new(-0.85, 0.25, 0.75))
+                        Transform::from_translation(cell_world + Vec3::new(-0.85, 0.25, -0.75))
                             .with_scale(Vec3::splat(4.5 * SIM_TO_WORLD)),
                     ));
                 }
+                if let Some(bq) = get_equipped_beequip_for_bee(Some(save), &bee.uid) {
+                    if let Some(bq_def) = parse_beequip_id(&bq.beequip_id).and_then(|id| cat.beequip_by_id.get(&id)) {
+                        let bcol = parse_theme_color_or(&bq_def.color, THEME.ui.sky);
+                        let mat = cache.get_unlit_mat(&mut materials, bcol, 1.0);
+                        commands.spawn((
+                            HiveCellFxMarker,
+                            Mesh3d(cache.mesh_unit_sphere.clone()),
+                            MeshMaterial3d(mat),
+                            Transform::from_translation(cell_world + Vec3::new(-0.85, 0.25, 0.75))
+                                .with_scale(Vec3::splat(4.5 * SIM_TO_WORLD)),
+                        ));
+                    }
+                }
             }
-            labels.items.push((
-                cell_world + Vec3::new(0.0, 0.35, 0.75),
-                format!("{}", bee.level),
-                Color::srgb_u8(0xFE, 0xF9, 0xC3),
-                12.5,
-            ));
+        }
+    }
+
+    // Подписи уровней сот добавляем только когда улей в области видимости камеры
+    let zoom = w.camera_zoom.max(0.25);
+    let view_min_x = w.camera_x - 320.0;
+    let view_max_x = w.camera_x + w.width / zoom + 320.0;
+    let view_min_y = w.camera_y - 320.0;
+    let view_max_y = w.camera_y + w.height / zoom + 320.0;
+    if plaza.hive_x >= view_min_x
+        && plaza.hive_x <= view_max_x
+        && plaza.hive_y >= view_min_y
+        && plaza.hive_y <= view_max_y
+    {
+        for (idx, maybe_bee) in slot_map.iter().enumerate().take(visible_slots) {
+            if idx >= unlocked_slots {
+                continue;
+            }
+            if let Some(bee) = maybe_bee {
+                let cell_pos = get_hive_cell_world_position(cat, idx);
+                let row = idx / WORLD_HIVE_COLS;
+                let cell_y_up = 1.32 + (row as f32) * 0.08;
+                let cell_world = sim_to_world_xz(cell_pos.x, cell_pos.y, cell_y_up);
+                labels.items.push((
+                    cell_world + Vec3::new(0.0, 0.35, 0.75),
+                    format!("{}", bee.level),
+                    Color::srgb_u8(0xFE, 0xF9, 0xC3),
+                    12.5,
+                ));
+            }
         }
     }
 }
@@ -2272,21 +2332,39 @@ fn sync_char_labels_ui_system(
     let cam = cam_q.single().ok();
     for (slot, mut node, mut text, mut font, mut color, mut vis) in &mut ui_q {
         let Some((camera, cam_tf)) = cam else {
-            *vis = Visibility::Hidden;
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
             continue;
         };
         let Some((world_pos, raw_label, col, px)) = labels.items.get(slot.0) else {
-            *vis = Visibility::Hidden;
+            if *vis != Visibility::Hidden {
+                *vis = Visibility::Hidden;
+            }
             continue;
         };
         if let Ok(vp) = camera.world_to_viewport(cam_tf, *world_pos) {
-            node.left = Val::Px(vp.x - 42.0);
-            node.top = Val::Px(vp.y - 10.0);
-            **text = ascii_safe_label(raw_label);
-            font.font_size = *px;
-            color.0 = *col;
-            *vis = Visibility::Inherited;
-        } else {
+            let left = Val::Px(vp.x - 42.0);
+            let top = Val::Px(vp.y - 10.0);
+            if node.left != left || node.top != top {
+                node.left = left;
+                node.top = top;
+            }
+            let safe = ascii_safe_label(raw_label);
+            if **text != safe {
+                **text = safe;
+            }
+            let target_font = FontSize::Px(*px);
+            if font.font_size != target_font {
+                font.font_size = target_font;
+            }
+            if color.0 != *col {
+                color.0 = *col;
+            }
+            if *vis != Visibility::Inherited {
+                *vis = Visibility::Inherited;
+            }
+        } else if *vis != Visibility::Hidden {
             *vis = Visibility::Hidden;
         }
     }

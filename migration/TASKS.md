@@ -113,6 +113,10 @@
 | `GAME-RENDER-WORLD-3` | `game` | `src/game/render/world.ts` (часть 3/5, L1141–1710) | `GAME-RENDER-WORLD-2` | `done` | — |
 | `GAME-RENDER-WORLD-4` | `game` | `src/game/render/world.ts` (часть 4/5, L1711–2280) | `GAME-RENDER-WORLD-3` | `done` | — |
 | `GAME-RENDER-WORLD-5` | `game` | `src/game/render/world.ts` (часть 5/5, L2281–2835) | `GAME-RENDER-WORLD-4` | `done` | — |
+| `GAME-UI-1` | `game` | Chunky UI примитивы, палитра `--ui-*`, ASCII-транслитерация, локальное сохранение и HUD/Title/Pause/EntityInspect (`game/src/ui/{common,mod,hud,screens}.rs`) | `GAME-SCAFFOLD`, `GAME-RENDER-CHARS-5` | `done` | — *(не проверено cargo)* |
+| `GAME-UI-2` | `game` | Дроуэр Рой/Улей/Яйца/Инспектор пчёл/Разбор множителей (`game/src/ui/swarm.rs`) | `GAME-UI-1` | `done` | — *(не проверено cargo)* |
+| `GAME-UI-3` | `game` | Магазин (8 подвкладок), Инвентарь/Хотбар, Горная карта/События, Ранги/Значки (`game/src/ui/{shop,inventory_map_ranks}.rs`) | `GAME-UI-1` | `done` | — *(не проверено cargo)* |
+| `GAME-UI-4` | `game` | Модальные окна (`EggHatch`, `Blender`, `WindShrine`, `AmuletDrop`, `MemoryMatch`) + интеграция `GameUiPlugin`, хотбар `1..=10` и `SimEvent` в `game/src/{lib,app}.rs` | `GAME-UI-2`, `GAME-UI-3` | `done` | — *(не проверено cargo)* |
 
 ---
 
