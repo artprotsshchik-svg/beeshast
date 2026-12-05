@@ -35,7 +35,6 @@ import { Badge, Button, Card, Panel } from './ui';
 interface PauseModalProps {
   save: GameSaveState;
   onResume: () => void;
-  onTitle: () => void;
   onReset: () => void;
   onToggleMute?: () => void;
   onToggleScreenShake?: () => void;
@@ -47,7 +46,6 @@ interface PauseModalProps {
 export const PauseModal: React.FC<PauseModalProps> = ({
   save,
   onResume,
-  onTitle,
   onReset,
   onToggleMute,
   onToggleScreenShake,
@@ -408,10 +406,6 @@ export const PauseModal: React.FC<PauseModalProps> = ({
           <div className="flex flex-col gap-2 pt-0.5">
             <Button variant="primary" size="md" onClick={onResume} className="w-full">
               Продолжить
-            </Button>
-
-            <Button variant="ghost" size="md" onClick={onTitle} className="w-full">
-              На главный экран
             </Button>
 
             {!confirmReset ? (

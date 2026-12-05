@@ -232,7 +232,7 @@ export const HivePanel: React.FC<HivePanelProps> = ({
                 </Button>
               ) : (
                 <Badge tone="success" size="md">
-                  Макс. 100/100
+                  Макс. {MAX_HIVE_SLOTS}/{MAX_HIVE_SLOTS}
                 </Badge>
               )}
             </div>

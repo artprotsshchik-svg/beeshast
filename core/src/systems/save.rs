@@ -8,7 +8,6 @@ use serde_json::{Map, Value};
 use crate::catalog::GameCatalog;
 use crate::error::{CoreError, CoreResult};
 use crate::math::js_round;
-use crate::systems::beequips::parse_beequip_id;
 use crate::systems::economy::get_backpack_capacity;
 use crate::systems::items::{
     RawInventoryInput, build_inventory_from_state, create_initial_consumable_items,
@@ -20,8 +19,8 @@ use crate::systems::robo_challenge::create_initial_robo_challenge_state;
 use crate::systems::stickers::create_initial_sticker_state;
 use crate::systems::wind_shrine::create_initial_wind_shrine_state;
 use crate::types::{
-    AchievementSaveState, AmuletKind, AmuletSaveState, BackpackId, BeeMutation, BeeMutationKind,
-    BeeSpeciesId, BeequipSaveEntry, BeequipStatKey, BeequipStatRoll, BeltId, BlenderJob,
+    AchievementSaveState, AmuletKind, AmuletSaveState, BackpackId,
+    BeeSpeciesId, BeltId, BlenderJob,
     BlenderRecipeId, BootsId, BossKind, DigitalBeeEnhancements, EquippedAmuletEntry, FieldId,
     FieldWindEntry, GameSaveState, GameStats, GuardId, HotbarAssignableId, MaskId,
     MemoryMatchTierId, MobKind, NectarKind, NectarLevelsSave, OwnedBee, PartialAmuletBonuses,
@@ -121,8 +120,6 @@ pub fn create_initial_save_state(catalog: &GameCatalog, now_ms: u64) -> GameSave
             xp: Some(0.0),
             hive_slot: Some(0),
             gifted: None,
-            mutation: None,
-            radioactive: None,
         }],
         purchased_event_bees: Some(Vec::new()),
         tabby_love_stacks: Some(0),
@@ -144,7 +141,6 @@ pub fn create_initial_save_state(catalog: &GameCatalog, now_ms: u64) -> GameSave
         planters: Some(Vec::new()),
         nectars: Some(BTreeMap::new()),
         events: Some(WorldEventsSaveState::default()),
-        beequips: Some(Vec::new()),
         achievements: Some(AchievementSaveState {
             unlocked_ids: Vec::new(),
             claimed_ids: Vec::new(),
@@ -162,7 +158,6 @@ pub fn create_initial_save_state(catalog: &GameCatalog, now_ms: u64) -> GameSave
             abilities_triggered: 0,
             upgrades_bought: 0,
             tool_swings: 0,
-            synergies_triggered: 0,
             distance_walked: 0.0,
             bear_boss_defeats: 0,
             mobs_defeated: Some(0),
@@ -323,84 +318,6 @@ pub fn sanitize_events(raw: Option<&Value>) -> WorldEventsSaveState {
         best_ant_score: read_floored_f64("bestAntScore"),
         last_memory_match_at_ms,
     }
-}
-
-pub fn sanitize_beequips(catalog: &GameCatalog, raw: Option<&Value>) -> Vec<BeequipSaveEntry> {
-    let Some(Value::Array(arr)) = raw else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for item in arr {
-        let Some(entry) = item.as_object() else {
-            continue;
-        };
-        let Some(uid) = entry
-            .get("uid")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
-        else {
-            continue;
-        };
-        let Some(beequip_str) = entry.get("beequipId").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        let Some(beequip_id) = parse_beequip_id(beequip_str) else {
-            continue;
-        };
-        if !catalog.beequip_by_id.contains_key(&beequip_id) {
-            continue;
-        }
-
-        let raw_level = entry
-            .get("level")
-            .and_then(as_finite_f64)
-            .filter(|&l| l >= 1.0)
-            .map(|l| l.floor() as u32)
-            .unwrap_or(1);
-
-        let mut clean_rolls = Vec::new();
-        if let Some(Value::Array(rolls_arr)) = entry.get("rolls") {
-            for r in rolls_arr.iter().take(5) {
-                let Some(r_obj) = r.as_object() else {
-                    continue;
-                };
-                let Some(key) = r_obj
-                    .get("key")
-                    .and_then(parse_enum_str::<BeequipStatKey>)
-                    .filter(|k| catalog.beequips.beequip_stat_label.contains_key(k))
-                else {
-                    continue;
-                };
-                let Some(val) = r_obj
-                    .get("value")
-                    .and_then(as_finite_f64)
-                    .filter(|&v| v > 0.0)
-                else {
-                    continue;
-                };
-                clean_rolls.push(BeequipStatRoll {
-                    key,
-                    value: 0.5_f64.min(js_round(val * 100.0) / 100.0),
-                });
-            }
-        }
-
-        out.push(BeequipSaveEntry {
-            uid: uid.to_string(),
-            beequip_id: beequip_str.to_string(),
-            equipped_bee_uid: entry
-                .get("equippedBeeUid")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string()),
-            level: raw_level.clamp(1, catalog.beequips.max_beequip_level),
-            rolls: if clean_rolls.is_empty() {
-                None
-            } else {
-                Some(clean_rolls)
-            },
-        });
-    }
-    out
 }
 
 pub fn sanitize_hotbar_slots(
@@ -1051,20 +968,6 @@ pub fn deserialize_save_state(catalog: &GameCatalog, raw: Option<&str>) -> GameS
                 let clamped_lvl =
                     (max_bee_level as f64).min(raw_level + legacy_tier * 2.0).floor() as u32;
 
-                let clean_mutation = obj
-                    .and_then(|o| o.get("mutation"))
-                    .and_then(|v| v.as_object())
-                    .and_then(|raw_mut| {
-                        let kind = raw_mut
-                            .get("kind")
-                            .and_then(parse_enum_str::<BeeMutationKind>)?;
-                        let value_pct = raw_mut.get("valuePct").and_then(as_finite_f64)?;
-                        Some(BeeMutation {
-                            kind,
-                            value_pct: js_round(value_pct).clamp(1.0, 50.0),
-                        })
-                    });
-
                 let clean_slot = obj
                     .and_then(|o| o.get("hiveSlot"))
                     .and_then(as_finite_f64)
@@ -1091,15 +994,6 @@ pub fn deserialize_save_state(catalog: &GameCatalog, raw: Option<&str>) -> GameS
                 } else {
                     None
                 };
-                let radioactive = if obj
-                    .and_then(|o| o.get("radioactive"))
-                    .and_then(|v| v.as_bool())
-                    == Some(true)
-                {
-                    Some(true)
-                } else {
-                    None
-                };
 
                 OwnedBee {
                     uid,
@@ -1108,8 +1002,6 @@ pub fn deserialize_save_state(catalog: &GameCatalog, raw: Option<&str>) -> GameS
                     xp: Some(xp),
                     hive_slot: clean_slot,
                     gifted,
-                    mutation: clean_mutation,
-                    radioactive,
                 }
             })
             .collect(),
@@ -1370,7 +1262,6 @@ pub fn deserialize_save_state(catalog: &GameCatalog, raw: Option<&str>) -> GameS
         planters: Some(sanitize_planters(catalog, parsed.get("planters"))),
         nectars: Some(sanitize_nectars(parsed.get("nectars"))),
         events: Some(sanitize_events(parsed.get("events"))),
-        beequips: Some(sanitize_beequips(catalog, parsed.get("beequips"))),
         achievements: Some(sanitize_achievements(parsed.get("achievements"))),
         cogs: Some(cogs),
         robo_challenge: Some(robo_challenge),
@@ -1387,7 +1278,6 @@ pub fn deserialize_save_state(catalog: &GameCatalog, raw: Option<&str>) -> GameS
             tool_swings: stat_u64("toolSwings")
                 .or_else(|| stat_u64("netSwings"))
                 .unwrap_or(0),
-            synergies_triggered: stat_u64("synergiesTriggered").unwrap_or(0),
             distance_walked: stat_f64("distanceWalked").unwrap_or(0.0),
             bear_boss_defeats,
             mobs_defeated: Some(stat_u64("mobsDefeated").unwrap_or(0)),
@@ -1466,11 +1356,8 @@ pub fn import_save_state_from_text(catalog: &GameCatalog, raw: &str) -> ImportSa
 mod tests {
     use super::*;
     use crate::catalog::global_catalog;
-    use crate::systems::beequips::buy_beequip;
     use crate::systems::economy::{buy_or_equip_belt, buy_or_equip_boots, buy_or_equip_guard, buy_or_equip_mask};
     use crate::types::{ConsumableItemId, EggId};
-    use rand::SeedableRng;
-    use rand_chacha::ChaCha8Rng;
 
     #[test]
     fn save_v4_roundtrips_cleanly_and_migrates_legacy_v3() {
@@ -1544,7 +1431,6 @@ mod tests {
         assert!(migrated.muted);
         assert_eq!(migrated.planters, Some(Vec::new()));
         assert_eq!(migrated.nectars, Some(BTreeMap::new()));
-        assert_eq!(migrated.beequips, Some(Vec::new()));
         assert_eq!(
             migrated.achievements,
             Some(AchievementSaveState::default())
@@ -1632,7 +1518,6 @@ mod tests {
         assert_eq!(migrated_v4.planters, Some(Vec::new()));
         assert_eq!(migrated_v4.nectars, Some(BTreeMap::new()));
         assert_eq!(migrated_v4.events, Some(WorldEventsSaveState::default()));
-        assert_eq!(migrated_v4.beequips, Some(Vec::new()));
         assert_eq!(
             migrated_v4.achievements,
             Some(AchievementSaveState::default())
@@ -1663,7 +1548,6 @@ mod tests {
             dirty_v5.nectars,
             Some(BTreeMap::from([(NectarKind::Comforting, 120.0)]))
         );
-        assert_eq!(dirty_v5.beequips.as_ref().map(|b| b.len()), Some(1));
         assert_eq!(
             dirty_v5.achievements,
             Some(AchievementSaveState {
@@ -1700,15 +1584,10 @@ mod tests {
     }
 
     #[test]
-    fn phase_3_v5_save_mutation_and_event_persistence() {
+    fn phase_3_v5_save_event_persistence() {
         // Из `src/game/logic.test.ts` L1524-1549
         let cat = global_catalog().expect("load embedded catalog");
         let mut s = create_initial_save_state(cat, 10_000);
-        s.bees[0].mutation = Some(BeeMutation {
-            kind: BeeMutationKind::Attack,
-            value_pct: 24.0,
-        });
-        s.bees[0].radioactive = Some(true);
         let mut ev = s.events.clone().unwrap_or_default();
         ev.last_honeystorm_at_ms = Some(50_000);
         ev.best_stick_bug_damage = Some(3500.0);
@@ -1716,14 +1595,6 @@ mod tests {
 
         let raw = serialize_save_state(cat, &s, 140_000).expect("serialize");
         let restored = deserialize_save_state(cat, Some(&raw));
-        assert_eq!(
-            restored.bees[0].mutation,
-            Some(BeeMutation {
-                kind: BeeMutationKind::Attack,
-                value_pct: 24.0
-            })
-        );
-        assert_eq!(restored.bees[0].radioactive, Some(true));
         assert_eq!(
             restored.events.as_ref().and_then(|e| e.last_honeystorm_at_ms),
             Some(50_000)
@@ -1749,11 +1620,7 @@ mod tests {
                 }"#,
             ),
         );
-        assert_eq!(sanitized.bees[0].mutation, None);
-        assert_eq!(
-            sanitized.bees[1].mutation.map(|m| m.value_pct),
-            Some(50.0)
-        );
+        assert_eq!(sanitized.bees.len(), 2);
         assert_eq!(
             sanitized.events.as_ref().and_then(|e| e.last_honeystorm_at_ms),
             None
@@ -1765,28 +1632,16 @@ mod tests {
     }
 
     #[test]
-    fn phase_4_save_v5_beequips_and_achievements_sanitization() {
-        // Из `src/game/logic.test.ts` L1714-1740
+    fn phase_4_save_v5_achievements_sanitization() {
         let cat = global_catalog().expect("load embedded catalog");
-        let mut rng = ChaCha8Rng::seed_from_u64(42);
         let mut s = create_initial_save_state(cat, 10_000);
         s.honey = 5_000.0;
         s.achievements = Some(AchievementSaveState {
             unlocked_ids: vec!["pollen:1".to_string(), "pollen:2".to_string()],
             claimed_ids: vec!["pollen:1".to_string(), "pollen:2".to_string()],
         });
-        let with_bq = buy_beequip(cat, &s, crate::types::BeequipId::Thimble, 20_000, Some(0.5), &mut rng).state;
-        let raw = serialize_save_state(cat, &with_bq, 25_000).expect("serialize");
+        let raw = serialize_save_state(cat, &s, 25_000).expect("serialize");
         let restored = deserialize_save_state(cat, Some(&raw));
-        assert_eq!(restored.beequips.as_ref().map(|b| b.len()), Some(1));
-        assert_eq!(
-            restored
-                .beequips
-                .as_ref()
-                .and_then(|b| b.first())
-                .map(|b| b.beequip_id.as_str()),
-            Some("thimble")
-        );
         assert_eq!(
             restored.achievements.as_ref().map(|a| a.claimed_ids.clone()),
             Some(vec!["pollen:1".to_string(), "pollen:2".to_string()])
@@ -1798,8 +1653,7 @@ mod tests {
                 r#"{
                     "saveVersion": 5,
                     "beequips": [
-                        { "uid": "bad", "beequipId": "nonexistent", "equippedBeeUid": null, "level": 2 },
-                        { "uid": "good", "beequipId": "icicle", "equippedBeeUid": null, "level": 99 }
+                        { "uid": "bad", "beequipId": "nonexistent", "equippedBeeUid": null, "level": 2 }
                     ],
                     "achievements": {
                         "unlockedIds": ["pollen:1", "pollen:1", 42],
@@ -1807,23 +1661,6 @@ mod tests {
                     }
                 }"#,
             ),
-        );
-        assert_eq!(sanitized.beequips.as_ref().map(|b| b.len()), Some(1));
-        assert_eq!(
-            sanitized
-                .beequips
-                .as_ref()
-                .and_then(|b| b.first())
-                .map(|b| b.beequip_id.as_str()),
-            Some("icicle")
-        );
-        assert_eq!(
-            sanitized
-                .beequips
-                .as_ref()
-                .and_then(|b| b.first())
-                .map(|b| b.level),
-            Some(cat.beequips.max_beequip_level)
         );
         assert_eq!(
             sanitized.achievements.as_ref().map(|a| a.unlocked_ids.clone()),

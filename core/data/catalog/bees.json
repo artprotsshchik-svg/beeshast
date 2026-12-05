@@ -922,48 +922,6 @@
       "recommendedFieldHint": "Торнадо собирает цветы и все жетоны на поле"
     }
   ],
-  "SWARM_SYNERGIES": [
-    {
-      "id": "chain_explosion",
-      "name": "Цепной взрыв",
-      "speciesPair": [
-        "bomber",
-        "shocked"
-      ],
-      "description": "Грозовая и Бомбардир рядом вызывают молнию со взрывом на ближайших цветах.",
-      "color": "#FB923C"
-    },
-    {
-      "id": "golden_alchemy",
-      "name": "Королевский нектар",
-      "speciesPair": [
-        "honey",
-        "royal"
-      ],
-      "description": "Медовая и Королевская рядом дают +20% мёда при конвертации у улья.",
-      "color": "#F59E0B"
-    },
-    {
-      "id": "storm_haste",
-      "name": "Искра разгона",
-      "speciesPair": [
-        "hasty",
-        "shocked"
-      ],
-      "description": "При активном Ускорении рой бьёт мини-разрядами по соседним бутонам.",
-      "color": "#38BDF8"
-    },
-    {
-      "id": "crimson_cobalt",
-      "name": "Ало-лазурный резонанс",
-      "speciesPair": [
-        "crimson",
-        "cobalt"
-      ],
-      "description": "Алая и Кобальтовая в одном улье усиливают свои импульсы (+35% пыльцы) и дают +15% конвертации.",
-      "color": "#A855F7"
-    }
-  ],
   "BUFF_META": {
     "haste": {
       "label": "Ускорение",

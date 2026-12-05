@@ -18,7 +18,7 @@ import {
   MAX_TABBY_LOVE_STACKS,
   NEONBERRY_RAD_XP,
   REGULAR_BEE_SPECIES_LIST,
-  STAR_TREAT_COST_HONEY,
+  STAR_TREAT_COST_TICKETS,
   SWARM_SYNERGIES,
   TREAT_COST_HONEY,
   TREAT_XP_VALUE,
@@ -657,7 +657,7 @@ export function hatchInventoryEgg(
 
 export function getBeeXpForNextLevel(level: number): number {
   if (level >= MAX_BEE_LEVEL) return Infinity;
-  return Math.round(20 * Math.pow(1.36, Math.max(0, level - 1)));
+  return Math.max(10, Math.round((20 * Math.pow(1.36, Math.max(0, level - 1))) / 10) * 10);
 }
 
 export function getTreatsNeededForNextLevel(bee: OwnedBee): number {
@@ -692,7 +692,7 @@ export function buyTreatsPack(
 export function buyStarTreat(
   state: GameSaveState,
 ): { ok: boolean; state: GameSaveState } {
-  if (state.honey < STAR_TREAT_COST_HONEY) {
+  if ((state.tickets ?? 0) < STAR_TREAT_COST_TICKETS) {
     return { ok: false, state };
   }
   const withStar = addInventoryItem(state, 'star_treat', 1);
@@ -700,7 +700,7 @@ export function buyStarTreat(
     ok: true,
     state: {
       ...withStar,
-      honey: state.honey - STAR_TREAT_COST_HONEY,
+      tickets: (withStar.tickets ?? 0) - STAR_TREAT_COST_TICKETS,
       stats: {
         ...withStar.stats,
         upgradesBought: withStar.stats.upgradesBought + 1,

@@ -205,11 +205,7 @@ pub fn compute_sprout_rewards(
                 count: 2,
             });
             items.push(SproutItemDrop {
-                item_id: ItemId::Bitterberry,
-                count: 1,
-            });
-            items.push(SproutItemDrop {
-                item_id: ItemId::SoftWax,
+                item_id: ItemId::Oil,
                 count: 1,
             });
             items.push(SproutItemDrop {
@@ -221,10 +217,6 @@ pub fn compute_sprout_rewards(
             items.push(SproutItemDrop {
                 item_id: ItemId::RoyalJelly,
                 count: 3,
-            });
-            items.push(SproutItemDrop {
-                item_id: ItemId::Bitterberry,
-                count: 2,
             });
             items.push(SproutItemDrop {
                 item_id: ItemId::MagicBean,
@@ -243,14 +235,6 @@ pub fn compute_sprout_rewards(
             items.push(SproutItemDrop {
                 item_id: ItemId::RoyalJelly,
                 count: 5,
-            });
-            items.push(SproutItemDrop {
-                item_id: ItemId::Bitterberry,
-                count: 3,
-            });
-            items.push(SproutItemDrop {
-                item_id: ItemId::Neonberry,
-                count: 2,
             });
             items.push(SproutItemDrop {
                 item_id: ItemId::MagicBean,
@@ -275,14 +259,6 @@ pub fn compute_sprout_rewards(
                 count: 6,
             });
             items.push(SproutItemDrop {
-                item_id: ItemId::Bitterberry,
-                count: 4,
-            });
-            items.push(SproutItemDrop {
-                item_id: ItemId::Neonberry,
-                count: 3,
-            });
-            items.push(SproutItemDrop {
                 item_id: ItemId::MagicBean,
                 count: 2,
             });
@@ -304,10 +280,6 @@ pub fn compute_sprout_rewards(
                 item_id: ItemId::RoyalJelly,
                 count: 2,
             });
-            items.push(SproutItemDrop {
-                item_id: ItemId::Bitterberry,
-                count: 1,
-            });
         }
         SproutTierId::Moon => {
             items.push(SproutItemDrop {
@@ -321,10 +293,6 @@ pub fn compute_sprout_rewards(
             items.push(SproutItemDrop {
                 item_id: ItemId::RoyalJelly,
                 count: 2,
-            });
-            items.push(SproutItemDrop {
-                item_id: ItemId::Neonberry,
-                count: 1,
             });
         }
     }
@@ -571,17 +539,17 @@ pub fn compute_stick_bug_rewards(
 
     let mut items = vec![
         SproutItemDrop {
-            item_id: ItemId::Bitterberry,
-            count: if dmg >= 2500.0 { 3 } else { 1 },
+            item_id: ItemId::Gumdrops,
+            count: if dmg >= 2500.0 { 4 } else { 2 },
         },
         SproutItemDrop {
-            item_id: ItemId::SoftWax,
+            item_id: ItemId::MoonCharm,
             count: if dmg >= 1500.0 { 2 } else { 1 },
         },
     ];
     if dmg >= 1200.0 {
         items.push(SproutItemDrop {
-            item_id: ItemId::Neonberry,
+            item_id: ItemId::Oil,
             count: if dmg >= 4000.0 { 2 } else { 1 },
         });
     }
@@ -741,10 +709,8 @@ pub fn compute_meteor_drop_reward(
         (Some(ItemId::GoldEgg), Some(1))
     } else if safe_rng > 0.7 {
         (Some(ItemId::MoonCharm), Some(2))
-    } else if safe_rng > 0.5 {
-        (Some(ItemId::Bitterberry), Some(1))
-    } else if safe_rng > 0.34 {
-        (Some(ItemId::Neonberry), Some(1))
+    } else if safe_rng > 0.45 {
+        (Some(ItemId::RoyalJelly), Some(1))
     } else {
         (None, None)
     };
@@ -972,7 +938,7 @@ mod tests {
     };
     use crate::systems::world::{get_field, is_field_gate_open};
     use crate::types::{
-        BackpackId, BeeMutation, BeeMutationKind, BeeSpeciesId, FieldId, GameStats, OwnedBee,
+        BackpackId, BeeSpeciesId, FieldId, GameStats, OwnedBee,
         PollenByColor, ToolId,
     };
 
@@ -1010,8 +976,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }],
             purchased_event_bees: Some(Vec::new()),
             tabby_love_stacks: Some(0),
@@ -1027,7 +991,6 @@ mod tests {
             planters: Some(Vec::new()),
             nectars: Some(BTreeMap::new()),
             events: None,
-            beequips: Some(Vec::new()),
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
@@ -1048,7 +1011,7 @@ mod tests {
         // Из `src/game/logic.test.ts` L1447-1523
         let cat = global_catalog().expect("catalog");
         let mut rng = ChaCha8Rng::seed_from_u64(42);
-        assert_eq!(cat.events.special_shop_items.len(), 5);
+        assert_eq!(cat.events.special_shop_items.len(), 3);
         assert_eq!(cat.events.sprout_tiers.len(), 7);
 
         let mut s = make_test_state(10_000);
@@ -1151,15 +1114,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(i),
                 gifted: None,
-                mutation: if i == 0 {
-                    Some(BeeMutation {
-                        kind: BeeMutationKind::Attack,
-                        value_pct: 24.0,
-                    })
-                } else {
-                    None
-                },
-                radioactive: if i == 0 { Some(true) } else { None },
             })
             .collect();
         assert!(compute_stick_bug_max_hp(cat, 10) > compute_stick_bug_max_hp(cat, 5));
@@ -1205,8 +1159,6 @@ mod tests {
             xp: Some(0.0),
             hive_slot: Some(1),
             gifted: None,
-            mutation: None,
-            radioactive: None,
         });
         assert!(has_mythic_or_greater_event_access(cat, &with_mythic));
         assert!(can_start_meteor_shower(cat, &with_mythic, base_now).ok);

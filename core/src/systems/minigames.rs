@@ -73,6 +73,7 @@ pub enum AntPassPayment {
 pub enum BuyAntPassFailReason {
     NoHoney,
     NoTickets,
+    TicketsOnly,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -434,22 +435,11 @@ pub fn buy_ant_pass(
                 state: with_pass,
             }
         }
-        AntPassPayment::Honey => {
-            if state.honey < catalog.events.ant_pass_honey_cost {
-                return BuyAntPassResult {
-                    ok: false,
-                    reason: Some(BuyAntPassFailReason::NoHoney),
-                    state: state.clone(),
-                };
-            }
-            let mut with_pass = add_inventory_item(catalog, state, ItemId::AntPass, 1);
-            with_pass.honey = with_pass.honey - catalog.events.ant_pass_honey_cost;
-            BuyAntPassResult {
-                ok: true,
-                reason: None,
-                state: with_pass,
-            }
-        }
+        AntPassPayment::Honey => BuyAntPassResult {
+            ok: false,
+            reason: Some(BuyAntPassFailReason::TicketsOnly),
+            state: state.clone(),
+        },
     }
 }
 
@@ -569,8 +559,8 @@ pub fn compute_ant_challenge_rewards(
     }
     if score >= 150 {
         items.push(AntChallengeItemDrop {
-            item_id: ItemId::Bitterberry,
-            count: if score >= 500 { 3 } else { 1 },
+            item_id: ItemId::RoyalJelly,
+            count: if score >= 500 { 2 } else { 1 },
         });
     }
     if score >= 350 {
@@ -578,7 +568,7 @@ pub fn compute_ant_challenge_rewards(
             item_id: if r < 0.5 {
                 ItemId::SmoothDice
             } else {
-                ItemId::SoftWax
+                ItemId::FieldDice
             },
             count: 1,
         });
@@ -690,8 +680,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }],
             purchased_event_bees: Some(Vec::new()),
             tabby_love_stacks: Some(0),
@@ -707,7 +695,6 @@ mod tests {
             planters: Some(Vec::new()),
             nectars: Some(BTreeMap::new()),
             events: None,
-            beequips: Some(Vec::new()),
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
@@ -822,16 +809,13 @@ mod tests {
         assert!(!claim_free_ant_pass(cat, &free_ant.state, 120_000).ok);
 
         let bought_honey = buy_ant_pass(cat, &free_ant.state, AntPassPayment::Honey);
-        assert!(bought_honey.ok);
-        assert_eq!(
-            bought_honey.state.honey,
-            free_ant.state.honey - cat.events.ant_pass_honey_cost
-        );
-        let bought_tickets = buy_ant_pass(cat, &bought_honey.state, AntPassPayment::Tickets);
+        assert!(!bought_honey.ok);
+        assert_eq!(bought_honey.reason, Some(BuyAntPassFailReason::TicketsOnly));
+        let bought_tickets = buy_ant_pass(cat, &free_ant.state, AntPassPayment::Tickets);
         assert!(bought_tickets.ok);
         assert_eq!(
             bought_tickets.state.tickets,
-            bought_honey.state.tickets - cat.events.ant_pass_ticket_cost
+            free_ant.state.tickets - cat.events.ant_pass_ticket_cost
         );
         s = bought_tickets.state;
 

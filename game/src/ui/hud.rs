@@ -27,9 +27,6 @@ pub fn spawn_hud_overlay(
     let pollen = snap.map(|s| s.pollen).unwrap_or(save.pollen);
     let capacity = snap.map(|s| s.capacity).unwrap_or(200.0).max(1.0);
     let tickets = snap.map(|s| s.tickets).unwrap_or(save.tickets);
-    let bee_count = snap.map(|s| s.bee_count).unwrap_or(save.bees.len() as u32);
-    let hive_slots = snap.map(|s| s.hive_slots).unwrap_or(save.hive_slots);
-    let cogs = snap.and_then(|s| s.cogs).unwrap_or_else(|| save.cogs.unwrap_or(0));
 
     // Верхняя область (3 колонки: ресурсы+меню / босс+ивенты+баннер / зум+звук+пауза)
     root.spawn(Node {
@@ -93,20 +90,6 @@ pub fn spawn_hud_overlay(
                                 14.0,
                                 UiPalette::ACCENT_BLUE,
                             );
-                            spawn_label(
-                                res_row,
-                                format!("Bees: {bee_count}/{hive_slots}"),
-                                14.0,
-                                UiPalette::ACCENT_GREEN,
-                            );
-                            if cogs > 0 {
-                                spawn_label(
-                                    res_row,
-                                    format!("Cogs: {cogs}"),
-                                    13.5,
-                                    UiPalette::TEXT_MUTED,
-                                );
-                            }
                         });
 
                         // Прогресс рюкзака
@@ -172,57 +155,48 @@ pub fn spawn_hud_overlay(
 
                         spawn_progress_bar(card, ratio, 10.0, bar_color, UiPalette::PANEL_HEADER);
 
-                        // Локация и цвет/множитель поля
+                        // Множитель поля и ветер (без плашки «Тропа парка» и координат)
                         if let Some(s) = snap {
-                            card.spawn(Node {
-                                flex_wrap: FlexWrap::Wrap,
-                                column_gap: Val::Px(8.0),
-                                row_gap: Val::Px(2.0),
-                                align_items: AlignItems::Center,
-                                ..default()
-                            })
-                            .with_children(|loc_row| {
-                                spawn_label(
-                                    loc_row,
-                                    format!(
-                                        "{} ({:.0}m, {:.0}m)",
-                                        ascii_text(&s.location_name),
-                                        s.world_meters.x,
-                                        s.world_meters.y
-                                    ),
-                                    12.0,
-                                    UiPalette::TEXT_MUTED,
-                                );
-                                if !s.field_mult_label.is_empty() {
-                                    spawn_badge(
-                                        loc_row,
-                                        format!(
-                                            "{} {}",
-                                            ascii_text(&s.field_color_label),
-                                            ascii_text(&s.field_mult_label)
-                                        ),
-                                        UiPalette::CARD_SUBTLE,
-                                        UiPalette::BORDER_WOOD,
-                                        UiPalette::ACCENT_GOLD,
-                                        11.0,
-                                    );
-                                }
-                                if let Some(ref wind) = s.current_field_wind {
-                                    spawn_badge(
-                                        loc_row,
-                                        format!(
-                                            "Wind x{} (+{:.0}%) {}",
-                                            wind.stacks,
-                                            wind.pollen_bonus_pct,
-                                            format_cooldown_ascii(wind.remaining_sec)
-                                        ),
-                                        UiPalette::CARD_INFO,
-                                        UiPalette::BORDER_BLUE,
-                                        UiPalette::ACCENT_BLUE,
-                                        10.5,
-                                    );
-                                }
-                            });
+                            if !s.field_mult_label.is_empty() || s.current_field_wind.is_some() {
+                                card.spawn(Node {
+                                    flex_wrap: FlexWrap::Wrap,
+                                    column_gap: Val::Px(8.0),
+                                    row_gap: Val::Px(2.0),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_children(|loc_row| {
+                                    if !s.field_mult_label.is_empty() {
+                                        spawn_badge(
+                                            loc_row,
+                                            format!(
+                                                "{} {}",
+                                                ascii_text(&s.field_color_label),
+                                                ascii_text(&s.field_mult_label)
+                                            ),
+                                            UiPalette::CARD_SUBTLE,
+                                            UiPalette::BORDER_WOOD,
+                                            UiPalette::ACCENT_GOLD,
+                                            11.0,
+                                        );
+                                    }
+                                    if let Some(ref wind) = s.current_field_wind {
+                                        spawn_badge(
+                                            loc_row,
+                                            format!(
+                                                "Wind x{} (+{:.0}%) {}",
+                                                wind.stacks,
+                                                wind.pollen_bonus_pct,
+                                                format_cooldown_ascii(wind.remaining_sec)
+                                            ),
+                                            UiPalette::CARD_INFO,
+                                            UiPalette::BORDER_BLUE,
+                                            UiPalette::ACCENT_BLUE,
+                                            10.5,
+                                        );
+                                    }
+                                });
+                            }
                         }
                     });
 

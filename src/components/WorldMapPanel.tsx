@@ -10,7 +10,6 @@ import {
 } from 'lucide-react';
 import {
   ANT_CHALLENGE_REQUIRED_BEES,
-  ANT_PASS_HONEY_COST,
   ANT_PASS_TICKET_COST,
   BOSSES,
   FIELD_BY_ID,
@@ -1076,24 +1075,14 @@ export const WorldMapPanel: React.FC<WorldMapPanelProps> = ({
             </Button>
           )}
           {onBuyAntPass && (
-            <>
-              <Button
-                variant="buy"
-                size="sm"
-                disabled={save.honey < ANT_PASS_HONEY_COST}
-                onClick={() => onBuyAntPass('honey')}
-              >
-                {formatNum(ANT_PASS_HONEY_COST)} мёда
-              </Button>
-              <Button
-                variant="info"
-                size="sm"
-                disabled={save.tickets < ANT_PASS_TICKET_COST}
-                onClick={() => onBuyAntPass('tickets')}
-              >
-                {ANT_PASS_TICKET_COST}🎫
-              </Button>
-            </>
+            <Button
+              variant="info"
+              size="sm"
+              disabled={save.tickets < ANT_PASS_TICKET_COST}
+              onClick={() => onBuyAntPass('tickets')}
+            >
+              {ANT_PASS_TICKET_COST}🎫
+            </Button>
           )}
           {onStartAntChallenge && (
             <Button

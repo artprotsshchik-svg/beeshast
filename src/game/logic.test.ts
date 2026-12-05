@@ -121,6 +121,7 @@ import {
   getBeeFlowerColorMultiplier,
   getBeeMutationSummary,
   getBeePowerMultiplier,
+  getBeeXpForNextLevel,
   getBeequipHiveBonuses,
   getBlenderSpeedMultiplier,
   getBlenderSpeedupTicketCost,
@@ -231,7 +232,6 @@ import {
   ANT_CHALLENGE_REQUIRED_BEES,
   ANT_MOB_VARIANTS,
   ANT_PASS_FREE_COOLDOWN_SEC,
-  ANT_PASS_HONEY_COST,
   ANT_PASS_TICKET_COST,
   BACKPACKS,
   BADGE_TIER_NAMES,
@@ -294,13 +294,13 @@ import {
   ROBO_DRIVE_OFFERS,
   ROBO_MOBS,
   ROBO_PASS_COOLDOWN_SEC,
-  ROBO_PASS_HONEY_COST,
   ROBO_PASS_TICKET_COST,
   ROBO_REQUIRED_BEES,
   ROBO_UPGRADES,
   SPECIAL_SHOP_ITEMS,
   SPROUT_TIERS,
   SPRINKLERS,
+  STAR_TREAT_COST_TICKETS,
   STICK_BUG_COOLDOWN_SEC,
   STICK_BUG_REQUIRED_BEES,
   STICKERS,
@@ -444,7 +444,7 @@ test('catalog includes 18 regular bee species across 5 rarities plus event bees 
   assert.equal(getBeeFlowerColorMultiplier(BEE_SPECIES.basic.color, 'red'), 1.0);
 });
 
-test('5 egg types roll rarities by probability, scale price, and respect 10..100 hive slots', () => {
+test('5 egg types roll rarities by probability, scale price, and respect 10..60 hive slots', () => {
   assert.equal(EGGS.length, 5);
   assert.equal(rollBeeFromEgg('mythic_egg', 0.5, 0.2, 0.99).species.rarity, 'mythic');
   assert.equal(rollBeeFromEgg('diamond_egg', 0.5, 0.1, 0.99).species.rarity, 'legendary');
@@ -483,14 +483,17 @@ test('5 egg types roll rarities by probability, scale price, and respect 10..100
   assert.equal(res11.ok, true);
   assert.equal(res11.state.bees.length, 11);
 
-  // Hive caps cleanly at MAX_HIVE_SLOTS = 100
-  assert.equal(MAX_HIVE_SLOTS, 100);
+  // Hive caps cleanly at MAX_HIVE_SLOTS = 60
+  assert.equal(MAX_HIVE_SLOTS, 60);
   const maxState = { ...s, hiveSlots: MAX_HIVE_SLOTS };
   assert.equal(buyHiveSlot(maxState).ok, false);
 });
 
-test('treats level bees from 1 to 25 and star treats grant Gifted glow & bonus', () => {
-  let s = { ...createInitialSaveState(), honey: 500_000 };
+test('treats level bees from 1 to 25 (XP multiple of 10) and star treats grant Gifted glow & 1.5x bonus', () => {
+  for (let lvl = 1; lvl < MAX_BEE_LEVEL; lvl++) {
+    assert.equal(getBeeXpForNextLevel(lvl) % 10, 0, `level ${lvl} XP must be divisible by 10`);
+  }
+  let s = { ...createInitialSaveState(), honey: 500_000, tickets: 500 };
   const uid = s.bees[0].uid;
 
   const packRes = buyTreatsPack(s, 5000);
@@ -510,14 +513,22 @@ test('treats level bees from 1 to 25 and star treats grant Gifted glow & bonus',
   assert.equal(feedMax.state.bees[0].level, MAX_BEE_LEVEL);
   assert.ok(feedMax.treatsUsed < 500_000);
 
-  // Gifted bonus
+  // Gifted bonus (x1.5 power & convert on bee)
   const basePow = getBeePowerMultiplier(feedMax.state.bees[0]);
+  const baseConvert = getConvertRatePerSec(feedMax.state);
   const starRes = buyStarTreat(feedMax.state);
   assert.equal(starRes.ok, true);
+  assert.equal(starRes.state.tickets, feedMax.state.tickets - STAR_TREAT_COST_TICKETS);
   const giftedRes = giveBeeStarTreat(starRes.state, uid);
   assert.equal(giftedRes.ok, true);
   assert.equal(giftedRes.state.bees[0].gifted, true);
-  assert.ok(getBeePowerMultiplier(giftedRes.state.bees[0]) > basePow);
+  assert.ok(Math.abs(getBeePowerMultiplier(giftedRes.state.bees[0]) / basePow - 1.5) < 1e-9);
+  const giftedConvert = getConvertRatePerSec(giftedRes.state);
+  const expectedBeeConvertDelta =
+    0.5 *
+    (BEE_CONVERT_BASE + (MAX_BEE_LEVEL - 1) * BEE_CONVERT_PER_LEVEL) *
+    (1 + BEE_CONVERT_SWARM_BONUS_PER_BEE);
+  assert.ok(Math.abs((giftedConvert - baseConvert) - expectedBeeConvertDelta) <= 1);
 });
 
 test('all 9 stacking buff tokens and crit stats compute cleanly', () => {
@@ -2045,9 +2056,9 @@ test('Phase 6 Robo Challenge loop, upgrades, Cog Amulet, and Digital Bee progres
   assert.equal(buyTix.ok, true);
   assert.equal(buyTix.state.tickets, 100 - ROBO_PASS_TICKET_COST);
   const buyHoney = buyRoboPass(buyTix.state, 'honey');
-  assert.equal(buyHoney.ok, true);
-  assert.equal(buyHoney.state.honey, 5_000_000 - ROBO_PASS_HONEY_COST);
-  s = buyHoney.state;
+  assert.equal(buyHoney.ok, false);
+  assert.equal(buyHoney.reason, 'tickets_only');
+  s = buyTix.state;
 
   // Start Run -> consumes 1 pass -> Round 1 active
   const started = startRoboChallengeRun(s, 0.1);
@@ -2346,11 +2357,11 @@ test('Phase 7 Memory Match minigame (3 tiers), Ant Challenge, Ant Amulet, and v8
   assert.equal(claimFreeAntPass(freeAnt.state, 120_000).ok, false);
 
   const boughtHoney = buyAntPass(freeAnt.state, 'honey');
-  assert.equal(boughtHoney.ok, true);
-  assert.equal(boughtHoney.state.honey, freeAnt.state.honey - ANT_PASS_HONEY_COST);
-  const boughtTickets = buyAntPass(boughtHoney.state, 'tickets');
+  assert.equal(boughtHoney.ok, false);
+  assert.equal(boughtHoney.reason, 'tickets_only');
+  const boughtTickets = buyAntPass(freeAnt.state, 'tickets');
   assert.equal(boughtTickets.ok, true);
-  assert.equal(boughtTickets.state.tickets, boughtHoney.state.tickets - ANT_PASS_TICKET_COST);
+  assert.equal(boughtTickets.state.tickets, freeAnt.state.tickets - ANT_PASS_TICKET_COST);
   s = boughtTickets.state;
 
   assert.equal(canStartAntChallenge(s).ok, true);

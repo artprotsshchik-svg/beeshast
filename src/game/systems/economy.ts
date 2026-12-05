@@ -1048,10 +1048,11 @@ export function getConvertRatePerSec(
       BEE_CONVERT_BASE +
       Math.max(0, b.level - 1) * BEE_CONVERT_PER_LEVEL +
       (b.speciesId === 'honey' ? 24 : 0);
+    const giftedMult = b.gifted ? 1.5 : 1;
     const mutMult = b.mutation?.kind === 'convert' ? 1 + b.mutation.valuePct / 100 : 1;
     const bqBeeMult = getBeeBeequipMultipliers(state, b.uid).convertMult;
     const tabbyMult = getTabbyLoveMultiplier(b.speciesId, state);
-    beeConvertSum += beeBase * mutMult * bqBeeMult * tabbyMult;
+    beeConvertSum += beeBase * giftedMult * mutMult * bqBeeMult * tabbyMult;
   }
   const swarmSynergyBonus = 1 + state.bees.length * BEE_CONVERT_SWARM_BONUS_PER_BEE;
   const gifted = getGiftedBonuses(state.bees);

@@ -576,7 +576,6 @@ impl SimWorldState {
                 let type_mult = match special_type {
                     FlowerSpecialType::Golden => 7.2,
                     FlowerSpecialType::Rich => 2.7,
-                    FlowerSpecialType::Buff => 1.9,
                     FlowerSpecialType::Normal => 1.0,
                 };
                 let pollen_scale = tier_mult * type_mult;
@@ -598,7 +597,7 @@ impl SimWorldState {
                 };
                 let special_layer_bonus: u32 = match special_type {
                     FlowerSpecialType::Golden => 2,
-                    FlowerSpecialType::Rich | FlowerSpecialType::Buff => 1,
+                    FlowerSpecialType::Rich => 1,
                     FlowerSpecialType::Normal => 0,
                 };
                 let max_layers = 5_u32.min(base_layers + special_layer_bonus);
@@ -609,7 +608,7 @@ impl SimWorldState {
                 let regrow_duration = match special_type {
                     FlowerSpecialType::Golden => 6.8,
                     FlowerSpecialType::Normal => 4.2,
-                    FlowerSpecialType::Rich | FlowerSpecialType::Buff => 5.2,
+                    FlowerSpecialType::Rich => 5.2,
                 };
 
                 if let Some(&until) = self.harvested_cooldowns.get(&f_key) {
@@ -2516,7 +2515,6 @@ impl SwarmSimulationEngine {
         let mut gathered_by_color = PollenByColor::default();
         let mut direct_honey_bonus = 0.0;
         let mut hit_golden = false;
-        let mut hit_buff_flower = false;
         let mut electro_target_keys: Vec<(String, f64, f64, PollenColor)> = Vec::new();
 
         if !full {
@@ -2631,11 +2629,6 @@ impl SwarmSimulationEngine {
                         hit_golden = true;
                         direct_honey_bonus +=
                             4.0_f64.max(js_round(yield_pollen * 0.22 * active_field.honey_mult));
-                    }
-                    FlowerSpecialType::Buff => {
-                        hit_buff_flower = true;
-                        direct_honey_bonus +=
-                            2.0_f64.max(js_round(yield_pollen * 0.1 * active_field.honey_mult));
                     }
                     FlowerSpecialType::Rich => {
                         yield_pollen *= 1.15;
@@ -2794,10 +2787,6 @@ impl SwarmSimulationEngine {
             gathered_by_color.white + gathered_by_color.blue + gathered_by_color.red;
 
         if hit_flowers > 0 || grabbed_token {
-            if hit_buff_flower {
-                self.grant_flower_buff();
-            }
-
             let field_sticker = if hit_flowers > 0 && (hit_golden || hit_flowers >= 3) {
                 let r1 = if hit_golden {
                     self.world.rng.random::<f64>() * 0.25
@@ -2943,35 +2932,6 @@ impl SwarmSimulationEngine {
         }
         self.flush_pending();
         self.emit_hud_snapshot();
-    }
-
-    fn grant_flower_buff(&mut self) {
-        let roll = self.world.rng.random::<f64>();
-        let (buff_id, title) = if roll < 0.28 {
-            (BuffId::Haste, "Ускорение!")
-        } else if roll < 0.54 {
-            (BuffId::HoneyMark, "Медовая метка!")
-        } else if roll < 0.8 {
-            (BuffId::PollenMark, "Метка пыльцы!")
-        } else {
-            (BuffId::Focus, "Фокус!")
-        };
-        self.world.buffs = apply_buff_stack(
-            &self.catalog,
-            &self.world.buffs,
-            buff_id,
-            self.world.elapsed_sec,
-            None,
-        );
-        if let Some(meta) = self.catalog.bees.buff_meta.get(&buff_id).cloned() {
-            self.world
-                .show_banner(title, Some(&meta.short_desc), &meta.color, 1.8);
-        } else {
-            self.world.show_banner(title, None, "#FDE047", 1.8);
-        }
-        self.world
-            .events
-            .push(SimEvent::Sound(SimSound::Ability(SimAbilitySound::Buff)));
     }
 
     pub fn place_sprinkler(&mut self) {
@@ -4512,8 +4472,6 @@ fn blender_recipe_id_as_str(id: BlenderRecipeId) -> &'static str {
         BlenderRecipeId::CraftGlue => "craft_glue",
         BlenderRecipeId::CraftGlitter => "craft_glitter",
         BlenderRecipeId::CraftTropicalDrink => "craft_tropical_drink",
-        BlenderRecipeId::CraftSoftWax => "craft_soft_wax",
-        BlenderRecipeId::CraftHardWax => "craft_hard_wax",
         BlenderRecipeId::CraftMicroConverter => "craft_micro_converter",
         BlenderRecipeId::CraftMoonCharm => "craft_moon_charm",
         BlenderRecipeId::CraftSmoothDice => "craft_smooth_dice",

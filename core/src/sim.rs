@@ -1277,8 +1277,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(idx),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             })
             .collect();
         for egg in &cat.bees.eggs {

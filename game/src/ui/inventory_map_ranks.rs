@@ -58,20 +58,15 @@ pub fn spawn_inventory_tab(
 ) {
     // Настройка слотов хотбара
     let slots = get_hotbar_slots(catalog, save);
-    section_box(parent, "Hotbar Customizer (Keys 1 - 0)", |sec| {
-        spawn_label(
-            sec,
-            if let Some(pick) = ui.hotbar_assign_item {
-                format!(
-                    "Picked [{}]: click any slot [1-0] below to assign it!",
-                    hotbar_short_ascii(pick)
-                )
-            } else {
-                "Pick an assignable item below, then click a slot [1-0] (or click slot to swap left).".to_string()
-            },
-            11.5,
-            UiPalette::TEXT_MUTED,
-        );
+    section_box(parent, "Hotbar 1 - 0", |sec| {
+        if let Some(pick) = ui.hotbar_assign_item {
+            spawn_label(
+                sec,
+                format!("Picked [{}]", hotbar_short_ascii(pick)),
+                11.5,
+                UiPalette::ACCENT_BLUE,
+            );
+        }
         sec.spawn(Node {
             flex_wrap: FlexWrap::Wrap,
             column_gap: Val::Px(6.0),
@@ -549,13 +544,13 @@ pub fn spawn_map_tab(
             );
             spawn_action_button(
                 ant_row,
-                UiAction::BuyAntPass(false),
+                UiAction::BuyAntPass(true),
                 format!(
-                    "Buy Pass ({} H)",
-                    format_ascii_num(catalog.events.ant_pass_honey_cost)
+                    "Buy Pass ({} T)",
+                    format_ascii_num(catalog.events.ant_pass_ticket_cost)
                 ),
-                if save.honey >= catalog.events.ant_pass_honey_cost {
-                    BtnVariant::Buy
+                if save.tickets >= catalog.events.ant_pass_ticket_cost {
+                    BtnVariant::Info
                 } else {
                     BtnVariant::Disabled
                 },

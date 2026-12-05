@@ -51,13 +51,12 @@ import {
   PLANTERS,
   ROBO_DRIVE_OFFERS,
   ROBO_MAX_ROUNDS,
-  ROBO_PASS_HONEY_COST,
   ROBO_PASS_TICKET_COST,
   ROBO_REQUIRED_BEES,
   ROBO_UPGRADE_BY_ID,
   SPECIAL_SHOP_ITEMS,
   SPRINKLERS,
-  STAR_TREAT_COST_HONEY,
+  STAR_TREAT_COST_TICKETS,
   STICKERS,
   TOOLS,
   TREAT_PACKS,
@@ -378,8 +377,8 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
   >('tools');
   const [ranksSection, setRanksSection] = useState<'badges' | 'mastery'>('badges');
   const [inventoryCategory, setInventoryCategory] = useState<InventoryFilter>('all');
-  const [targetHotbarSlot, setTargetHotbarSlot] = useState<number>(0);
   const [dragHotbarIdx, setDragHotbarIdx] = useState<number | null>(null);
+  const [dragInventoryItemId, setDragInventoryItemId] = useState<HotbarAssignableId | null>(null);
   const [beequipSort, setBeequipSort] = useState<BeequipSortBy>('equipped');
   const [selectedPlanterFieldId, setSelectedPlanterFieldId] = useState<FieldId | ''>('');
 
@@ -2011,15 +2010,16 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                     </div>
                   </div>
                   <Button
-                    variant="buy"
+                    variant="primary"
                     size="sm"
-                    disabled={save.honey < STAR_TREAT_COST_HONEY}
+                    disabled={save.tickets < STAR_TREAT_COST_TICKETS}
                     onClick={() => {
                       setRecentActionNotice('Куплено Звёздное угощение ★!');
                       onBuyStarTreat();
                     }}
+                    className="font-num"
                   >
-                    {formatNum(STAR_TREAT_COST_HONEY)}
+                    {STAR_TREAT_COST_TICKETS} 🎫
                   </Button>
                 </Card>
 
@@ -2547,20 +2547,7 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         }}
                         className="font-num"
                       >
-                        +{ROBO_PASS_TICKET_COST} 🎫
-                      </Button>
-
-                      <Button
-                        variant="buy"
-                        size="sm"
-                        disabled={save.honey < ROBO_PASS_HONEY_COST}
-                        onClick={() => {
-                          setRecentActionNotice('Куплен Робо-пропуск за мёд!');
-                          onBuyRoboPass('honey');
-                        }}
-                        className="font-num"
-                      >
-                        {formatNum(ROBO_PASS_HONEY_COST)} мёда
+                        {ROBO_PASS_TICKET_COST} 🎫
                       </Button>
                     </div>
 
@@ -2922,17 +2909,24 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                 <div className="flex items-center justify-between gap-2 text-[13px]">
                   <span className="font-display font-bold text-[#FFF4D6] flex items-center gap-1.5">
                     <Package className="w-4 h-4 text-[#FFC83D]" />
-                    <span>Панель 1–0 (перетащите или выберите слот)</span>
+                    <span>Панель 1–0</span>
                   </span>
-                  <Badge tone="gold" className="font-num">
-                    Цель: [{targetHotbarSlot === 9 ? '0' : targetHotbarSlot + 1}]
-                  </Badge>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      DEFAULT_HOTBAR_SLOTS.forEach((defId, i) => onAssignHotbarSlot(i, defId));
+                      setRecentActionNotice('Панель сброшена на стандартную!');
+                    }}
+                    className="shrink-0"
+                  >
+                    Сброс
+                  </Button>
                 </div>
                 <div className="grid grid-cols-5 gap-1.5">
                   {slots.map((slotItemId, idx) => {
                     const keyHint = idx === 9 ? '0' : String(idx + 1);
                     const def = slotItemId === 'sprinkler' ? undefined : UNIFIED_ITEM_DEFS[slotItemId];
-                    const selected = targetHotbarSlot === idx;
                     const count =
                       slotItemId === 'sprinkler'
                         ? (save.sprinklerId ? 1 : 0)
@@ -2944,27 +2938,38 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                         draggable
                         onDragStart={() => setDragHotbarIdx(idx)}
                         onDragOver={(e) => e.preventDefault()}
-                        onDrop={() => {
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const droppedItem = (e.dataTransfer.getData('text/plain') ||
+                            dragInventoryItemId) as HotbarAssignableId | '';
                           if (dragHotbarIdx !== null && dragHotbarIdx !== idx) {
                             onSwapHotbarSlots(dragHotbarIdx, idx);
                             setRecentActionNotice(
                               `Слоты [${dragHotbarIdx === 9 ? '0' : dragHotbarIdx + 1}] ↔ [${keyHint}] переставлены`,
                             );
+                          } else if (
+                            droppedItem &&
+                            assignableSet.has(droppedItem)
+                          ) {
+                            onAssignHotbarSlot(idx, droppedItem);
+                            const droppedDef =
+                              droppedItem === 'sprinkler'
+                                ? undefined
+                                : UNIFIED_ITEM_DEFS[droppedItem];
+                            setRecentActionNotice(
+                              `${droppedDef?.shortName ?? 'Спринклер'} → слот [${keyHint}]`,
+                            );
                           }
                           setDragHotbarIdx(null);
+                          setDragInventoryItemId(null);
                         }}
-                        onClick={() => setTargetHotbarSlot(idx)}
                         aria-label={`Слот быстрого доступа ${keyHint}`}
                         title={
                           slotItemId === 'sprinkler'
                             ? 'Спринклер'
                             : (def?.name ?? slotItemId)
                         }
-                        className={`relative h-14 rounded-xl border-2 flex flex-col items-center justify-center cursor-pointer transition-colors ${
-                          selected
-                            ? 'bg-[#463119] border-[#FFC83D] ring-2 ring-[#FFC83D]/50'
-                            : 'bg-[#1C1009] border-[#6E4B2E] hover:border-[#A47A50]'
-                        }`}
+                        className="relative h-14 rounded-xl border-2 flex flex-col items-center justify-center cursor-pointer transition-colors bg-[#1C1009] border-[#6E4B2E] hover:border-[#A47A50]"
                       >
                         <span className="absolute top-0.5 left-1.5 text-xs font-num font-bold text-[#FFC83D] leading-none">
                           {keyHint}
@@ -2980,20 +2985,6 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       </button>
                     );
                   })}
-                </div>
-                <div className="flex items-center justify-between gap-2 text-[13px] text-[#CDB68A]">
-                  <span>Нажмите слот выше, затем «В [слот]» у нужного предмета.</span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      DEFAULT_HOTBAR_SLOTS.forEach((defId, i) => onAssignHotbarSlot(i, defId));
-                      setRecentActionNotice('Панель сброшена на стандартную!');
-                    }}
-                    className="shrink-0"
-                  >
-                    Сброс
-                  </Button>
                 </div>
               </Card>
 
@@ -3115,7 +3106,6 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                       count > 0 &&
                       (itemId !== 'micro_converter' || save.pollen > 0);
                     const canAssign = assignableSet.has(itemId);
-                    const assignedIdx = slots.indexOf(itemId as HotbarAssignableId);
                     return (
                       <div
                         key={`inv-item-${itemId}`}
@@ -3124,12 +3114,18 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                           canAssign
                             ? (e) => {
                                 e.dataTransfer.setData('text/plain', itemId);
+                                setDragInventoryItemId(itemId as HotbarAssignableId);
                                 onDraggingAssignableChange?.(itemId as HotbarAssignableId);
                               }
                             : undefined
                         }
                         onDragEnd={
-                          canAssign ? () => onDraggingAssignableChange?.(null) : undefined
+                          canAssign
+                            ? () => {
+                                setDragInventoryItemId(null);
+                                onDraggingAssignableChange?.(null);
+                              }
+                            : undefined
                         }
                         className={`flex items-center justify-between gap-2.5 p-3.5 ${
                           count > 0 ? '' : 'opacity-60'
@@ -3150,11 +3146,6 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                             <div className="font-display font-bold text-sm text-[#FFF4D6] flex items-center gap-1.5 flex-wrap">
                               <span>{def.name}</span>
                               <span className="font-num text-[#3DDC6B]">×{count}</span>
-                              {assignedIdx >= 0 && (
-                                <Badge tone="gold" className="font-num">
-                                  Слот [{assignedIdx === 9 ? '0' : assignedIdx + 1}]
-                                </Badge>
-                              )}
                             </div>
                             <div className="text-[13px] text-[#CDB68A] leading-snug">
                               {def.description}
@@ -3172,20 +3163,6 @@ export const WorkshopDrawer: React.FC<WorkshopDrawerProps> = ({
                               }}
                             >
                               Прим.
-                            </Button>
-                          )}
-                          {canAssign && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                onAssignHotbarSlot(targetHotbarSlot, itemId as HotbarAssignableId);
-                                setRecentActionNotice(
-                                  `${def.shortName} → слот [${targetHotbarSlot === 9 ? '0' : targetHotbarSlot + 1}]`,
-                                );
-                              }}
-                            >
-                              В [{targetHotbarSlot === 9 ? '0' : targetHotbarSlot + 1}]
                             </Button>
                           )}
                         </div>

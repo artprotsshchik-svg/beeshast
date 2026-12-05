@@ -175,16 +175,12 @@ pub fn pick_flower_pollen_color(field: &FieldDef, rng_sample: f64) -> PollenColo
 /// Выбирает особый тип цветка по случайному числу `rng_sample` in `[0, 1)` и множителю золотых цветов поля (1:1 `sampleFlowerSpecialType`).
 pub fn sample_flower_special_type(rng_sample: f64, field_golden_mult: f64) -> FlowerSpecialType {
     let golden_chance = (0.018 * field_golden_mult).min(0.14);
-    let buff_chance = 0.032;
     let rich_chance = 0.07;
 
     if rng_sample < golden_chance {
         return FlowerSpecialType::Golden;
     }
-    if rng_sample < golden_chance + buff_chance {
-        return FlowerSpecialType::Buff;
-    }
-    if rng_sample < golden_chance + buff_chance + rich_chance {
+    if rng_sample < golden_chance + rich_chance {
         return FlowerSpecialType::Rich;
     }
     FlowerSpecialType::Normal
@@ -268,8 +264,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(idx as u32),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             })
             .collect();
 
@@ -314,7 +308,6 @@ mod tests {
             planters: None,
             nectars: None,
             events: None,
-            beequips: None,
             achievements: None,
             cogs: None,
             robo_challenge: None,
@@ -329,7 +322,6 @@ mod tests {
                 abilities_triggered: 0,
                 upgrades_bought: 0,
                 tool_swings: 0,
-                synergies_triggered: 0,
                 distance_walked: 0.0,
                 bear_boss_defeats: 0,
                 mobs_defeated: None,
@@ -444,6 +436,7 @@ mod tests {
         assert!(disc.state.seen_fields.contains(&FieldId::Clover));
 
         assert_eq!(sample_flower_special_type(0.005, 1.0), FlowerSpecialType::Golden);
+        assert_eq!(sample_flower_special_type(0.05, 1.0), FlowerSpecialType::Rich);
         assert_eq!(sample_flower_special_type(0.95, 1.0), FlowerSpecialType::Normal);
     }
 

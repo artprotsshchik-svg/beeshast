@@ -376,8 +376,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }],
             purchased_event_bees: None,
             tabby_love_stacks: None,
@@ -393,7 +391,6 @@ mod tests {
             planters: None,
             nectars: None,
             events: None,
-            beequips: None,
             achievements: None,
             cogs: None,
             robo_challenge: None,
@@ -408,7 +405,6 @@ mod tests {
                 abilities_triggered: 0,
                 upgrades_bought: 0,
                 tool_swings: 0,
-                synergies_triggered: 0,
                 distance_walked: 0.0,
                 bear_boss_defeats: 0,
                 mobs_defeated: None,
@@ -498,7 +494,6 @@ mod tests {
             c2.claimed_tier.map(|t| t.rank_name.as_str()),
             Some("Горячий")
         );
-        assert_eq!(get_item_count(cat, &c2.state, ItemId::SoftWax), 1);
         assert_eq!(get_badge_bonuses(cat, Some(&c2.state)).pollen_bonus, 0.1);
         assert_eq!(
             claim_badge_reward(cat, &c2.state, BadgeId::Pollen).reason,

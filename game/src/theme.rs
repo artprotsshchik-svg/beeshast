@@ -197,7 +197,6 @@ impl FlowerPalettes {
 #[derive(Debug, Clone, Copy)]
 pub struct FlowerSpecialCores {
     pub rich: Color,
-    pub buff: Color,
     pub sunflower: Color,
     pub pumpkin: Color,
     pub pineapple: Color,
@@ -212,7 +211,6 @@ pub struct FlowerSpecialCores {
 pub struct FlowerSparkles {
     pub golden: Color,
     pub rich: Color,
-    pub buff: Color,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -323,8 +321,6 @@ pub struct EffectsTheme {
     pub honeystorm_streak: Color,
     pub honey_drop_core: Color,
     pub honey_drop_shine: Color,
-    pub radioactive_stroke: Color,
-    pub radioactive_glow: Color,
     pub stick_bug_body: Color,
     pub stick_bug_highlight: Color,
     pub stick_bug_eye: Color,
@@ -530,7 +526,6 @@ pub const THEME: Theme = Theme {
         },
         special_cores: FlowerSpecialCores {
             rich: Color::srgb_u8(0x22, 0xC5, 0x5E),
-            buff: Color::srgb_u8(0xC0, 0x84, 0xFC),
             sunflower: Color::srgb_u8(0x78, 0x35, 0x0F),
             pumpkin: Color::srgb_u8(0xF9, 0x73, 0x16),
             pineapple: Color::srgb_u8(0xFA, 0xCC, 0x15),
@@ -543,7 +538,6 @@ pub const THEME: Theme = Theme {
         sparkles: FlowerSparkles {
             golden: Color::srgb_u8(0xFE, 0xF9, 0xC3),
             rich: Color::srgb_u8(0x6E, 0xE7, 0xB7),
-            buff: Color::srgb_u8(0xE9, 0xD5, 0xFF),
         },
     },
     characters: CharactersTheme {
@@ -647,8 +641,6 @@ pub const THEME: Theme = Theme {
         honeystorm_streak: Color::srgba(253.0 / 255.0, 224.0 / 255.0, 71.0 / 255.0, 0.55),
         honey_drop_core: Color::srgb_u8(0xF5, 0x9E, 0x0B),
         honey_drop_shine: Color::srgb_u8(0xFE, 0xF0, 0x8A),
-        radioactive_stroke: Color::srgb_u8(0x22, 0xD3, 0xEE),
-        radioactive_glow: Color::srgba(34.0 / 255.0, 211.0 / 255.0, 238.0 / 255.0, 0.32),
         stick_bug_body: Color::srgb_u8(0x65, 0xA3, 0x0D),
         stick_bug_highlight: Color::srgb_u8(0xBE, 0xF2, 0x64),
         stick_bug_eye: Color::srgb_u8(0xFE, 0xF0, 0x8A),

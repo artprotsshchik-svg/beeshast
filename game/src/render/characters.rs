@@ -11,7 +11,7 @@ use roymed_core::catalog::GameCatalog;
 use roymed_core::engine::{get_hive_cell_world_position, BeeActor, BeeState};
 use roymed_core::logic::{
     get_active_buff_stacks, get_backpack, get_backpack_capacity, get_current_tool,
-    get_equipped_beequip_for_bee, get_hive_slot_map, parse_beequip_id,
+    get_hive_slot_map,
 };
 use roymed_core::types::{
     AntMobVariantKind, BackpackId, BeeSpecies, BeeSpeciesId, BeltId, BootsId, BossKind, BuffId,
@@ -1681,17 +1681,6 @@ fn sync_bees_render_system(
                     .with_scale(Vec3::splat((pulse as f32) * SIM_TO_WORLD)),
             ));
         }
-        if bee.radioactive {
-            let rad_r = (17.0 + (w.elapsed_sec * 7.0 + bee.wing_phase * 0.1).sin() * 2.0) * ((sc as f64) / 1.15);
-            let mat = cache.get_unlit_mat(&mut materials, THEME.effects.radioactive_stroke, 0.8);
-            commands.spawn((
-                DynamicCharFxMarker,
-                Mesh3d(cache.mesh_ring_unit.clone()),
-                MeshMaterial3d(mat),
-                Transform::from_translation(sim_to_world_xz(bee.x, bee.y, y_up - 0.1))
-                    .with_scale(Vec3::splat((rad_r as f32) * SIM_TO_WORLD)),
-            ));
-        }
         if is_royal {
             let mat = cache.get_unlit_mat(&mut materials, THEME.characters.bee_royal_aura, 0.55);
             commands.spawn((
@@ -1744,7 +1733,7 @@ fn sync_bees_render_system(
     }
 }
 
-/// Синхронизирует 3D-улей (`drawBssHive` L1414–1597): площадку конвертации, стену и до 100 сот с мини-пчёлами.
+/// Синхронизирует 3D-улей (`drawBssHive` L1414–1597): площадку конвертации, стену и до 60 сот с мини-пчёлами.
 fn sync_hive_render_system(
     mut commands: Commands,
     sim: Res<SimEngineResource>,
@@ -1856,10 +1845,6 @@ fn sync_hive_render_system(
             bee.uid.hash(&mut hasher);
             bee.species_id.hash(&mut hasher);
             bee.gifted.hash(&mut hasher);
-            bee.mutation.as_ref().map(|m| m.kind).hash(&mut hasher);
-            get_equipped_beequip_for_bee(Some(save), &bee.uid)
-                .map(|b| b.beequip_id.as_str())
-                .hash(&mut hasher);
         } else {
             false.hash(&mut hasher);
         }
@@ -1930,30 +1915,6 @@ fn sync_hive_render_system(
                         Transform::from_translation(cell_world + Vec3::new(0.0, 0.65, 0.0))
                             .with_scale(Vec3::splat(1.12)),
                     ));
-                }
-                if let Some(mut_meta) = bee.mutation.as_ref().and_then(|m| cat.events.bee_mutation_meta.get(&m.kind)) {
-                    let mcol = parse_theme_color_or(&mut_meta.color, THEME.ui.emerald);
-                    let mat = cache.get_unlit_mat(&mut materials, mcol, 1.0);
-                    commands.spawn((
-                        HiveCellFxMarker,
-                        Mesh3d(cache.mesh_unit_sphere.clone()),
-                        MeshMaterial3d(mat),
-                        Transform::from_translation(cell_world + Vec3::new(-0.85, 0.25, -0.75))
-                            .with_scale(Vec3::splat(4.5 * SIM_TO_WORLD)),
-                    ));
-                }
-                if let Some(bq) = get_equipped_beequip_for_bee(Some(save), &bee.uid) {
-                    if let Some(bq_def) = parse_beequip_id(&bq.beequip_id).and_then(|id| cat.beequip_by_id.get(&id)) {
-                        let bcol = parse_theme_color_or(&bq_def.color, THEME.ui.sky);
-                        let mat = cache.get_unlit_mat(&mut materials, bcol, 1.0);
-                        commands.spawn((
-                            HiveCellFxMarker,
-                            Mesh3d(cache.mesh_unit_sphere.clone()),
-                            MeshMaterial3d(mat),
-                            Transform::from_translation(cell_world + Vec3::new(-0.85, 0.25, 0.75))
-                                .with_scale(Vec3::splat(4.5 * SIM_TO_WORLD)),
-                        ));
-                    }
                 }
             }
         }

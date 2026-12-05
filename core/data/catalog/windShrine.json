@@ -63,14 +63,6 @@
       "note": "Даёт сладкий ветер и +1–2% к благосклонности."
     },
     {
-      "itemId": "bitterberry",
-      "favorPerUnit": 65,
-      "maxPerDonation": 15,
-      "windTier": 1,
-      "wildWindyChance": 0.09,
-      "note": "Бодрящая ягода усиливает потоки ветра."
-    },
-    {
       "itemId": "moon_charm",
       "favorPerUnit": 75,
       "maxPerDonation": 15,
@@ -85,14 +77,6 @@
       "windTier": 2,
       "wildWindyChance": 0.14,
       "note": "Средний ветер на 1–2 поля и шанс мёда/билетов."
-    },
-    {
-      "itemId": "neonberry",
-      "favorPerUnit": 180,
-      "maxPerDonation": 10,
-      "windTier": 2,
-      "wildWindyChance": 0.18,
-      "note": "Неоновый импульс притягивает 2 поля ветров."
     },
     {
       "itemId": "oil",
@@ -245,22 +229,6 @@
       "windTier": 4,
       "wildWindyChance": 0.65,
       "note": "Элитный коктейль: буря на 3 полях + бонусный лут."
-    },
-    {
-      "itemId": "swirled_wax",
-      "favorPerUnit": 2000,
-      "maxPerDonation": 2,
-      "windTier": 4,
-      "wildWindyChance": 0.55,
-      "note": "Вихревой воск резонирует с Храмом и призывает бурю."
-    },
-    {
-      "itemId": "turpentine",
-      "favorPerUnit": 4500,
-      "maxPerDonation": 1,
-      "windTier": 4,
-      "wildWindyChance": 0.85,
-      "note": "Редчайший эликсир: максимальные ветра и 85% шанс Дикой Ветреной."
     },
     {
       "itemId": "gold_egg",

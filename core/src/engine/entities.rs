@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::types::{
-    AbilityKind, AntMobVariantKind, BeeMutationKind, BeeSpeciesId, BossKind, FieldId,
+    AbilityKind, AntMobVariantKind, BeeSpeciesId, BossKind, FieldId,
     FlowerSpecialType, FlowerStyle, MobKind, PollenColor, RoboMobKind, SproutTierId,
 };
 
@@ -78,11 +78,6 @@ pub struct BeeActor {
     pub species_id: BeeSpeciesId,
     pub level: u32,
     pub gifted: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mutation_kind: Option<BeeMutationKind>,
-    pub radioactive: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub beequip_color: Option<String>,
     pub x: f64,
     pub y: f64,
     pub vx: f64,

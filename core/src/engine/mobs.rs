@@ -2073,8 +2073,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(i),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             });
         }
         let save = ctx.save.clone();

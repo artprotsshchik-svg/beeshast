@@ -18,31 +18,30 @@ use rand_chacha::ChaCha8Rng;
 use roymed_core::catalog::JellyKind;
 use roymed_core::logic::{
     apply_memory_match_completion, auto_transform_bee_with_jelly, buy_and_hatch_egg,
-    buy_ant_pass, buy_beequip, buy_consumable_with_tickets, buy_hive_slot,
+    buy_ant_pass, buy_consumable_with_tickets, buy_hive_slot,
     buy_or_equip_backpack, buy_or_equip_belt, buy_or_equip_boots, buy_or_equip_guard,
     buy_or_equip_mask, buy_or_equip_sprinkler, buy_or_equip_tool, buy_or_place_event_bee,
     buy_planter, buy_robo_drive_offer, buy_robo_pass, buy_special_shop_item, buy_star_treat,
-    buy_sticker_with_tickets, buy_treats_pack, buy_wax_item, claim_badge_reward,
+    buy_sticker_with_tickets, buy_treats_pack, claim_badge_reward,
     claim_free_ant_pass, claim_free_robo_pass, claim_meta_milestone, collect_blender_craft,
     create_initial_save_state, donate_to_wind_shrine, enhance_digital_bee_with_drive,
-    equip_beequip, feed_bee_treats, feed_bitterberry_to_bee, feed_neonberry_to_bee,
+    feed_bee_treats,
     forge_or_reroll_ant_amulet, forge_or_reroll_cog_amulet, forge_or_reroll_king_beetle_amulet,
     forge_or_reroll_moon_amulet, forge_or_reroll_star_amulet, forge_or_reroll_stick_bug_amulet,
     get_hive_slot_map, get_treats_needed_for_next_level, give_bee_star_treat,
     hatch_inventory_egg, mark_all_unlocked_fields_seen, move_bee_to_hive_slot,
     resolve_boss_amulet_drop, speed_up_blender_with_tickets, stack_sticker, start_blender_craft,
     start_memory_match_session, swap_hive_bees, swap_hotbar_slots, assign_hotbar_slot,
-    transform_bee_with_jelly, unequip_beequip, unlock_or_place_digital_bee, apply_wax_to_beequip,
-    AntPassPayment, BeequipSortBy, BossAmuletDecision, BuyOrPlaceEventBeeOptions,
+    transform_bee_with_jelly, unlock_or_place_digital_bee,
+    AntPassPayment, BossAmuletDecision, BuyOrPlaceEventBeeOptions,
     EventBeePayment, RoboPassPayment,
 };
 use roymed_core::types::{
-    AmuletKind, AutoJellyPreset, AutoJellyTarget, BackpackId, BadgeId, BeeSpeciesId, BeequipId,
+    AmuletKind, AutoJellyPreset, AutoJellyTarget, BackpackId, BadgeId, BeeSpeciesId,
     BeltId, BlenderRecipeId, BootsId, BossAmuletDropOffer, ConsumableItemId, DriveItemId,
     EggHatchResult, EggId, EntityInspectKind, FieldId, GamePhase, GuardId, HotbarAssignableId,
     ItemId, MaskId, MemoryMatchCard, MemoryMatchRewardDef, MemoryMatchTierId, MetaMilestoneId,
     OfflineSummary, PlanterId, PollenColor, RoboUpgradeId, SprinklerId, StickerId, ToolId,
-    WaxItemId,
 };
 
 use crate::app::{HudSnapshotState, SimEngineResource};
@@ -67,7 +66,6 @@ pub enum ShopSubtab {
     Equipment,
     Planters,
     Boosts,
-    Beequips,
     Stickers,
     Amulets,
     Robo,
@@ -106,7 +104,6 @@ pub struct UiState {
     pub auto_jelly_kind: JellyKind,
     pub auto_jelly_preset: AutoJellyPreset,
     pub expanded_pollen_color: Option<PollenColor>,
-    pub beequip_sort: BeequipSortBy,
     pub hotbar_assign_item: Option<HotbarAssignableId>,
     pub confirm_reset: bool,
     pub save_notice: Option<String>,
@@ -141,7 +138,6 @@ impl Default for UiState {
             auto_jelly_kind: JellyKind::RoyalJelly,
             auto_jelly_preset: AutoJellyPreset::LegendaryPlus,
             expanded_pollen_color: None,
-            beequip_sort: BeequipSortBy::Power,
             hotbar_assign_item: None,
             confirm_reset: false,
             save_notice: None,
@@ -191,10 +187,8 @@ pub struct UiScrollContainer;
 #[derive(Component, Clone)]
 pub enum UiAction {
     // Screens & global
-    StartGame,
     ResumeGame,
     OpenPause,
-    GoToTitle,
     ToggleMute,
     ToggleScreenShake,
     ToggleClickToMove,
@@ -231,11 +225,9 @@ pub enum UiAction {
     SetAutoJellyKind(JellyKind),
     SetAutoJellyPreset(AutoJellyPreset),
     RunAutoJelly(String),
-    FeedNeonberry(String),
-    FeedBitterberry(String),
     TogglePollenBreakdownColor(PollenColor),
 
-    // Shop: Gear / Equipment / Planters / Boosts / Beequips / Stickers / Amulets / Robo
+    // Shop: Gear / Equipment / Planters / Boosts / Stickers / Amulets / Robo
     BuyOrEquipTool(ToolId),
     BuyOrEquipBackpack(BackpackId),
     BuyOrEquipSprinkler(SprinklerId),
@@ -249,12 +241,6 @@ pub enum UiAction {
     ReclaimPlanter(u32),
     BuyTicketConsumable(ConsumableItemId, i64),
     BuySpecialShopItem(ItemId),
-    BuyBeequip(BeequipId),
-    BuyWax(WaxItemId),
-    SetBeequipSort(BeequipSortBy),
-    EquipBeequipOnSelected(String),
-    UnequipBeequip(String),
-    ApplyWaxToBeequip(String, WaxItemId),
     BuySticker(StickerId),
     StackSticker(StickerId),
     ForgeAmulet(AmuletKind),
@@ -431,7 +417,7 @@ fn on_ui_button_activate(
     ui.dirty = true;
 
     match action.clone() {
-        UiAction::StartGame | UiAction::ResumeGame => {
+        UiAction::ResumeGame => {
             sim.engine.clear_inputs();
             sim.engine.set_phase(GamePhase::Playing);
             ui.confirm_reset = false;
@@ -442,14 +428,6 @@ fn on_ui_button_activate(
             sim.engine.clear_inputs();
             sim.engine.set_phase(GamePhase::Paused);
             ui.confirm_reset = false;
-        }
-        UiAction::GoToTitle => {
-            sim.engine.clear_inputs();
-            ui.active_tab = None;
-            ui.blender_open = false;
-            ui.wind_shrine_open = false;
-            ui.confirm_reset = false;
-            sim.engine.set_phase(GamePhase::Title);
         }
         UiAction::ToggleMute => {
             sound_state.toggle_muted();
@@ -775,32 +753,6 @@ fn on_ui_button_activate(
                     });
                 }
             }
-            UiAction::FeedNeonberry(bee_uid) => {
-                let res = feed_neonberry_to_bee(&catalog, sim.engine.save(), &bee_uid);
-                if res.ok {
-                    sim.engine.replace_save_state(res.state);
-                    ui.inspector_feedback = Some("Fed Neonberry (Radioactive!)".to_string());
-                }
-            }
-            UiAction::FeedBitterberry(bee_uid) => {
-                let res = feed_bitterberry_to_bee(
-                    &catalog,
-                    sim.engine.save(),
-                    &bee_uid,
-                    None,
-                    None,
-                    None,
-                    &mut ui.rng,
-                );
-                if res.ok {
-                    sim.engine.replace_save_state(res.state);
-                    ui.inspector_feedback = Some(if res.mutated {
-                        "Mutation unlocked!".to_string()
-                    } else {
-                        "Fed Bitterberry (+XP)".to_string()
-                    });
-                }
-            }
             UiAction::TogglePollenBreakdownColor(col) => {
                 if ui.expanded_pollen_color == Some(col) {
                     ui.expanded_pollen_color = None;
@@ -875,56 +827,6 @@ fn on_ui_button_activate(
                 let res = buy_special_shop_item(&catalog, sim.engine.save(), id, 1);
                 if res.ok {
                     sim.engine.replace_save_state(res.state);
-                }
-            }
-            UiAction::BuyBeequip(id) => {
-                let res = buy_beequip(&catalog, sim.engine.save(), id, now_ms, None, &mut ui.rng);
-                if res.ok {
-                    sim.engine.replace_save_state(res.state);
-                }
-            }
-            UiAction::BuyWax(wax_id) => {
-                let res = buy_wax_item(&catalog, sim.engine.save(), wax_id, 1);
-                if res.ok {
-                    sim.engine.replace_save_state(res.state);
-                }
-            }
-            UiAction::SetBeequipSort(sort_by) => {
-                ui.beequip_sort = sort_by;
-            }
-            UiAction::EquipBeequipOnSelected(bq_uid) => {
-                if let Some(bee_uid) = ui.selected_bee_uid.clone() {
-                    let res = equip_beequip(&catalog, sim.engine.save(), &bq_uid, &bee_uid);
-                    if res.ok {
-                        sim.engine.replace_save_state(res.state);
-                    }
-                }
-            }
-            UiAction::UnequipBeequip(bq_uid) => {
-                let res = unequip_beequip(sim.engine.save(), &bq_uid);
-                if res.ok {
-                    sim.engine.replace_save_state(res.state);
-                }
-            }
-            UiAction::ApplyWaxToBeequip(bq_uid, wax_id) => {
-                let res = apply_wax_to_beequip(
-                    &catalog,
-                    sim.engine.save(),
-                    &bq_uid,
-                    wax_id,
-                    None,
-                    None,
-                    &mut ui.rng,
-                );
-                if res.ok {
-                    sim.engine.replace_save_state(res.state);
-                    ui.inspector_feedback = Some(if res.upgraded {
-                        format!("Wax applied! Lv.{} -> Lv.{}", res.old_level, res.new_level)
-                    } else if res.reset {
-                        "Wax reset beequip level!".to_string()
-                    } else {
-                        ascii_text(&res.message)
-                    });
                 }
             }
             UiAction::BuySticker(id) => {
@@ -1361,14 +1263,11 @@ fn rebuild_ui_when_dirty_system(
         ))
         .with_children(|root| {
             match phase {
-                GamePhase::Title => {
-                    screens::spawn_title_screen(root, ui.has_saved_progress, catalog, save);
-                }
                 GamePhase::Paused => {
                     hud::spawn_hud_overlay(root, catalog, save, snap, &ui, &sound_state);
                     screens::spawn_pause_modal(root, catalog, save, &ui, &sound_state);
                 }
-                GamePhase::Playing => {
+                GamePhase::Playing | GamePhase::Title => {
                     hud::spawn_hud_overlay(root, catalog, save, snap, &ui, &sound_state);
 
                     if let Some(tab) = ui.active_tab {

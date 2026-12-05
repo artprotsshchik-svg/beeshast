@@ -5,10 +5,8 @@ use crate::error::{CoreError, CoreResult};
 use crate::math::js_round;
 use crate::systems::amulets::get_amulet_bonuses;
 use crate::systems::badges::{get_badge_bonuses, get_claimable_badges_count};
-use crate::systems::beequips::{get_bee_beequip_multipliers, get_beequip_hive_bonuses};
 use crate::systems::bees::{
-    get_active_synergies, get_egg_price, get_gifted_bonuses, get_hive_slot_cost,
-    get_tabby_love_multiplier,
+    get_egg_price, get_gifted_bonuses, get_hive_slot_cost, get_tabby_love_multiplier,
 };
 use crate::systems::buffs::get_active_buff_stacks;
 use crate::systems::crafting::is_blender_ready;
@@ -20,11 +18,11 @@ use crate::systems::stickers::get_sticker_stack_bonuses;
 use crate::systems::wind_shrine::get_field_wind_bonus;
 use crate::systems::world::get_unlocked_fields;
 use crate::types::{
-    ActiveBuffs, BackpackDef, BackpackId, BeeMutationKind, BeeSpeciesId, BeltId, BootsId, BuffId,
+    ActiveBuffs, BackpackDef, BackpackId, BeeSpeciesId, BeltId, BootsId, BuffId,
     EquipmentSetDef, FieldId, GameSaveState, GuardId, ItemId, MaskId, OwnedBee,
     PartialEquipmentBonuses, PlayerStatSummary, PollenByColor, PollenColor,
     PollenMultiplierBreakdown, PollenMultiplierCategoryId, PollenMultiplierCategorySummary,
-    PollenMultiplierPart, SprinklerDef, SprinklerId, SynergyId, TabBadgeCounts, ToolDef, ToolId,
+    PollenMultiplierPart, SprinklerDef, SprinklerId, TabBadgeCounts, ToolDef, ToolId,
     ToolZoneShape,
 };
 
@@ -198,15 +196,14 @@ pub fn get_equipment_bonuses(
     }
 }
 
-/// Суммарная защита и бонус к максимальному HP из экипировки, биквипов и амулетов (1:1 `getTotalDefenseAndHpBonuses`).
+/// Суммарная защита и бонус к максимальному HP из экипировки и амулетов (1:1 `getTotalDefenseAndHpBonuses`).
 pub fn get_total_defense_and_hp_bonuses(
     catalog: &GameCatalog,
     state: Option<&GameSaveState>,
 ) -> TotalDefenseAndHp {
     let gear = get_equipment_bonuses(catalog, state);
-    let bq = get_beequip_hive_bonuses(catalog, state);
     let amulet = get_amulet_bonuses(catalog, state);
-    let clamped_def = 0.72_f64.min(gear.defense_bonus + bq.defense_bonus + amulet.defense_bonus);
+    let clamped_def = 0.72_f64.min(gear.defense_bonus + amulet.defense_bonus);
     TotalDefenseAndHp {
         defense_bonus: clamped_def,
         max_hp_bonus: js_round(clamped_def * 120.0),
@@ -216,13 +213,11 @@ pub fn get_total_defense_and_hp_bonuses(
 /// Суммарный постоянный бонус скорости передвижения игрока (1:1 `getTotalSpeedBonus`).
 pub fn get_total_speed_bonus(catalog: &GameCatalog, state: Option<&GameSaveState>) -> f64 {
     let gear = get_equipment_bonuses(catalog, state);
-    let bq = get_beequip_hive_bonuses(catalog, state);
     let badge = get_badge_bonuses(catalog, state);
     let amulet = get_amulet_bonuses(catalog, state);
     let stickers = get_sticker_stack_bonuses(catalog, state);
     let robo = get_robo_active_run_bonuses(catalog, state);
     gear.speed_bonus
-        + bq.speed_bonus
         + badge.speed_bonus
         + amulet.speed_bonus
         + stickers.speed_bonus
@@ -254,7 +249,6 @@ pub fn get_pollen_multiplier_breakdown(
     let bonuses = get_equipment_bonuses(catalog, state);
     let gifted = get_gifted_bonuses(state.map(|s| s.bees.as_slice()).unwrap_or(&[]));
     let nectar = get_nectar_bonuses(catalog, state);
-    let bq = get_beequip_hive_bonuses(catalog, state);
     let badge = get_badge_bonuses(catalog, state);
     let amulet = get_amulet_bonuses(catalog, state);
     let stickers = get_sticker_stack_bonuses(catalog, state);
@@ -292,11 +286,6 @@ pub fn get_pollen_multiplier_breakdown(
         gifted.red_pollen_bonus,
     );
     let nectar_bonus = pick_color(nectar.white_bonus, nectar.blue_bonus, nectar.red_bonus);
-    let bq_bonus = pick_color(
-        bq.white_pollen_bonus,
-        bq.blue_pollen_bonus,
-        bq.red_pollen_bonus,
-    );
     let badge_bonus = pick_color(
         badge.white_pollen_bonus,
         badge.blue_pollen_bonus,
@@ -343,13 +332,6 @@ pub fn get_pollen_multiplier_breakdown(
         "Нектары".to_string(),
         nectar_bonus,
         "Плантаторы",
-    );
-    push_color_part(
-        &mut color_parts,
-        "beequip_color",
-        "Биквипы роя".to_string(),
-        bq_bonus,
-        "Биквипы",
     );
     push_color_part(
         &mut color_parts,
@@ -742,7 +724,6 @@ pub fn get_swarm_attack_multiplier(
         .unwrap_or_default();
     let gear_mult = 1.0
         + get_equipment_bonuses(catalog, state).attack_bonus
-        + get_beequip_hive_bonuses(catalog, state).attack_bonus
         + get_badge_bonuses(catalog, state).attack_bonus
         + amulet.attack_bonus
         + stickers.attack_bonus
@@ -773,7 +754,6 @@ pub fn get_crit_stats(
     let glitched_drive_stacks =
         get_active_buff_stacks(buffs, BuffId::GlitchedDriveBoost, now_sec);
     let gifted = get_gifted_bonuses(bees);
-    let bq = get_beequip_hive_bonuses(catalog, state);
     let badge = get_badge_bonuses(catalog, state);
     let amulet = get_amulet_bonuses(catalog, state);
     let stickers = get_sticker_stack_bonuses(catalog, state);
@@ -783,7 +763,6 @@ pub fn get_crit_stats(
     let crit_chance = catalog.constants.crit_chance_cap.min(
         0.03 + (focus_stacks as f64) * catalog.constants.focus_crit_chance_per_stack
             + gifted.crit_chance_bonus
-            + bq.crit_chance_bonus
             + badge.crit_chance_bonus
             + amulet.crit_chance_bonus
             + stickers.crit_chance_bonus
@@ -800,7 +779,6 @@ pub fn get_crit_stats(
             0.0
         }
         + gifted.crit_power_bonus
-        + bq.crit_power_bonus
         + amulet.crit_power_bonus;
 
     CritStats {
@@ -829,7 +807,7 @@ pub fn get_current_backpack<'a>(
     get_backpack(catalog, state.backpack_id)
 }
 
-/// Полная вместимость рюкзака с учётом снаряжения, одарённых, биквипов, значков, амулетов, стикеров, Robo/Drive, мастерства и баффа (1:1 `getBackpackCapacity`).
+/// Полная вместимость рюкзака с учётом снаряжения, одарённых, значков, амулетов, стикеров, Robo/Drive, мастерства и баффа (1:1 `getBackpackCapacity`).
 pub fn get_backpack_capacity(
     catalog: &GameCatalog,
     state: &GameSaveState,
@@ -841,7 +819,6 @@ pub fn get_backpack_capacity(
         .unwrap_or(0.0);
     let gear_bonus = get_equipment_bonuses(catalog, Some(state)).capacity_bonus;
     let gifted = get_gifted_bonuses(&state.bees);
-    let bq = get_beequip_hive_bonuses(catalog, Some(state));
     let badge = get_badge_bonuses(catalog, Some(state));
     let amulet = get_amulet_bonuses(catalog, Some(state));
     let stickers = get_sticker_stack_bonuses(catalog, Some(state));
@@ -856,7 +833,6 @@ pub fn get_backpack_capacity(
             * (1.0
                 + gear_bonus
                 + gifted.capacity_bonus
-                + bq.capacity_bonus
                 + badge.capacity_bonus
                 + amulet.capacity_bonus
                 + stickers.capacity_bonus
@@ -1155,7 +1131,6 @@ pub fn get_gather_coefficient(catalog: &GameCatalog, state: &GameSaveState) -> f
         1.0 + (tool_power - first_tool_power) * catalog.constants.tool_coeff_per_power;
     let gifted = get_gifted_bonuses(&state.bees);
     let nectar = get_nectar_bonuses(catalog, Some(state));
-    let bq = get_beequip_hive_bonuses(catalog, Some(state));
     let badge = get_badge_bonuses(catalog, Some(state));
     let amulet = get_amulet_bonuses(catalog, Some(state));
     let stickers = get_sticker_stack_bonuses(catalog, Some(state));
@@ -1168,7 +1143,6 @@ pub fn get_gather_coefficient(catalog: &GameCatalog, state: &GameSaveState) -> f
         1.0 + gifted.swarm_unique_gather_bonus + gifted.pollen_bonus + nectar.gather_bonus;
     let gear_bonus = 1.0
         + get_equipment_bonuses(catalog, Some(state)).pollen_bonus
-        + bq.pollen_bonus
         + badge.pollen_bonus
         + amulet.pollen_bonus
         + stickers.pollen_bonus
@@ -1476,24 +1450,7 @@ pub fn get_conversion_multiplier(
     buffs: Option<&ActiveBuffs>,
     now_sec: f64,
 ) -> f64 {
-    let active_synergies = get_active_synergies(catalog, &state.bees);
     let gifted = get_gifted_bonuses(&state.bees);
-    let golden_alchemy_bonus = if active_synergies
-        .iter()
-        .any(|s| s.id == SynergyId::GoldenAlchemy)
-    {
-        1.2
-    } else {
-        1.0
-    };
-    let crimson_cobalt_bonus = if active_synergies
-        .iter()
-        .any(|s| s.id == SynergyId::CrimsonCobalt)
-    {
-        1.15
-    } else {
-        1.0
-    };
     let honey_mark_stacks = get_active_buff_stacks(buffs, BuffId::HoneyMark, now_sec);
     let gumdrops_stacks = get_active_buff_stacks(buffs, BuffId::GumdropsBoost, now_sec);
     let buff_mult = (1.0
@@ -1501,7 +1458,7 @@ pub fn get_conversion_multiplier(
             * catalog.constants.honey_mark_honey_bonus_per_stack
             * (1.0 + gifted.mark_power_bonus))
         * if gumdrops_stacks > 0 { 1.2 } else { 1.0 };
-    golden_alchemy_bonus * crimson_cobalt_bonus * buff_mult * (1.0 + gifted.honey_per_pollen_bonus)
+    buff_mult * (1.0 + gifted.honey_per_pollen_bonus)
 }
 
 /// Напрямую начисляет мёд игроку и в статистику (1:1 `addDirectHoney`).
@@ -1572,20 +1529,15 @@ pub fn get_convert_rate_per_sec(
             } else {
                 0.0
             };
-        let mut_mult = match &b.mutation {
-            Some(m) if m.kind == BeeMutationKind::Convert => 1.0 + m.value_pct / 100.0,
-            _ => 1.0,
-        };
-        let bq_bee_mult = get_bee_beequip_multipliers(catalog, Some(state), &b.uid).convert_mult;
+        let gifted_mult = if b.gifted.unwrap_or(false) { 1.5 } else { 1.0 };
         let tabby_mult = get_tabby_love_multiplier(catalog, b.species_id, Some(state));
-        bee_convert_sum += bee_base * mut_mult * bq_bee_mult * tabby_mult;
+        bee_convert_sum += bee_base * gifted_mult * tabby_mult;
     }
 
     let swarm_synergy_bonus =
         1.0 + (state.bees.len() as f64) * catalog.constants.bee_convert_swarm_bonus_per_bee;
     let gifted = get_gifted_bonuses(&state.bees);
     let nectar = get_nectar_bonuses(catalog, Some(state));
-    let bq = get_beequip_hive_bonuses(catalog, Some(state));
     let badge = get_badge_bonuses(catalog, Some(state));
     let amulet = get_amulet_bonuses(catalog, Some(state));
     let stickers = get_sticker_stack_bonuses(catalog, Some(state));
@@ -1615,7 +1567,6 @@ pub fn get_convert_rate_per_sec(
 
     let gear_convert_mult = 1.0
         + get_equipment_bonuses(catalog, Some(state)).convert_bonus
-        + bq.convert_bonus
         + badge.convert_bonus
         + amulet.convert_bonus
         + stickers.convert_bonus
@@ -1987,8 +1938,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }],
             purchased_event_bees: Some(Vec::new()),
             tabby_love_stacks: Some(0),
@@ -2004,7 +1953,6 @@ mod tests {
             planters: Some(Vec::new()),
             nectars: Some(BTreeMap::new()),
             events: None,
-            beequips: Some(Vec::new()),
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
@@ -2483,8 +2431,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: Some(true),
-                mutation: None,
-                radioactive: None,
             }],
             55.0,
             Some(&crit_state),
@@ -2560,8 +2506,6 @@ mod tests {
             xp: Some(0.0),
             hive_slot: Some(1),
             gifted: None,
-            mutation: None,
-            radioactive: None,
         });
 
         let mut buffs = create_initial_active_buffs(cat);
@@ -2597,6 +2541,11 @@ mod tests {
         s = buy_or_equip_belt(cat, &s, BeltId::PetalBelt).state;
 
         assert!(get_convert_rate_per_sec(cat, &s, None, 0.0) > base_convert);
+
+        let mut gifted_s = base_s.clone();
+        gifted_s.bees[0].gifted = Some(true);
+        let gifted_convert = get_convert_rate_per_sec(cat, &gifted_s, None, 0.0);
+        assert!(gifted_convert > base_convert);
 
         let buffs = create_initial_active_buffs(cat);
         let summary = get_player_stat_summary(cat, &s, Some(&buffs), 0.0, None, 10_000);

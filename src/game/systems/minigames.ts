@@ -214,30 +214,20 @@ export function claimFreeAntPass(
 
 export function buyAntPass(
   state: GameSaveState,
-  payment: 'honey' | 'tickets',
-): { ok: boolean; reason?: 'no_honey' | 'no_tickets'; state: GameSaveState } {
-  if (payment === 'tickets') {
-    if (state.tickets < ANT_PASS_TICKET_COST) {
-      return { ok: false, reason: 'no_tickets', state };
-    }
-    const withPass = addInventoryItem(state, 'ant_pass', 1);
-    return {
-      ok: true,
-      state: {
-        ...withPass,
-        tickets: withPass.tickets - ANT_PASS_TICKET_COST,
-      },
-    };
+  payment: 'honey' | 'tickets' = 'tickets',
+): { ok: boolean; reason?: 'no_honey' | 'no_tickets' | 'tickets_only'; state: GameSaveState } {
+  if (payment !== 'tickets') {
+    return { ok: false, reason: 'tickets_only', state };
   }
-  if (state.honey < ANT_PASS_HONEY_COST) {
-    return { ok: false, reason: 'no_honey', state };
+  if (state.tickets < ANT_PASS_TICKET_COST) {
+    return { ok: false, reason: 'no_tickets', state };
   }
   const withPass = addInventoryItem(state, 'ant_pass', 1);
   return {
     ok: true,
     state: {
       ...withPass,
-      honey: withPass.honey - ANT_PASS_HONEY_COST,
+      tickets: withPass.tickets - ANT_PASS_TICKET_COST,
     },
   };
 }

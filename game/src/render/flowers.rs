@@ -77,7 +77,6 @@ pub fn flower_special_key(special: FlowerSpecialType) -> &'static str {
     match special {
         FlowerSpecialType::Normal => "normal",
         FlowerSpecialType::Rich => "rich",
-        FlowerSpecialType::Buff => "buff",
         FlowerSpecialType::Golden => "golden",
     }
 }
@@ -108,7 +107,7 @@ pub fn is_flower_active_phase(phase: FlowerPhase) -> bool {
 pub fn get_flower_draw_size(special_type: FlowerSpecialType) -> f64 {
     match special_type {
         FlowerSpecialType::Golden => THEME.scales.flower_draw_golden,
-        FlowerSpecialType::Rich | FlowerSpecialType::Buff => THEME.scales.flower_draw_special,
+        FlowerSpecialType::Rich => THEME.scales.flower_draw_special,
         FlowerSpecialType::Normal => THEME.scales.flower_draw_normal,
     }
 }
@@ -250,7 +249,6 @@ fn core_color_for(
     }
     match special_type {
         FlowerSpecialType::Rich => THEME.flowers.special_cores.rich,
-        FlowerSpecialType::Buff => THEME.flowers.special_cores.buff,
         _ => match style {
             FlowerStyle::Sunflower => THEME.flowers.special_cores.sunflower,
             FlowerStyle::Pumpkin => THEME.flowers.special_cores.pumpkin,
@@ -1252,7 +1250,6 @@ pub struct FlowerAssetCache {
     mesh_sparkle: Handle<Mesh>,
     mat_sparkle_golden: Handle<StandardMaterial>,
     mat_sparkle_rich: Handle<StandardMaterial>,
-    mat_sparkle_buff: Handle<StandardMaterial>,
     mat_sparkle_boost: Handle<StandardMaterial>,
     mesh_droplet: Handle<Mesh>,
     mat_droplet_1: Handle<StandardMaterial>,
@@ -1363,12 +1360,6 @@ impl FlowerAssetCache {
         self.mat_sparkle_rich = materials.add(StandardMaterial {
             base_color: THEME.flowers.sparkles.rich,
             emissive: LinearRgba::from(THEME.flowers.sparkles.rich) * 1.4,
-            unlit: true,
-            ..default()
-        });
-        self.mat_sparkle_buff = materials.add(StandardMaterial {
-            base_color: THEME.flowers.sparkles.buff,
-            emissive: LinearRgba::from(THEME.flowers.sparkles.buff) * 1.4,
             unlit: true,
             ..default()
         });
@@ -1656,9 +1647,8 @@ fn spawn_flower_entity(
 
             let sparkle_mat = match f.special_type {
                 FlowerSpecialType::Golden => assets.mat_sparkle_golden.clone(),
-                FlowerSpecialType::Rich => assets.mat_sparkle_rich.clone(),
-                FlowerSpecialType::Buff | FlowerSpecialType::Normal => {
-                    assets.mat_sparkle_buff.clone()
+                FlowerSpecialType::Rich | FlowerSpecialType::Normal => {
+                    assets.mat_sparkle_rich.clone()
                 }
             };
             for slot in &mut sparkles {

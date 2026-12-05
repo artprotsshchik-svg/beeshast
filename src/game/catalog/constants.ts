@@ -1,11 +1,12 @@
 import type { PollenColor } from '../types';
 
 export const INITIAL_HIVE_SLOTS = 10;
-export const MAX_HIVE_SLOTS = 100;
+export const MAX_HIVE_SLOTS = 60;
 export const MAX_BEE_LEVEL = 25;
 export const TREAT_COST_HONEY = 10;
 export const TREAT_XP_VALUE = 10;
 export const STAR_TREAT_COST_HONEY = 15000;
+export const STAR_TREAT_COST_TICKETS = 175;
 
 export const PLAYER_BASE_SPEED = 270;
 export const PLAYER_CLICK_SPEED_MULT = 0.96;

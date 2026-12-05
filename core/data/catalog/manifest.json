@@ -76,7 +76,6 @@
         "BEE_SPECIES_LIST",
         "MAX_TABBY_LOVE_STACKS",
         "EVENT_BEE_OFFERS",
-        "SWARM_SYNERGIES",
         "BUFF_META"
       ],
       "bytes": 42990
@@ -118,28 +117,16 @@
       "bytes": 17308
     },
     {
-      "fileName": "planters.json",
+      "fileName": "crafting.json",
       "keys": [
-        "MAX_ACTIVE_PLANTERS",
-        "NECTAR_CAP_SEC",
-        "NECTAR_DECAY_PER_SEC",
-        "NECTARS",
-        "FIELD_NECTAR_MAP",
-        "PLANTERS",
         "BLENDER_RECIPES"
       ],
-      "bytes": 10231
+      "bytes": 3260
     },
     {
       "fileName": "events.json",
       "keys": [
-        "BEE_MUTATION_KINDS",
-        "BEE_MUTATION_META",
         "JELLY_TRANSFORM_CONFIG",
-        "NEONBERRY_RAD_XP",
-        "BITTERBERRY_XP",
-        "BITTERBERRY_MUTATION_CHANCE",
-        "BITTERBERRY_RAD_MUTATION_CHANCE",
         "SPECIAL_SHOP_ITEMS",
         "SPROUT_SPAWN_INTERVAL_SEC",
         "SPROUT_LIFETIME_SEC",
@@ -171,19 +158,6 @@
         "ANT_MOB_VARIANTS"
       ],
       "bytes": 13221
-    },
-    {
-      "fileName": "beequips.json",
-      "keys": [
-        "MAX_BEEQUIP_LEVEL",
-        "BEEQUIP_WAX_LEVEL_SCALE",
-        "MAX_BEEQUIP_STORAGE",
-        "BEEQUIP_ROLL_POOL",
-        "BEEQUIP_STAT_LABEL",
-        "BEEQUIPS",
-        "WAX_SHOP_OFFERS"
-      ],
-      "bytes": 7393
     },
     {
       "fileName": "badges.json",
@@ -285,15 +259,11 @@
     "equipment.json:EQUIPMENT_SET_BY_ID",
     "world.json:FIELD_BY_ID",
     "entities.json:BOSS_BY_ID",
-    "planters.json:NECTAR_BY_ID",
-    "planters.json:PLANTER_BY_ID",
-    "planters.json:BLENDER_RECIPE_BY_ID",
+    "crafting.json:BLENDER_RECIPE_BY_ID",
     "events.json:SPECIAL_SHOP_BY_ID",
     "events.json:SPROUT_TIER_BY_ID",
     "events.json:MEMORY_MATCH_BY_ID",
     "events.json:ANT_MOB_BY_KIND",
-    "beequips.json:BEEQUIP_BY_ID",
-    "beequips.json:WAX_OFFER_BY_ID",
     "badges.json:BADGE_BY_ID",
     "robo.json:ROBO_UPGRADE_BY_ID",
     "stickers.json:STICKER_BY_ID",

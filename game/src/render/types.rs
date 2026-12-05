@@ -7,7 +7,7 @@ use roymed_core::engine::{
     CombatAiState, FloatGroupKey, MobPatternKind, TelegraphShape,
 };
 use roymed_core::types::{
-    AbilityKind, AntMobVariantKind, BeeMutationKind, BeeSpeciesId, BossKind, FieldId,
+    AbilityKind, AntMobVariantKind, BeeSpeciesId, BossKind, FieldId,
     FlowerSpecialType, FlowerStyle, MobKind, PlacedSprinkler, PollenColor, RoboMobKind,
     SproutTierId, ToolDef, ToolZoneShape, WorldPoint,
 };
@@ -124,9 +124,6 @@ pub struct BeeVisual {
     pub species_id: BeeSpeciesId,
     pub level: u32,
     pub gifted: bool,
-    pub mutation_kind: Option<BeeMutationKind>,
-    pub radioactive: bool,
-    pub beequip_color: Option<Color>,
     pub altitude: f64,
     pub wing_phase: f64,
     pub slot_index: usize,

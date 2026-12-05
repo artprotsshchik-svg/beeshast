@@ -1,23 +1,22 @@
-//! Вкладка «Магазин»: 8 подвкладок (Gear, Equipment, Planters, Boosts, Beequips, Stickers, Amulets, Robo).
+//! Вкладка «Магазин»: подвкладки (Gear, Equipment, Planters, Boosts, Stickers, Amulets, Robo).
 
 use bevy::prelude::*;
 use roymed_core::catalog::{
     get_moon_amulet_honey_cost, get_sticker_def_ticket_price, GameCatalog,
 };
 use roymed_core::logic::{
-    can_equip_beequip_on_bee, format_amulet_bonuses_summary, format_beequip_bonus_summary,
+    format_amulet_bonuses_summary,
     get_active_equipment_sets, get_amulet_bonuses, get_ant_amulet_eligible_tier,
-    get_beequip_hive_bonuses, get_beequip_power_score, get_cog_amulet_eligible_tier,
+    get_cog_amulet_eligible_tier,
     get_digital_bee_label, get_digital_drive_bonuses, get_item_count,
     get_king_beetle_amulet_eligible_tier, get_nectar_hud_entries, get_planter_owned_count,
     get_robo_pass_free_cooldown_remaining_sec, get_robo_reroll_cost,
     get_star_amulet_eligible_tier, get_stick_bug_amulet_eligible_tier, get_sticker_count,
     get_sticker_stack_bonuses, is_planter_planted, is_planter_ready, is_sticker_stacked,
-    parse_beequip_id, parse_planter_id, sort_beequips, BeequipSortBy,
+    parse_planter_id,
 };
 use roymed_core::types::{
     AmuletKind, ConsumableItemId, DriveItemId, GameSaveState, HudSnapshot, ItemId, RoboRunPhase,
-    WaxItemId,
 };
 
 use crate::theme::parse_theme_color_or;
@@ -51,7 +50,6 @@ pub fn spawn_shop_tab(
                 (ShopSubtab::Equipment, "Armor & Sets"),
                 (ShopSubtab::Planters, "Planters"),
                 (ShopSubtab::Boosts, "Tickets & Boosts"),
-                (ShopSubtab::Beequips, "Beequips & Wax"),
                 (ShopSubtab::Stickers, "Stickers"),
                 (ShopSubtab::Amulets, "Amulets"),
                 (ShopSubtab::Robo, "Robo & Digital"),
@@ -78,7 +76,6 @@ pub fn spawn_shop_tab(
         ShopSubtab::Equipment => spawn_equipment_subtab(parent, catalog, save),
         ShopSubtab::Planters => spawn_planters_subtab(parent, catalog, save, snap),
         ShopSubtab::Boosts => spawn_boosts_subtab(parent, catalog, save),
-        ShopSubtab::Beequips => spawn_beequips_subtab(parent, catalog, save, ui),
         ShopSubtab::Stickers => spawn_stickers_subtab(parent, catalog, save),
         ShopSubtab::Amulets => spawn_amulets_subtab(parent, catalog, save),
         ShopSubtab::Robo => spawn_robo_subtab(parent, catalog, save),
@@ -733,235 +730,6 @@ fn spawn_boosts_subtab(
     });
 }
 
-fn spawn_beequips_subtab(
-    parent: &mut ChildSpawnerCommands,
-    catalog: &GameCatalog,
-    save: &GameSaveState,
-    ui: &UiState,
-) {
-    let hive_bonus = get_beequip_hive_bonuses(catalog, Some(save));
-    let owned_list = save.beequips.as_deref().unwrap_or(&[]);
-    shop_section(
-        parent,
-        &format!(
-            "Beequips Storage ({}/{}) | Equipped: {}",
-            owned_list.len(),
-            catalog.beequips.max_beequip_storage,
-            hive_bonus.equipped_count
-        ),
-        |sec| {
-            sec.spawn(Node {
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: Val::Px(6.0),
-                row_gap: Val::Px(6.0),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|sort_row| {
-                spawn_label(sort_row, "Sort:", 12.0, UiPalette::TEXT_MUTED);
-                for (s_by, label) in [
-                    (BeequipSortBy::Power, "Power"),
-                    (BeequipSortBy::Level, "Level"),
-                    (BeequipSortBy::Equipped, "Equipped"),
-                    (BeequipSortBy::Cost, "Cost"),
-                ] {
-                    spawn_action_button(
-                        sort_row,
-                        UiAction::SetBeequipSort(s_by),
-                        label,
-                        if ui.beequip_sort == s_by {
-                            BtnVariant::Buy
-                        } else {
-                            BtnVariant::Ghost
-                        },
-                        11.0,
-                        8.0,
-                        4.0,
-                    );
-                }
-            });
-
-            let sorted = sort_beequips(catalog, owned_list, ui.beequip_sort);
-            let sel_bee = ui
-                .selected_bee_uid
-                .as_deref()
-                .and_then(|uid| save.bees.iter().find(|b| b.uid == uid));
-
-            for entry in sorted {
-                let def =
-                    parse_beequip_id(&entry.beequip_id).and_then(|id| catalog.beequip_by_id.get(&id));
-                let name = def
-                    .map(|d| ascii_text(&d.name))
-                    .unwrap_or_else(|| entry.beequip_id.clone());
-                let summary = def
-                    .map(|d| {
-                        ascii_text(&format_beequip_bonus_summary(
-                            catalog,
-                            d,
-                            entry.level,
-                            entry.rolls.as_deref(),
-                        ))
-                    })
-                    .unwrap_or_default();
-                let score = get_beequip_power_score(catalog, &entry);
-
-                sec.spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        padding: UiRect::all(Val::Px(8.0)),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(5.0),
-                        border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(8.0)),
-                        ..default()
-                    },
-                    BackgroundColor(UiPalette::PANEL_SUBTLE),
-                    BorderColor::all(if entry.equipped_bee_uid.is_some() {
-                        UiPalette::BORDER_GREEN
-                    } else {
-                        UiPalette::BORDER_WOOD
-                    }),
-                ))
-                .with_children(|card| {
-                    spawn_label(
-                        card,
-                        format!(
-                            "{name} Lv.{}/{} | Score {:.2}{}",
-                            entry.level,
-                            catalog.beequips.max_beequip_level,
-                            score,
-                            if entry.equipped_bee_uid.is_some() {
-                                " [EQUIPPED]"
-                            } else {
-                                ""
-                            }
-                        ),
-                        12.0,
-                        UiPalette::ACCENT_GOLD,
-                    );
-                    spawn_label(card, summary, 11.0, UiPalette::TEXT_MUTED);
-                    card.spawn(Node {
-                        flex_wrap: FlexWrap::Wrap,
-                        column_gap: Val::Px(6.0),
-                        row_gap: Val::Px(4.0),
-                        ..default()
-                    })
-                    .with_children(|acts| {
-                        if entry.equipped_bee_uid.is_some() {
-                            spawn_action_button(
-                                acts,
-                                UiAction::UnequipBeequip(entry.uid.clone()),
-                                "Unequip",
-                                BtnVariant::Ghost,
-                                11.0,
-                                7.0,
-                                4.0,
-                            );
-                        } else if let Some(bee) = sel_bee {
-                            let compat =
-                                can_equip_beequip_on_bee(catalog, &entry.beequip_id, bee);
-                            spawn_action_button(
-                                acts,
-                                UiAction::EquipBeequipOnSelected(entry.uid.clone()),
-                                "Equip on Selected Bee",
-                                if compat.ok {
-                                    BtnVariant::Primary
-                                } else {
-                                    BtnVariant::Disabled
-                                },
-                                11.0,
-                                8.0,
-                                4.0,
-                            );
-                        } else {
-                            spawn_label(
-                                acts,
-                                "(Select a bee in Hive tab to equip)",
-                                10.5,
-                                UiPalette::TEXT_MUTED,
-                            );
-                        }
-                        for wax in [
-                            WaxItemId::SoftWax,
-                            WaxItemId::HardWax,
-                            WaxItemId::SwirledWax,
-                            WaxItemId::CausticWax,
-                            WaxItemId::Turpentine,
-                        ] {
-                            let cnt = get_item_count(catalog, save, ItemId::from(wax));
-                            if cnt > 0 {
-                                spawn_action_button(
-                                    acts,
-                                    UiAction::ApplyWaxToBeequip(entry.uid.clone(), wax),
-                                    format!("{wax:?} ({cnt})"),
-                                    BtnVariant::Info,
-                                    10.5,
-                                    6.0,
-                                    4.0,
-                                );
-                            }
-                        }
-                    });
-                });
-            }
-        },
-    );
-
-    shop_section(parent, "Buy Beequips", |sec| {
-        let can_fit = owned_list.len() < catalog.beequips.max_beequip_storage;
-        for bq in &catalog.beequips.beequips {
-            let desc = format!(
-                "Min Lv.{} | {}",
-                bq.min_bee_level,
-                ascii_text(&bq.description)
-            );
-            shop_item_row(
-                sec,
-                &ascii_text(&bq.name),
-                &desc,
-                parse_theme_color_or(&bq.accent_color, UiPalette::ACCENT_GOLD),
-                false,
-                false,
-                format!("Buy {} H", format_ascii_num(bq.cost_honey)),
-                can_fit && save.honey >= bq.cost_honey,
-                UiAction::BuyBeequip(bq.id),
-            );
-        }
-    });
-
-    shop_section(parent, "Wax Shop", |sec| {
-        for offer in &catalog.beequips.wax_shop_offers {
-            let owned = get_item_count(catalog, save, ItemId::from(offer.item_id));
-            let h_cost = offer.honey_cost.unwrap_or(0.0);
-            let t_cost = offer.ticket_cost.unwrap_or(0.0);
-            let can_buy = save.honey >= h_cost && save.tickets >= t_cost;
-            let cost_txt = if t_cost > 0.0 {
-                format!("Buy {} T", format_ascii_num(t_cost))
-            } else {
-                format!("Buy {} H", format_ascii_num(h_cost))
-            };
-            shop_item_row(
-                sec,
-                &format!(
-                    "{} (Owned: {owned})",
-                    item_name_ascii(catalog, ItemId::from(offer.item_id))
-                ),
-                &format!(
-                    "{} | {}",
-                    ascii_text(&offer.success_chance_label),
-                    ascii_text(&offer.effect_label)
-                ),
-                UiPalette::ACCENT_BLUE,
-                false,
-                false,
-                cost_txt,
-                can_buy,
-                UiAction::BuyWax(offer.item_id),
-            );
-        }
-    });
-}
-
 fn spawn_stickers_subtab(
     parent: &mut ChildSpawnerCommands,
     catalog: &GameCatalog,
@@ -1296,22 +1064,6 @@ fn spawn_robo_subtab(
                     },
                     if enough_bees && free_cd <= 0.0 {
                         BtnVariant::Primary
-                    } else {
-                        BtnVariant::Disabled
-                    },
-                    11.5,
-                    9.0,
-                    5.0,
-                );
-                spawn_action_button(
-                    pass_row,
-                    UiAction::BuyRoboPass(false),
-                    format!(
-                        "Buy Pass ({} H)",
-                        format_ascii_num(catalog.robo.robo_pass_honey_cost)
-                    ),
-                    if save.honey >= catalog.robo.robo_pass_honey_cost {
-                        BtnVariant::Buy
                     } else {
                         BtnVariant::Disabled
                     },

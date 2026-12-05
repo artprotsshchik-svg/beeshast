@@ -616,22 +616,6 @@
       "color": "#E879F9",
       "description": "Трансформирует пчелу в случайный Одарённый вид."
     },
-    "bitterberry": {
-      "id": "bitterberry",
-      "name": "Горькая ягода",
-      "shortName": "Горьк.",
-      "category": "treat",
-      "color": "#7C3AED",
-      "description": "Даёт пчеле шанс мутации."
-    },
-    "neonberry": {
-      "id": "neonberry",
-      "name": "Неоновая ягода",
-      "shortName": "Неон.",
-      "category": "treat",
-      "color": "#22D3EE",
-      "description": "Заряжает пчелу радиоактивностью перед мутацией."
-    },
     "moon_charm": {
       "id": "moon_charm",
       "name": "Лунный талисман",
@@ -759,94 +743,6 @@
       "category": "boost",
       "color": "#A78BFA",
       "description": "Усиливает текущее поле на +100% пыльцы."
-    },
-    "soft_wax": {
-      "id": "soft_wax",
-      "name": "Мягкий воск",
-      "shortName": "Мягк. воск",
-      "category": "material",
-      "color": "#FDE68A",
-      "description": "Базовый воск для пчёлоснаряжения."
-    },
-    "hard_wax": {
-      "id": "hard_wax",
-      "name": "Твёрдый воск",
-      "shortName": "Тв. воск",
-      "category": "material",
-      "color": "#D97706",
-      "description": "Прочный воск для усиления биквипов."
-    },
-    "swirled_wax": {
-      "id": "swirled_wax",
-      "name": "Витой воск",
-      "shortName": "Витой воск",
-      "category": "material",
-      "color": "#E879F9",
-      "description": "Редкий воск для элитного снаряжения."
-    },
-    "caustic_wax": {
-      "id": "caustic_wax",
-      "name": "Едкий воск",
-      "shortName": "Едк. воск",
-      "category": "material",
-      "color": "#FB7185",
-      "description": "Рискованный воск для сильных переролов."
-    },
-    "turpentine": {
-      "id": "turpentine",
-      "name": "Скипидар",
-      "shortName": "Скипидар",
-      "category": "material",
-      "color": "#2DD4BF",
-      "description": "Редчайший очиститель для биквипов."
-    },
-    "planter_paper": {
-      "id": "planter_paper",
-      "name": "Бумажный плантатор",
-      "shortName": "Бум. плант.",
-      "category": "planter",
-      "color": "#F5E6C8",
-      "description": "Одноразовый стартовый плантатор для нектара и базовых наград."
-    },
-    "planter_ticket": {
-      "id": "planter_ticket",
-      "name": "Билетный плантатор",
-      "shortName": "Бил. плант.",
-      "category": "planter",
-      "color": "#FEF08A",
-      "description": "Одноразовый плантатор с повышенным шансом редких материалов и лунных амулетов."
-    },
-    "planter_plastic": {
-      "id": "planter_plastic",
-      "name": "Пластиковый плантатор",
-      "shortName": "Пласт. плант.",
-      "category": "planter",
-      "color": "#38BDF8",
-      "description": "Многоразовый плантатор: возвращается в инвентарь после сбора."
-    },
-    "planter_candy": {
-      "id": "planter_candy",
-      "name": "Конфетный плантатор",
-      "shortName": "Конф. плант.",
-      "category": "planter",
-      "color": "#F472B6",
-      "description": "Многоразовый плантатор с бонусом на белых полях и добычей конфет."
-    },
-    "planter_blue_clay": {
-      "id": "planter_blue_clay",
-      "name": "Синий глиняный плантатор",
-      "shortName": "Син. глина",
-      "category": "planter",
-      "color": "#3B82F6",
-      "description": "Многоразовый плантатор: быстрее растёт на синих полях и даёт больше синего нектара."
-    },
-    "planter_red_clay": {
-      "id": "planter_red_clay",
-      "name": "Красный глиняный плантатор",
-      "shortName": "Кр. глина",
-      "category": "planter",
-      "color": "#EF4444",
-      "description": "Многоразовый плантатор: быстрее растёт на красных полях и даёт больше нектара."
     },
     "robo_pass": {
       "id": "robo_pass",

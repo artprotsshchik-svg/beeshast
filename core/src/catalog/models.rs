@@ -6,14 +6,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::types::{
     AbilityKind, AmuletKind, AntAmuletTierDef, AntMobVariantDef, BackpackDef, BadgeDef,
-    BeeMutationKind, BeeSpecies, BeequipDef, BeequipStatKey, BeltDef, BlenderRecipeDef, BootsDef,
+    BeeSpecies, BeltDef, BlenderRecipeDef, BootsDef,
     BossDef, BuffId, CogAmuletTierDef, ConsumableItemId, DriveItemId, EggDef, EggRarityTier, EquipmentSetDef, EventBeeOfferDef, FieldDef, FieldId, GuardDef,
     HotbarAssignableId, HotbarItemDef, ItemDef, ItemId, KingBeetleAmuletTierDef, MaskDef,
     MasteryRankDef, MemoryMatchTierDef, MetaMilestoneDef, MobDef, MobKind, MountainZoneTierDef,
-    NectarDef, NectarKind, PlanterDef, PollenColor, RoboMobDef, RoboMobKind, RoboUpgradeDef,
-    ShellAmuletTierDef, ShrineOfferingDef, SpecialShopItemDef, SprinklerDef, SproutTierDef,
-    StarAmuletTierDef, StickBugAmuletTierDef, StickerDef, StickerRarity, SynergyDef, ToolDef,
-    WaxShopOfferDef,
+    PollenColor, RoboMobDef, RoboMobKind, RoboUpgradeDef, ShellAmuletTierDef,
+    ShrineOfferingDef, SpecialShopItemDef, SprinklerDef, SproutTierDef, StarAmuletTierDef,
+    StickBugAmuletTierDef, StickerDef, StickerRarity, ToolDef,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -74,18 +73,6 @@ pub struct FieldMobSpawnDef {
     pub offset_y: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BeeMutationMeta {
-    pub kind: BeeMutationKind,
-    pub label: String,
-    pub short_label: String,
-    pub description: String,
-    pub color: String,
-    pub min_pct: f64,
-    pub max_pct: f64,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JellyKind {
@@ -101,15 +88,6 @@ pub struct JellyTransformConfig {
     pub guaranteed_gifted: bool,
     pub gifted_chance: f64,
     pub rarity_weights: BTreeMap<EggRarityTier, f64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BeequipRollDef {
-    pub key: BeequipStatKey,
-    pub label: String,
-    pub min: f64,
-    pub max: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,6 +162,7 @@ pub struct ConstantsCatalog {
     pub treat_cost_honey: f64,
     pub treat_xp_value: f64,
     pub star_treat_cost_honey: f64,
+    pub star_treat_cost_tickets: f64,
     pub player_base_speed: f64,
     pub player_click_speed_mult: f64,
     pub player_swing_yield_mult: f64,
@@ -249,7 +228,6 @@ pub struct BeesCatalog {
     pub bee_species_list: Vec<BeeSpecies>,
     pub max_tabby_love_stacks: u32,
     pub event_bee_offers: Vec<EventBeeOfferDef>,
-    pub swarm_synergies: Vec<SynergyDef>,
     pub buff_meta: BTreeMap<BuffId, BuffMeta>,
 }
 
@@ -288,26 +266,14 @@ pub struct EntitiesCatalog {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub struct PlantersCatalog {
-    pub max_active_planters: usize,
-    pub nectar_cap_sec: f64,
-    pub nectar_decay_per_sec: f64,
-    pub nectars: Vec<NectarDef>,
-    pub field_nectar_map: BTreeMap<FieldId, NectarKind>,
-    pub planters: Vec<PlanterDef>,
+pub struct CraftingCatalog {
     pub blender_recipes: Vec<BlenderRecipeDef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct EventsCatalog {
-    pub bee_mutation_kinds: Vec<BeeMutationKind>,
-    pub bee_mutation_meta: BTreeMap<BeeMutationKind, BeeMutationMeta>,
     pub jelly_transform_config: BTreeMap<JellyKind, JellyTransformConfig>,
-    pub neonberry_rad_xp: f64,
-    pub bitterberry_xp: f64,
-    pub bitterberry_mutation_chance: f64,
-    pub bitterberry_rad_mutation_chance: f64,
     pub special_shop_items: Vec<SpecialShopItemDef>,
     pub sprout_spawn_interval_sec: f64,
     pub sprout_lifetime_sec: f64,
@@ -337,18 +303,6 @@ pub struct EventsCatalog {
     pub ant_pass_ticket_cost: f64,
     pub ant_pass_honey_cost: f64,
     pub ant_mob_variants: Vec<AntMobVariantDef>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub struct BeequipsCatalog {
-    pub max_beequip_level: u32,
-    pub beequip_wax_level_scale: f64,
-    pub max_beequip_storage: usize,
-    pub beequip_roll_pool: Vec<BeequipRollDef>,
-    pub beequip_stat_label: BTreeMap<BeequipStatKey, String>,
-    pub beequips: Vec<BeequipDef>,
-    pub wax_shop_offers: Vec<WaxShopOfferDef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

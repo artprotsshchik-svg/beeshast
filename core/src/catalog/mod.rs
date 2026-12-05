@@ -197,14 +197,9 @@ mod tests {
     }
 
     #[test]
-    fn phase_2_catalog_covers_5_nectars_all_17_fields_mapped_6_planters_14_blender_recipes() {
+    fn phase_2_catalog_covers_12_blender_recipes() {
         let cat = global_catalog().expect("load catalog");
-        assert_eq!(cat.planters.nectars.len(), 5);
-        assert_eq!(cat.planters.planters.len(), 6);
-        assert_eq!(cat.planters.blender_recipes.len(), 14);
-        for field in &cat.world.fields {
-            assert!(cat.planters.field_nectar_map.contains_key(&field.id));
-        }
+        assert_eq!(cat.crafting.blender_recipes.len(), 12);
     }
 
     #[test]
@@ -214,7 +209,6 @@ mod tests {
         assert_eq!(cat.equipment.backpacks.len(), 10);
         assert_eq!(cat.equipment.guards.len(), 5);
         assert_eq!(cat.equipment.equipment_sets.len(), 4);
-        assert_eq!(cat.beequips.max_beequip_storage, 24);
         assert_eq!(
             cat.tool_by_id[&ToolId::Pulsar].shape,
             ToolZoneShape::PulseRing

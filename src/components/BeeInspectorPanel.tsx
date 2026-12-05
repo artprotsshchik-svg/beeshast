@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowLeftRight,
   Cookie,
-  Egg,
   Gauge,
   Gem,
   Sparkles,
@@ -14,8 +13,6 @@ import {
 import {
   BEE_SPECIES,
   BEEQUIP_BY_ID,
-  EGG_BY_ID,
-  EGGS,
   MAX_BEE_LEVEL,
   MAX_BEEQUIP_LEVEL,
   MAX_HIVE_SLOTS,
@@ -39,12 +36,11 @@ import type {
   AutoJellyResult,
   AutoJellyTarget,
   BeequipId,
-  EggId,
   GameSaveState,
   RarityTier,
   WaxItemId,
 } from '../game/types';
-import { BeeAvatarIcon, EggSvgIcon } from './Icons';
+import { BeeAvatarIcon } from './Icons';
 import { Badge, Button, Card, Chip, ProgressBar, type CardTone } from './ui';
 
 interface BeeInspectorPanelProps {
@@ -56,7 +52,6 @@ interface BeeInspectorPanelProps {
   onStartSwap: (uid: string) => void;
   onFeedBee: (beeUid: string, count: number) => void;
   onGiveStarTreat: (beeUid: string) => void;
-  onHatchInventoryEgg?: (eggId: EggId, replaceUid?: string) => void;
   onTransformBeeWithJelly: (
     beeUid: string,
     jellyId: 'royal_jelly' | 'star_jelly',
@@ -113,7 +108,6 @@ export const BeeInspectorPanel: React.FC<BeeInspectorPanelProps> = ({
   onStartSwap,
   onFeedBee,
   onGiveStarTreat,
-  onHatchInventoryEgg,
   onTransformBeeWithJelly,
   onAutoTransformBeeWithJelly,
   onFeedNeonberry,
@@ -128,15 +122,10 @@ export const BeeInspectorPanel: React.FC<BeeInspectorPanelProps> = ({
   );
   const [autoJellyTarget, setAutoJellyTarget] = useState<AutoJellyTarget>('legendary_plus');
   const [customTreatAmt, setCustomTreatAmt] = useState('10');
-  const [pendingEggId, setPendingEggId] = useState<EggId | null>(null);
   const [lastAutoJellyFeedback, setLastAutoJellyFeedback] = useState<{
     matched: boolean;
     message: string;
   } | null>(null);
-
-  useEffect(() => {
-    setPendingEggId(null);
-  }, [beeUid]);
 
   const slotMap = getHiveSlotMap(save.bees, MAX_HIVE_SLOTS);
   const mappedSlot = slotMap.findIndex((b) => b?.uid === beeUid);
@@ -145,9 +134,7 @@ export const BeeInspectorPanel: React.FC<BeeInspectorPanelProps> = ({
   const bee = save.bees.find((b) => b.uid === beeUid) ?? null;
   if (!bee) return null;
 
-  const ownedEggs = EGGS.filter((egg) => getItemCount(save, egg.id) > 0);
   const parsedCustomTreat = Math.max(0, Math.floor(Number(customTreatAmt) || 0));
-  const pendingEggDef = pendingEggId ? EGG_BY_ID[pendingEggId] : null;
 
   const species = BEE_SPECIES[bee.speciesId];
   const rarity = RARITY_STYLES[species.rarity];
@@ -431,65 +418,6 @@ export const BeeInspectorPanel: React.FC<BeeInspectorPanelProps> = ({
               </div>
             )}
           </div>
-
-          {/* Use Inventory Egg directly on this Bee with Yes/No Confirmation */}
-          {onHatchInventoryEgg && ownedEggs.length > 0 && (
-            <div className="pt-3 border-t border-[#6E4B2E] space-y-2">
-              <div className="text-[13px] font-display font-bold text-[#FFF4D6] flex items-center gap-1.5">
-                <Egg className="w-4 h-4 text-[#FFC83D]" />
-                <span>Заменить пчелу яйцом из сумки</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {ownedEggs.map((egg) => (
-                  <Button
-                    key={`replace-egg-${egg.id}`}
-                    variant={pendingEggId === egg.id ? 'buy' : 'ghost'}
-                    size="sm"
-                    data-testid={`use-egg-on-bee-${egg.id}`}
-                    onClick={() => setPendingEggId(egg.id)}
-                  >
-                    <EggSvgIcon eggId={egg.id} className="w-5 h-5 shrink-0" />
-                    <span>
-                      {egg.name} ({getItemCount(save, egg.id)})
-                    </span>
-                  </Button>
-                ))}
-              </div>
-              {pendingEggDef && (
-                <Card
-                  tone="gold"
-                  radius="md"
-                  data-testid="egg-replace-confirm"
-                  className="p-3 space-y-2 text-[13px]"
-                >
-                  <div className="font-semibold text-[#FFF4D6] leading-snug">
-                    Заменить <b>{species.name}</b> новым выведением из <b>{pendingEggDef.name}</b>? Текущая пчела исчезнет навсегда.
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      data-testid="egg-replace-confirm-yes"
-                      onClick={() => {
-                        onHatchInventoryEgg(pendingEggDef.id, bee.uid);
-                        setPendingEggId(null);
-                      }}
-                    >
-                      Да
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      data-testid="egg-replace-confirm-no"
-                      onClick={() => setPendingEggId(null)}
-                    >
-                      Нет
-                    </Button>
-                  </div>
-                </Card>
-              )}
-            </div>
-          )}
 
           {/* Mutation Status + Jellies, Berries & Auto-Jelly */}
           <div className="pt-3 border-t border-[#6E4B2E] space-y-2.5">

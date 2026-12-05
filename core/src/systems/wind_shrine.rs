@@ -561,8 +561,6 @@ pub fn donate_to_wind_shrine<'a>(
                     xp: Some(0.0),
                     hive_slot: Some(hive_slot),
                     gifted: None,
-                    mutation: None,
-                    radioactive: None,
                 };
                 next.bees.push(new_bee);
                 placed_windy_in_hive = true;
@@ -653,8 +651,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(idx as u32),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             })
             .collect();
         GameSaveState {
@@ -698,7 +694,6 @@ mod tests {
             planters: Some(Vec::new()),
             nectars: Some(BTreeMap::new()),
             events: None,
-            beequips: Some(Vec::new()),
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,

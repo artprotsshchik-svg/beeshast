@@ -1,58 +1,4 @@
 {
-  "BEE_MUTATION_KINDS": [
-    "gather",
-    "convert",
-    "attack",
-    "energy",
-    "ability"
-  ],
-  "BEE_MUTATION_META": {
-    "gather": {
-      "kind": "gather",
-      "label": "Сбор пыльцы",
-      "shortLabel": "Сбор",
-      "description": "Увеличивает количество пыльцы, собираемое пчелой за укус.",
-      "color": "#4ADE80",
-      "minPct": 12,
-      "maxPct": 26
-    },
-    "convert": {
-      "kind": "convert",
-      "label": "Скорость конвертации",
-      "shortLabel": "Конверт.",
-      "description": "Ускоряет переработку пыльцы в мёд в улье.",
-      "color": "#FACC15",
-      "minPct": 15,
-      "maxPct": 32
-    },
-    "attack": {
-      "kind": "attack",
-      "label": "Атака роя",
-      "shortLabel": "Атака",
-      "description": "Повышает урон пчелы по мобам, боссам и Палочнику.",
-      "color": "#FB7185",
-      "minPct": 15,
-      "maxPct": 32
-    },
-    "energy": {
-      "kind": "energy",
-      "label": "Скорость полёта",
-      "shortLabel": "Скорость",
-      "description": "Повышает скорость перелётов и отдыха пчелы.",
-      "color": "#38BDF8",
-      "minPct": 12,
-      "maxPct": 25
-    },
-    "ability": {
-      "kind": "ability",
-      "label": "Частота способностей",
-      "shortLabel": "Способн.",
-      "description": "Сокращает перезарядку жетонов способностей пчелы.",
-      "color": "#C084FC",
-      "minPct": 10,
-      "maxPct": 22
-    }
-  },
   "JELLY_TRANSFORM_CONFIG": {
     "royal_jelly": {
       "id": "royal_jelly",
@@ -81,10 +27,6 @@
       }
     }
   },
-  "NEONBERRY_RAD_XP": 15,
-  "BITTERBERRY_XP": 10,
-  "BITTERBERRY_MUTATION_CHANCE": 0.22,
-  "BITTERBERRY_RAD_MUTATION_CHANCE": 0.68,
   "SPECIAL_SHOP_ITEMS": [
     {
       "id": "royal_jelly",
@@ -99,20 +41,6 @@
       "description": "Сажает Росток с богатым дождём наград на текущем поле.",
       "ticketCost": 5,
       "color": "#4ADE80"
-    },
-    {
-      "id": "bitterberry",
-      "name": "Горькая ягода",
-      "description": "Даёт пчеле шанс получить постоянную мутацию.",
-      "honeyCost": 1200,
-      "color": "#7C3AED"
-    },
-    {
-      "id": "neonberry",
-      "name": "Неоновая ягода",
-      "description": "Делает пчелу радиоактивной (×3 шанс мутации от Горькой ягоды).",
-      "ticketCost": 4,
-      "color": "#22D3EE"
     },
     {
       "id": "star_jelly",
@@ -267,13 +195,6 @@
           "label": "Серебряное яйцо",
           "weight": 6,
           "color": "#94A3B8"
-        },
-        {
-          "itemId": "soft_wax",
-          "amount": 1,
-          "label": "Мягкий воск",
-          "weight": 10,
-          "color": "#FDE68A"
         }
       ]
     },
@@ -338,13 +259,6 @@
           "color": "#FACC15"
         },
         {
-          "itemId": "hard_wax",
-          "amount": 1,
-          "label": "Твёрдый воск",
-          "weight": 10,
-          "color": "#D97706"
-        },
-        {
           "itemId": "stinger",
           "amount": 3,
           "label": "3 жала",
@@ -384,13 +298,6 @@
           "label": "Заряж. кубик",
           "weight": 12,
           "color": "#F59E0B"
-        },
-        {
-          "itemId": "swirled_wax",
-          "amount": 1,
-          "label": "Витой воск",
-          "weight": 10,
-          "color": "#E879F9"
         },
         {
           "itemId": "tickets",

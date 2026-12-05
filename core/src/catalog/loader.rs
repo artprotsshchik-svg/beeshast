@@ -7,19 +7,18 @@ use std::sync::OnceLock;
 use crate::error::{CoreError, CoreResult};
 use crate::types::{
     AntMobVariantDef, AntMobVariantKind, BackpackDef, BackpackId, BadgeDef, BadgeId, BeeSpecies,
-    BeeSpeciesId, BeequipDef, BeequipId, BeltDef, BeltId, BlenderRecipeDef, BlenderRecipeId,
+    BeeSpeciesId, BeltDef, BeltId, BlenderRecipeDef, BlenderRecipeId,
     BootsDef, BootsId, BossDef, BossKind, EggDef, EggId, EquipmentSetDef, EquipmentSetId,
     EventBeeOfferDef, FieldDef, FieldId, GuardDef, GuardId, ItemId, MaskDef, MaskId,
-    MemoryMatchTierDef, MemoryMatchTierId, MetaMilestoneDef, MetaMilestoneId, NectarDef,
-    NectarKind, PlanterDef, PlanterId, RarityTier, RoboUpgradeDef, RoboUpgradeId, ShrineOfferingDef,
-    SpecialShopItemDef, SprinklerDef, SprinklerId, SproutTierDef, SproutTierId, StickerDef,
-    StickerId, ToolDef, ToolId, WaxItemId, WaxShopOfferDef,
+    MemoryMatchTierDef, MemoryMatchTierId, MetaMilestoneDef, MetaMilestoneId, RarityTier,
+    RoboUpgradeDef, RoboUpgradeId, ShrineOfferingDef, SpecialShopItemDef, SprinklerDef,
+    SprinklerId, SproutTierDef, SproutTierId, StickerDef, StickerId, ToolDef, ToolId,
 };
 
 use super::models::{
-    AmuletsCatalog, BadgesCatalog, BeequipsCatalog, BeesCatalog, ConstantsCatalog, EntitiesCatalog,
-    EquipmentCatalog, EventsCatalog, MetaCatalog, PlantersCatalog, RoadSegment,
-    RoadSegmentsCatalog, RoboCatalog, StickersCatalog, WindShrineCatalog, WorldCatalog,
+    AmuletsCatalog, BadgesCatalog, BeesCatalog, ConstantsCatalog, CraftingCatalog, EntitiesCatalog,
+    EquipmentCatalog, EventsCatalog, MetaCatalog, RoadSegment, RoadSegmentsCatalog, RoboCatalog,
+    StickersCatalog, WindShrineCatalog, WorldCatalog,
 };
 
 const CONSTANTS_JSON: &str = include_str!("../../data/catalog/constants.json");
@@ -27,9 +26,8 @@ const BEES_JSON: &str = include_str!("../../data/catalog/bees.json");
 const EQUIPMENT_JSON: &str = include_str!("../../data/catalog/equipment.json");
 const WORLD_JSON: &str = include_str!("../../data/catalog/world.json");
 const ENTITIES_JSON: &str = include_str!("../../data/catalog/entities.json");
-const PLANTERS_JSON: &str = include_str!("../../data/catalog/planters.json");
+const CRAFTING_JSON: &str = include_str!("../../data/catalog/crafting.json");
 const EVENTS_JSON: &str = include_str!("../../data/catalog/events.json");
-const BEEQUIPS_JSON: &str = include_str!("../../data/catalog/beequips.json");
 const BADGES_JSON: &str = include_str!("../../data/catalog/badges.json");
 const AMULETS_JSON: &str = include_str!("../../data/catalog/amulets.json");
 const ROBO_JSON: &str = include_str!("../../data/catalog/robo.json");
@@ -52,9 +50,8 @@ pub struct GameCatalog {
     pub equipment: EquipmentCatalog,
     pub world: WorldCatalog,
     pub entities: EntitiesCatalog,
-    pub planters: PlantersCatalog,
+    pub crafting: CraftingCatalog,
     pub events: EventsCatalog,
-    pub beequips: BeequipsCatalog,
     pub badges: BadgesCatalog,
     pub amulets: AmuletsCatalog,
     pub robo: RoboCatalog,
@@ -82,8 +79,6 @@ pub struct GameCatalog {
     pub field_by_id: BTreeMap<FieldId, FieldDef>,
     pub boss_by_id: BTreeMap<BossKind, BossDef>,
 
-    pub nectar_by_id: BTreeMap<NectarKind, NectarDef>,
-    pub planter_by_id: BTreeMap<PlanterId, PlanterDef>,
     pub blender_recipe_by_id: BTreeMap<BlenderRecipeId, BlenderRecipeDef>,
 
     pub special_shop_by_id: BTreeMap<ItemId, SpecialShopItemDef>,
@@ -91,8 +86,6 @@ pub struct GameCatalog {
     pub memory_match_by_id: BTreeMap<MemoryMatchTierId, MemoryMatchTierDef>,
     pub ant_mob_by_kind: BTreeMap<AntMobVariantKind, AntMobVariantDef>,
 
-    pub beequip_by_id: BTreeMap<BeequipId, BeequipDef>,
-    pub wax_offer_by_id: BTreeMap<WaxItemId, WaxShopOfferDef>,
     pub badge_by_id: BTreeMap<BadgeId, BadgeDef>,
     pub robo_upgrade_by_id: BTreeMap<RoboUpgradeId, RoboUpgradeDef>,
     pub sticker_by_id: BTreeMap<StickerId, StickerDef>,
@@ -107,9 +100,8 @@ impl GameCatalog {
         let equipment: EquipmentCatalog = parse_json("equipment.json", EQUIPMENT_JSON)?;
         let world: WorldCatalog = parse_json("world.json", WORLD_JSON)?;
         let entities: EntitiesCatalog = parse_json("entities.json", ENTITIES_JSON)?;
-        let planters: PlantersCatalog = parse_json("planters.json", PLANTERS_JSON)?;
+        let crafting: CraftingCatalog = parse_json("crafting.json", CRAFTING_JSON)?;
         let events: EventsCatalog = parse_json("events.json", EVENTS_JSON)?;
-        let beequips: BeequipsCatalog = parse_json("beequips.json", BEEQUIPS_JSON)?;
         let badges: BadgesCatalog = parse_json("badges.json", BADGES_JSON)?;
         let amulets: AmuletsCatalog = parse_json("amulets.json", AMULETS_JSON)?;
         let robo: RoboCatalog = parse_json("robo.json", ROBO_JSON)?;
@@ -212,19 +204,7 @@ impl GameCatalog {
             .map(|b| (b.kind, b))
             .collect();
 
-        let nectar_by_id = planters
-            .nectars
-            .iter()
-            .cloned()
-            .map(|n| (n.id, n))
-            .collect();
-        let planter_by_id = planters
-            .planters
-            .iter()
-            .cloned()
-            .map(|p| (p.id, p))
-            .collect();
-        let blender_recipe_by_id = planters
+        let blender_recipe_by_id = crafting
             .blender_recipes
             .iter()
             .cloned()
@@ -256,18 +236,6 @@ impl GameCatalog {
             .map(|v| (v.kind, v))
             .collect();
 
-        let beequip_by_id = beequips
-            .beequips
-            .iter()
-            .cloned()
-            .map(|b| (b.id, b))
-            .collect();
-        let wax_offer_by_id = beequips
-            .wax_shop_offers
-            .iter()
-            .cloned()
-            .map(|w| (w.item_id, w))
-            .collect();
         let badge_by_id = badges
             .badges
             .iter()
@@ -305,9 +273,8 @@ impl GameCatalog {
             equipment,
             world,
             entities,
-            planters,
+            crafting,
             events,
-            beequips,
             badges,
             amulets,
             robo,
@@ -330,15 +297,11 @@ impl GameCatalog {
             equipment_set_by_id,
             field_by_id,
             boss_by_id,
-            nectar_by_id,
-            planter_by_id,
             blender_recipe_by_id,
             special_shop_by_id,
             sprout_tier_by_id,
             memory_match_by_id,
             ant_mob_by_kind,
-            beequip_by_id,
-            wax_offer_by_id,
             badge_by_id,
             robo_upgrade_by_id,
             sticker_by_id,

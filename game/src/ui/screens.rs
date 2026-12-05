@@ -1,4 +1,4 @@
-//! Полноэкранные и всплывающие системные экраны: Title Screen, Pause Modal и Entity Inspect Popover.
+//! Всплывающие системные экраны: Pause Modal и Entity Inspect Popover.
 
 use bevy::prelude::*;
 use roymed_core::catalog::GameCatalog;
@@ -14,143 +14,6 @@ use super::common::{
     UiPalette,
 };
 use super::{UiAction, UiState};
-
-pub fn spawn_title_screen(
-    root: &mut ChildSpawnerCommands,
-    has_saved_progress: bool,
-    catalog: &GameCatalog,
-    save: &GameSaveState,
-) {
-    root.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            left: Val::Px(0.0),
-            top: Val::Px(0.0),
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            padding: UiRect::all(Val::Px(20.0)),
-            ..default()
-        },
-        BackgroundColor(UiPalette::BACKDROP),
-    ))
-    .with_children(|backdrop| {
-        backdrop
-            .spawn((
-                Node {
-                    width: Val::Px(620.0),
-                    max_width: Val::Percent(96.0),
-                    flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(Val::Px(24.0)),
-                    row_gap: Val::Px(14.0),
-                    border: UiRect::new(Val::Px(3.0), Val::Px(3.0), Val::Px(3.0), Val::Px(6.0)),
-                    border_radius: BorderRadius::all(Val::Px(16.0)),
-                    ..default()
-                },
-                BackgroundColor(UiPalette::PANEL_BG),
-                BorderColor::all(UiPalette::BORDER_GOLD),
-            ))
-            .with_children(|card| {
-                spawn_badge(
-                    card,
-                    "2.5D SWARM & HONEY SIMULATOR (BEVY 3D)",
-                    UiPalette::CARD_GOLD,
-                    UiPalette::BORDER_GOLD,
-                    UiPalette::ACCENT_GOLD,
-                    11.5,
-                );
-                spawn_label(card, "ROY I MED", 34.0, UiPalette::ACCENT_GOLD);
-                spawn_label(
-                    card,
-                    "Gather pollen across 17 fields, command 27 unique bees, craft gear & planters, and challenge world bosses.",
-                    14.0,
-                    UiPalette::TEXT_MUTED,
-                );
-
-                // 3-step loop card
-                card.spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        padding: UiRect::all(Val::Px(12.0)),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(6.0),
-                        border: UiRect::all(Val::Px(2.0)),
-                        border_radius: BorderRadius::all(Val::Px(10.0)),
-                        ..default()
-                    },
-                    BackgroundColor(UiPalette::CARD_BG),
-                    BorderColor::all(UiPalette::BORDER_WOOD),
-                ))
-                .with_children(|steps| {
-                    spawn_label(steps, "1. Sweep fields with WASD + LMB/Space and collect bee tokens", 13.0, UiPalette::TEXT);
-                    spawn_label(steps, "2. Convert pollen at your Hive [C] into Honey & hatch rare Bees", 13.0, UiPalette::TEXT);
-                    spawn_label(steps, "3. Unlock mountain gates, Wind Shrine, Robo & Ant Challenges", 13.0, UiPalette::TEXT);
-                });
-
-                if has_saved_progress {
-                    let progress = get_collection_progress(catalog, Some(save));
-                    card.spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            padding: UiRect::all(Val::Px(10.0)),
-                            column_gap: Val::Px(14.0),
-                            flex_wrap: FlexWrap::Wrap,
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(8.0)),
-                            ..default()
-                        },
-                        BackgroundColor(UiPalette::CARD_SUCCESS),
-                        BorderColor::all(UiPalette::BORDER_GREEN),
-                    ))
-                    .with_children(|saved| {
-                        spawn_label(
-                            saved,
-                            format!(
-                                "Saved Hive: {} bees | Honey: {} | Fields: {}/{} | Collection: {:.0}%",
-                                save.bees.len(),
-                                format_ascii_num(save.honey),
-                                progress.unlocked_fields_count,
-                                progress.total_fields_count,
-                                progress.overall_percent,
-                            ),
-                            13.0,
-                            UiPalette::ACCENT_GREEN,
-                        );
-                    });
-                }
-
-                card.spawn(Node {
-                    width: Val::Percent(100.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(10.0),
-                    ..default()
-                })
-                .with_children(|actions| {
-                    spawn_action_button(
-                        actions,
-                        UiAction::StartGame,
-                        if has_saved_progress {
-                            "Continue Beekeeping"
-                        } else {
-                            "Start Beekeeping"
-                        },
-                        BtnVariant::Buy,
-                        16.0,
-                        22.0,
-                        12.0,
-                    );
-                    spawn_label(
-                        actions,
-                        "Controls: WASD | Space/LMB | E | C | R | H/B/I/G/K",
-                        12.0,
-                        UiPalette::TEXT_MUTED,
-                    );
-                });
-            });
-    });
-}
 
 pub fn spawn_pause_modal(
     root: &mut ChildSpawnerCommands,
@@ -388,15 +251,6 @@ pub fn spawn_pause_modal(
                                     BtnVariant::Buy,
                                     14.0,
                                     16.0,
-                                    8.0,
-                                );
-                                spawn_action_button(
-                                    left,
-                                    UiAction::GoToTitle,
-                                    "Title Screen",
-                                    BtnVariant::Ghost,
-                                    13.0,
-                                    12.0,
                                     8.0,
                                 );
                             });

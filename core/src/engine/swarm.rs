@@ -6,16 +6,16 @@ use std::f64::consts::PI;
 
 use crate::catalog::GameCatalog;
 use crate::logic::{
-    add_colored_pollen_batch, add_direct_honey, get_active_synergies, get_bee_beequip_multipliers,
+    add_colored_pollen_batch, add_direct_honey,
     get_bee_flower_color_multiplier, get_bee_power_multiplier, get_color_pollen_buff_multiplier,
-    get_convert_rate_per_sec, get_crit_stats, get_effective_bee_slot, get_equipped_beequip_for_bee,
+    get_convert_rate_per_sec, get_crit_stats, get_effective_bee_slot,
     get_field_wind_bonus, get_gather_coefficient, get_gifted_bonuses, get_swarm_attack_multiplier,
-    is_field_gate_open, parse_beequip_id, BeeBeequipMultipliers,
+    is_field_gate_open,
 };
 use crate::math::js_round;
 use crate::types::{
-    BeeColor, BeeMutationKind, BeeSpeciesId, BossKind, BossSpawnMode, FieldDef, FieldId,
-    GamePhase, GameSaveState, PollenByColor, PollenColor, SynergyId, WorldPoint,
+    BeeColor, BeeSpeciesId, BossKind, BossSpawnMode, FieldDef, FieldId,
+    GamePhase, GameSaveState, PollenByColor, PollenColor, WorldPoint,
 };
 
 use super::ctx::{EngineRuntimeContext, SimAbilitySound, SimSound, WorldCombatTargetKind};
@@ -239,14 +239,11 @@ fn pick_flower_for_bee(
     best
 }
 
-/// Управляет акторами пчёл роя, поиском/сбором пыльцы, конвертацией у улья, боем и синергиями.
+/// Управляет акторами пчёл роя, поиском/сбором пыльцы, конвертацией у улья и боем.
 #[derive(Debug, Clone)]
 pub struct BeeSwarmController {
     pub bee_actors: Vec<BeeActor>,
     prev_bee_count: usize,
-    chain_explosion_cooldown: f64,
-    storm_haste_cooldown: f64,
-    golden_alchemy_cooldown: f64,
 }
 
 impl Default for BeeSwarmController {
@@ -254,9 +251,6 @@ impl Default for BeeSwarmController {
         Self {
             bee_actors: Vec::new(),
             prev_bee_count: 0,
-            chain_explosion_cooldown: 2.0,
-            storm_haste_cooldown: 3.0,
-            golden_alchemy_cooldown: 5.0,
         }
     }
 }
@@ -304,19 +298,12 @@ impl BeeSwarmController {
         let mut next_actors = Vec::with_capacity(save.bees.len());
 
         for (idx, owned) in save.bees.iter().enumerate() {
-            let bq_color = get_equipped_beequip_for_bee(Some(save), &owned.uid)
-                .and_then(|eq| parse_beequip_id(&eq.beequip_id))
-                .and_then(|id| ctx.catalog().beequip_by_id.get(&id))
-                .map(|def| def.color.clone());
             let slot_index = get_effective_bee_slot(ctx.catalog(), owned, idx) as usize;
 
             if let Some(mut existing) = existing_map.remove(&owned.uid) {
                 existing.species_id = owned.species_id;
                 existing.level = owned.level;
                 existing.gifted = owned.gifted.unwrap_or(false);
-                existing.mutation_kind = owned.mutation.map(|m| m.kind);
-                existing.radioactive = owned.radioactive.unwrap_or(false);
-                existing.beequip_color = bq_color;
                 existing.slot_index = slot_index;
                 next_actors.push(existing);
                 continue;
@@ -333,9 +320,6 @@ impl BeeSwarmController {
                 species_id: owned.species_id,
                 level: owned.level,
                 gifted: owned.gifted.unwrap_or(false),
-                mutation_kind: owned.mutation.map(|m| m.kind),
-                radioactive: owned.radioactive.unwrap_or(false),
-                beequip_color: bq_color,
                 x: pos.x - 24.0 + angle.cos() * 44.0,
                 y: pos.y - 18.0 + angle.sin() * 36.0,
                 vx: 0.0,
@@ -411,10 +395,6 @@ impl BeeSwarmController {
             0.0
         };
 
-        let active_synergies: Vec<SynergyId> = get_active_synergies(ctx.catalog(), &save.bees)
-            .into_iter()
-            .map(|s| s.id)
-            .collect();
         let coeff = get_gather_coefficient(ctx.catalog(), save);
         let crit = get_crit_stats(ctx.catalog(), Some(&buffs), &save.bees, elapsed_sec, Some(save));
         let gifted = get_gifted_bonuses(&save.bees);
@@ -422,10 +402,6 @@ impl BeeSwarmController {
         let bee_base_speed = ctx.catalog().constants.bee_base_speed;
         let bee_convert_speed_mult = ctx.catalog().constants.bee_convert_speed_mult;
         let bee_base_attack_cooldown = ctx.catalog().constants.bee_base_attack_cooldown;
-
-        self.chain_explosion_cooldown = (self.chain_explosion_cooldown - dt).max(0.0);
-        self.storm_haste_cooldown = (self.storm_haste_cooldown - dt).max(0.0);
-        self.golden_alchemy_cooldown = (self.golden_alchemy_cooldown - dt).max(0.0);
 
         let mut bee_batch = PollenByColor::default();
         let mut direct_honey_from_bees = 0.0_f64;
@@ -538,22 +514,6 @@ impl BeeSwarmController {
             };
 
             let owned = save.bees.get(i);
-            let bq_mult = match owned {
-                Some(o) => get_bee_beequip_multipliers(ctx.catalog(), Some(save), &o.uid),
-                None => BeeBeequipMultipliers::default(),
-            };
-            let mut_attack_mult = match owned.and_then(|o| o.mutation) {
-                Some(m) if m.kind == BeeMutationKind::Attack => 1.0 + m.value_pct / 100.0,
-                _ => 1.0,
-            };
-            let mut_energy_mult = match owned.and_then(|o| o.mutation) {
-                Some(m) if m.kind == BeeMutationKind::Energy => 1.0 + m.value_pct / 100.0,
-                _ => 1.0,
-            };
-            let mut_ability_mult = match owned.and_then(|o| o.mutation) {
-                Some(m) if m.kind == BeeMutationKind::Ability => 1.0 + m.value_pct / 100.0,
-                _ => 1.0,
-            };
 
             let (spawn_gifted_particle, bx_now, by_now, balt_now) = {
                 let bee = &mut self.bee_actors[i];
@@ -588,9 +548,7 @@ impl BeeSwarmController {
             let move_speed = bee_base_speed
                 * species.gather_speed
                 * haste_mult
-                * commander_boost
-                * mut_energy_mult
-                * bq_mult.speed_mult;
+                * commander_boost;
 
             {
                 let bee = &mut self.bee_actors[i];
@@ -676,9 +634,7 @@ impl BeeSwarmController {
                                 * 0.65
                                 * bee_power_mult
                                 * attack_mult
-                                * brave_mult
-                                * mut_attack_mult
-                                * bq_mult.attack_mult,
+                                * brave_mult,
                         );
                         match &ct.action {
                             SwarmCombatAction::Boss(kind) => {
@@ -716,7 +672,7 @@ impl BeeSwarmController {
                         );
                         let bee = &mut self.bee_actors[i];
                         bee.attack_timer = bee_base_attack_cooldown
-                            / (species.gather_speed * mut_energy_mult * bq_mult.speed_mult);
+                            / species.gather_speed;
                         bee.combat_overshoot_timer = 0.13;
                         bee.combat_overshoot_x = ux * combat_speed;
                         bee.combat_overshoot_y = uy * combat_speed;
@@ -746,9 +702,7 @@ impl BeeSwarmController {
                 bee.state = BeeState::Patrol;
                 bee.altitude += (24.0 - bee.altitude) * (dt * 8.0).min(1.0);
                 let carry_batch = 4.0_f64.max(
-                    (total_convert_rate / (save.bees.len().max(1) as f64))
-                        * 0.72
-                        * bq_mult.convert_mult,
+                    (total_convert_rate / (save.bees.len().max(1) as f64)) * 0.72,
                 );
                 let convert_flight_speed = move_speed * bee_convert_speed_mult;
                 if matches!(bee.convert_phase, None | Some(BeeConvertPhase::ToPlayer)) {
@@ -785,8 +739,7 @@ impl BeeSwarmController {
                 let spawn_now = {
                     let bee = &mut self.bee_actors[i];
                     let gifted_cd_factor = if bee.gifted { 1.15 } else { 1.0 };
-                    bee.ability_timer -=
-                        dt * haste_mult * gifted_cd_factor * mut_ability_mult * bq_mult.ability_mult;
+                    bee.ability_timer -= dt * haste_mult * gifted_cd_factor;
                     bee.ability_timer <= 0.0
                 };
                 if spawn_now {
@@ -968,7 +921,6 @@ impl BeeSwarmController {
                     let base_splash = species.gather_amount
                         * 0.68
                         * bee_power_mult
-                        * bq_mult.gather_mult
                         * coeff
                         * flower_field.pollen_mult
                         * flower_field.bomber_mult
@@ -1142,7 +1094,6 @@ impl BeeSwarmController {
                     let want = 0.72
                         * species.gather_amount
                         * bee_power_mult
-                        * bq_mult.gather_mult
                         * coeff
                         * flower_field.pollen_mult
                         * color_match
@@ -1278,102 +1229,6 @@ impl BeeSwarmController {
             }
         }
 
-        if phase == GamePhase::Playing && on_field && !backpack_full && !converting {
-            if self.chain_explosion_cooldown <= 0.0
-                && active_synergies.contains(&SynergyId::ChainExplosion)
-            {
-                let mut pair_mid: Option<WorldPoint> = None;
-                for b in &self.bee_actors {
-                    if b.species_id != BeeSpeciesId::Bomber {
-                        continue;
-                    }
-                    for s in &self.bee_actors {
-                        if s.species_id != BeeSpeciesId::Shocked {
-                            continue;
-                        }
-                        if (b.x - s.x).hypot(b.y - s.y) <= 185.0 {
-                            pair_mid = Some(WorldPoint {
-                                x: (b.x + s.x) * 0.5,
-                                y: (b.y + s.y) * 0.5,
-                            });
-                            break;
-                        }
-                    }
-                    if pair_mid.is_some() {
-                        break;
-                    }
-                }
-                if let Some(mid) = pair_mid {
-                    self.chain_explosion_cooldown = 6.2;
-                    self.trigger_chain_explosion_synergy(
-                        mid.x,
-                        mid.y,
-                        save,
-                        active_field,
-                        ctx,
-                    );
-                }
-            }
-
-            if self.storm_haste_cooldown <= 0.0
-                && haste_mult > 1.0
-                && active_synergies.contains(&SynergyId::StormHaste)
-            {
-                self.storm_haste_cooldown = 2.6;
-                let mut spark_target: Option<FlowerEntity> = None;
-                {
-                    let ro_ctx: &dyn EngineRuntimeContext = ctx;
-                    ro_ctx.for_each_flower_in_box(
-                        pos.x - 380.0,
-                        pos.x + 380.0,
-                        pos.y - 380.0,
-                        pos.y + 380.0,
-                        &mut |f| {
-                            if f.pollen > 0.5 && ro_ctx.is_flower_accessible(f, save) {
-                                spark_target = Some(f.clone());
-                                return false;
-                            }
-                            true
-                        },
-                    );
-                }
-                if let Some(spark) = spark_target {
-                    let take = ctx.harvest_flower_by_key(
-                        &spark.key,
-                        15.0 * coeff * active_field.pollen_mult,
-                        2,
-                    );
-                    ctx.spawn_lightning(
-                        vec![
-                            WorldPoint {
-                                x: pos.x,
-                                y: pos.y - 12.0,
-                            },
-                            WorldPoint {
-                                x: spark.x,
-                                y: spark.y,
-                            },
-                        ],
-                        "#38BDF8",
-                    );
-                    match spark.pollen_color {
-                        PollenColor::White => bee_batch.white += take,
-                        PollenColor::Blue => bee_batch.blue += take,
-                        PollenColor::Red => bee_batch.red += take,
-                    }
-                }
-            }
-
-            if self.golden_alchemy_cooldown <= 0.0
-                && active_synergies.contains(&SynergyId::GoldenAlchemy)
-            {
-                self.golden_alchemy_cooldown = 7.5;
-                let bonus = 5.0_f64.max(js_round(9.0 * active_field.honey_mult));
-                direct_honey_from_bees += bonus;
-                ctx.spawn_honey_orb_to_counter(pos.x, pos.y - 22.0);
-            }
-        }
-
         let total_bee_pollen = bee_batch.white + bee_batch.blue + bee_batch.red;
         if total_bee_pollen > 0.0 || direct_honey_from_bees > 0.0 {
             let mut added_pollen = 0.0_f64;
@@ -1421,85 +1276,6 @@ impl BeeSwarmController {
         }
     }
 
-    fn trigger_chain_explosion_synergy(
-        &self,
-        cx: f64,
-        cy: f64,
-        save: &GameSaveState,
-        active_field: &FieldDef,
-        ctx: &mut dyn EngineRuntimeContext,
-    ) {
-        let coeff = get_gather_coefficient(ctx.catalog(), save);
-        let mut nearby: Vec<FlowerEntity> = Vec::new();
-        {
-            let ro_ctx: &dyn EngineRuntimeContext = ctx;
-            ro_ctx.for_each_flower_in_box(
-                cx - 280.0,
-                cx + 280.0,
-                cy - 280.0,
-                cy + 280.0,
-                &mut |f| {
-                    if f.pollen > 0.5 && ro_ctx.is_flower_accessible(f, save) {
-                        nearby.push(f.clone());
-                    }
-                    true
-                },
-            );
-        }
-        nearby.sort_by(|a, b| {
-            (a.x - cx)
-                .hypot(a.y - cy)
-                .total_cmp(&(b.x - cx).hypot(b.y - cy))
-        });
-        nearby.truncate(5);
-        if nearby.is_empty() {
-            return;
-        }
-
-        let mut points = vec![WorldPoint { x: cx, y: cy }];
-        let mut batch = PollenByColor::default();
-        let hit_amount = 26.0 * coeff * active_field.pollen_mult * active_field.bomber_mult;
-
-        for f in &nearby {
-            points.push(WorldPoint { x: f.x, y: f.y });
-            let take = ctx.harvest_flower_by_key(&f.key, hit_amount, 2);
-            match f.pollen_color {
-                PollenColor::White => batch.white += take,
-                PollenColor::Blue => batch.blue += take,
-                PollenColor::Red => batch.red += take,
-            }
-            ctx.spawn_shockwave(f.x, f.y, 64.0, "#FB923C");
-            ctx.spawn_particles(f.x, f.y, "#FB923C", 3, 130.0);
-        }
-
-        ctx.spawn_lightning(points, "#38BDF8");
-        ctx.trigger_electric_flash(0.25);
-        ctx.add_trauma(0.28);
-        ctx.play_sound(SimSound::Ability(SimAbilitySound::Bomb));
-        ctx.play_sound(SimSound::Ability(SimAbilitySound::Bolt));
-
-        let mut added = 0.0_f64;
-        let mut added_by_color = PollenByColor::default();
-        ctx.mutate_save_with_env(&mut |catalog, cur_buffs, cur_elapsed, prev| {
-            let res =
-                add_colored_pollen_batch(catalog, prev, &batch, Some(cur_buffs), cur_elapsed);
-            added = res.added;
-            added_by_color = res.added_by_color;
-            let mut next = res.state;
-            next.stats.synergies_triggered += 1;
-            next
-        });
-
-        if added > 0.0 {
-            ctx.add_backpack_colors(added_by_color);
-        }
-        ctx.spawn_crit_text(
-            cx,
-            cy - 34.0,
-            &format!("ЦЕПНОЙ ВЗРЫВ! +{}", js_round(added) as i64),
-            "#FB923C",
-        );
-    }
 }
 
 #[cfg(test)]
@@ -1794,8 +1570,6 @@ mod tests {
                 xp: None,
                 hive_slot: Some(idx as u32),
                 gifted: Some(false),
-                mutation: None,
-                radioactive: None,
             });
         }
         ctx.save = save5.clone();
@@ -1834,45 +1608,5 @@ mod tests {
             swarm.update(0.08, &cur_save, &active_field, 1.0, false, &mut ctx);
         }
         assert!(!ctx.converted_calls.is_empty());
-    }
-
-    #[test]
-    fn swarm_bomber_shocked_chain_explosion_synergy_triggers() {
-        let cat = global_catalog().expect("catalog");
-        let mut ctx = TestSwarmCtx::new(cat);
-        ctx.save.bees = vec![
-            OwnedBee {
-                uid: "b1".to_string(),
-                species_id: BeeSpeciesId::Bomber,
-                level: 2,
-                xp: None,
-                hive_slot: Some(0),
-                gifted: Some(false),
-                mutation: None,
-                radioactive: None,
-            },
-            OwnedBee {
-                uid: "b2".to_string(),
-                species_id: BeeSpeciesId::Shocked,
-                level: 2,
-                xp: None,
-                hive_slot: Some(1),
-                gifted: Some(false),
-                mutation: None,
-                radioactive: None,
-            },
-        ];
-        ctx.flowers.push(make_flower("fx1", ctx.player_x + 30.0, ctx.player_y));
-        let mut swarm = BeeSwarmController::new();
-        let save_snap = ctx.save.clone();
-        swarm.sync_bees(&save_snap, &mut ctx);
-        swarm.chain_explosion_cooldown = 0.05;
-        for b in &mut swarm.bee_actors {
-            b.x = ctx.player_x;
-            b.y = ctx.player_y;
-        }
-        let active_field = cat.field_by_id.get(&FieldId::Dandelion).expect("dandelion").clone();
-        swarm.update(0.1, &save_snap, &active_field, 1.0, false, &mut ctx);
-        assert!(ctx.save.stats.synergies_triggered >= 1);
     }
 }

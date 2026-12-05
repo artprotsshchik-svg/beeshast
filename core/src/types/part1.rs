@@ -152,23 +152,6 @@ pub struct BeeSpecies {
     pub accent_color: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BeeMutationKind {
-    Gather,
-    Convert,
-    Attack,
-    Energy,
-    Ability,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BeeMutation {
-    pub kind: BeeMutationKind,
-    pub value_pct: f64,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnedBee {
@@ -181,10 +164,6 @@ pub struct OwnedBee {
     pub hive_slot: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gifted: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mutation: Option<BeeMutation>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub radioactive: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -433,7 +412,6 @@ pub enum FlowerStyle {
 pub enum FlowerSpecialType {
     Normal,
     Rich,
-    Buff,
     Golden,
 }
 
@@ -495,25 +473,6 @@ pub struct FieldDef {
     pub flower_style: FlowerStyle,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub landmark: Option<FieldLandmark>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SynergyId {
-    ChainExplosion,
-    GoldenAlchemy,
-    StormHaste,
-    CrimsonCobalt,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SynergyDef {
-    pub id: SynergyId,
-    pub name: String,
-    pub species_pair: [BeeSpeciesId; 2],
-    pub description: String,
-    pub color: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -848,7 +807,6 @@ pub struct GameStats {
     pub abilities_triggered: u64,
     pub upgrades_bought: u64,
     pub tool_swings: u64,
-    pub synergies_triggered: u64,
     pub distance_walked: f64,
     pub bear_boss_defeats: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

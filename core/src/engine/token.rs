@@ -4,14 +4,13 @@ use std::f64::consts::PI;
 
 use crate::logic::{
     add_colored_pollen_batch, add_direct_honey, add_inventory_item, add_tabby_love_stack,
-    get_active_synergies, get_color_pollen_buff_multiplier, get_digital_drive_bonuses,
-    get_field_at, get_field_wind_bonus, get_gather_coefficient, get_gifted_bonuses,
-    get_nearest_field, get_swarm_attack_multiplier, is_backpack_full,
+    get_color_pollen_buff_multiplier, get_digital_drive_bonuses, get_field_at,
+    get_field_wind_bonus, get_gather_coefficient, get_gifted_bonuses, get_nearest_field,
+    get_swarm_attack_multiplier, is_backpack_full,
 };
 use crate::math::js_round;
 use crate::types::{
-    AbilityKind, BossKind, BuffId, FieldId, ItemId, PollenByColor, PollenColor, SynergyId,
-    WorldPoint,
+    AbilityKind, BossKind, BuffId, FieldId, ItemId, PollenByColor, PollenColor, WorldPoint,
 };
 
 use super::ctx::{EngineRuntimeContext, SimAbilitySound, SimSound};
@@ -670,11 +669,6 @@ impl TokenController {
             } else {
                 BuffId::BlueBoost
             });
-            let has_duo_synergy = get_active_synergies(ctx.catalog(), &save.bees)
-                .into_iter()
-                .any(|s| s.id == SynergyId::CrimsonCobalt);
-            let syn_mult = if has_duo_synergy { 1.35 } else { 1.0 };
-
             let mut candidates = Vec::new();
             {
                 let ro_ctx: &dyn EngineRuntimeContext = ctx;
@@ -695,7 +689,7 @@ impl TokenController {
             candidates.truncate(14);
             self.collect_flowers_list(
                 &candidates,
-                22.0 * coeff * syn_mult,
+                22.0 * coeff,
                 field.pollen_mult,
                 ctx,
                 &CollectFlowersOptions {
@@ -1145,9 +1139,6 @@ mod tests {
             species_id,
             level: 1,
             gifted: false,
-            mutation_kind: None,
-            radioactive: false,
-            beequip_color: None,
             x: 0.0,
             y: 0.0,
             vx: 0.0,

@@ -6,10 +6,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    AmuletKind, AmuletSaveState, BackpackId, BeeSpecies, BeeSpeciesId, BeequipSaveEntry, BeltId,
+    AmuletKind, AmuletSaveState, BackpackId, BeeSpecies, BeeSpeciesId, BeltId,
     BlenderJob, BootsId, BossKind, BuffHudEntry, ConsumableItemId, EggId, EquippedAmuletEntry,
     FieldId, GameStats, GuardId, HotbarAssignableId, ItemCountCost, ItemId, MaskId, MobKind,
-    NectarHudEntry, NectarLevelsSave, OwnedBee, PartialAmuletBonuses, PlanterSaveEntry,
+    OwnedBee, PartialAmuletBonuses,
     PlayerStatSummary, PollenByColor, PollenColor, PollenMultiplierBreakdown, SprinklerId,
     ToolId, WorldEventsSaveState,
 };
@@ -411,13 +411,7 @@ pub struct GameSaveState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blender_queue: Option<BlenderJob>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub planters: Option<Vec<PlanterSaveEntry>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nectars: Option<NectarLevelsSave>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub events: Option<WorldEventsSaveState>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub beequips: Option<Vec<BeequipSaveEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub achievements: Option<AchievementSaveState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -545,15 +539,6 @@ pub struct HudNearWindShrine {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct HudNearReadyPlanter {
-    pub slot: u32,
-    pub name: String,
-    pub nectar_name: String,
-    pub color: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct HudActiveFieldWind {
     pub field_id: FieldId,
     pub field_name: String,
@@ -644,12 +629,6 @@ pub struct HudSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rogue_hint: Option<HudRogueHint>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nectars: Option<Vec<NectarHudEntry>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active_planters_count: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ready_planters_count: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_sprout: Option<HudActiveSprout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub honeystorm_remaining_sec: Option<f64>,
@@ -673,8 +652,6 @@ pub struct HudSnapshot {
     pub robo_challenge: Option<HudRoboChallenge>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub near_wind_shrine: Option<HudNearWindShrine>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub near_ready_planter: Option<HudNearReadyPlanter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub near_blender: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -738,8 +715,6 @@ pub enum MetaMilestoneId {
     FieldMaster17,
     #[serde(rename = "boss_hunter_5")]
     BossHunter5,
-    #[serde(rename = "nectar_keeper")]
-    NectarKeeper,
     #[serde(rename = "amulet_forger_4")]
     AmuletForger4,
     #[serde(rename = "badge_master_15")]
@@ -815,7 +790,6 @@ pub struct CollectionProgressSummary {
 #[serde(rename_all = "camelCase")]
 pub struct OfflineSummary {
     pub elapsed_sec: f64,
-    pub ready_planters_count: usize,
     pub blender_completed: bool,
 }
 

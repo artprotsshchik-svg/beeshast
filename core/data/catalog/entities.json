@@ -26,11 +26,6 @@
           "itemId": "red_extract",
           "count": 1,
           "chance": 0.08
-        },
-        {
-          "itemId": "soft_wax",
-          "count": 1,
-          "chance": 0.07
         }
       ],
       "stickerPool": [
@@ -65,11 +60,6 @@
           "itemId": "blue_extract",
           "count": 1,
           "chance": 0.08
-        },
-        {
-          "itemId": "soft_wax",
-          "count": 1,
-          "chance": 0.07
         }
       ],
       "stickerPool": [
@@ -153,11 +143,6 @@
           "itemId": "glitter",
           "count": 1,
           "chance": 0.1
-        },
-        {
-          "itemId": "hard_wax",
-          "count": 1,
-          "chance": 0.1
         }
       ],
       "stickerPool": [
@@ -197,11 +182,6 @@
           "itemId": "red_extract",
           "count": 1,
           "chance": 0.14
-        },
-        {
-          "itemId": "hard_wax",
-          "count": 1,
-          "chance": 0.12
         }
       ],
       "stickerPool": [
@@ -236,16 +216,6 @@
           "itemId": "moon_charm",
           "count": 1,
           "chance": 0.35
-        },
-        {
-          "itemId": "bitterberry",
-          "count": 1,
-          "chance": 0.24
-        },
-        {
-          "itemId": "neonberry",
-          "count": 1,
-          "chance": 0.1
         }
       ],
       "stickerPool": [

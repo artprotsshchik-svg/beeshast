@@ -29,10 +29,6 @@
           "rankName": "Горячий",
           "target": 5000,
           "rewardTickets": 4,
-          "rewardItem": {
-            "itemId": "soft_wax",
-            "count": 1
-          },
           "bonusLabel": "+10% пыльцы",
           "bonus": {
             "pollenBonus": 0.1
@@ -53,10 +49,6 @@
           "rankName": "Мастер",
           "target": 200000,
           "rewardTickets": 12,
-          "rewardItem": {
-            "itemId": "hard_wax",
-            "count": 1
-          },
           "bonusLabel": "+28% пыльцы",
           "bonus": {
             "pollenBonus": 0.28
@@ -138,10 +130,6 @@
           "rankName": "Грандмастер",
           "target": 600000,
           "rewardTickets": 16,
-          "rewardItem": {
-            "itemId": "swirled_wax",
-            "count": 1
-          },
           "bonusLabel": "+60% белой пыльцы",
           "bonus": {
             "whitePollenBonus": 0.6
@@ -209,10 +197,6 @@
           "rankName": "Грандмастер",
           "target": 500000,
           "rewardTickets": 16,
-          "rewardItem": {
-            "itemId": "swirled_wax",
-            "count": 1
-          },
           "bonusLabel": "+60% синей пыльцы",
           "bonus": {
             "bluePollenBonus": 0.6
@@ -280,10 +264,6 @@
           "rankName": "Грандмастер",
           "target": 500000,
           "rewardTickets": 16,
-          "rewardItem": {
-            "itemId": "caustic_wax",
-            "count": 1
-          },
           "bonusLabel": "+60% красной пыльцы",
           "bonus": {
             "redPollenBonus": 0.6
@@ -351,10 +331,6 @@
           "rankName": "Грандмастер",
           "target": 1500000,
           "rewardTickets": 20,
-          "rewardItem": {
-            "itemId": "turpentine",
-            "count": 1
-          },
           "bonusLabel": "+60% конвертации",
           "bonus": {
             "convertBonus": 0.6
@@ -398,10 +374,6 @@
           "rankName": "Ас",
           "target": 60,
           "rewardTickets": 7,
-          "rewardItem": {
-            "itemId": "bitterberry",
-            "count": 2
-          },
           "bonusLabel": "+26% урона роя",
           "bonus": {
             "attackBonus": 0.26
@@ -412,10 +384,6 @@
           "rankName": "Мастер",
           "target": 160,
           "rewardTickets": 12,
-          "rewardItem": {
-            "itemId": "caustic_wax",
-            "count": 1
-          },
           "bonusLabel": "+38% урона роя",
           "bonus": {
             "attackBonus": 0.38
@@ -473,10 +441,6 @@
           "rankName": "Ас",
           "target": 16,
           "rewardTickets": 8,
-          "rewardItem": {
-            "itemId": "neonberry",
-            "count": 2
-          },
           "bonusLabel": "+24% вместимости",
           "bonus": {
             "capacityBonus": 0.24
@@ -487,10 +451,6 @@
           "rankName": "Мастер",
           "target": 30,
           "rewardTickets": 14,
-          "rewardItem": {
-            "itemId": "hard_wax",
-            "count": 2
-          },
           "bonusLabel": "+36% вместимости",
           "bonus": {
             "capacityBonus": 0.36
@@ -501,10 +461,6 @@
           "rankName": "Грандмастер",
           "target": 50,
           "rewardTickets": 25,
-          "rewardItem": {
-            "itemId": "turpentine",
-            "count": 1
-          },
           "bonusLabel": "+52% вместимости",
           "bonus": {
             "capacityBonus": 0.52

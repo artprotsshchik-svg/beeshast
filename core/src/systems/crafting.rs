@@ -1,9 +1,11 @@
 //! Блендер: крафт рецептов, очередь, ускорение и получение предметов (`src/game/systems/crafting.ts`).
 
 use crate::catalog::GameCatalog;
+use crate::math::js_round;
 use crate::systems::bees::get_gifted_bonuses;
 use crate::systems::items::{add_inventory_item, consume_inventory_item, get_item_count, item_id_as_str};
-use crate::types::{BlenderJob, BlenderRecipeId, GameSaveState, ItemId};
+use crate::systems::realtime::{compute_offline_elapsed_seconds, DEFAULT_MAX_OFFLINE_SEC};
+use crate::types::{BlenderJob, BlenderRecipeId, GameSaveState, ItemId, OfflineSummary};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CraftBlenderResult {
@@ -383,6 +385,56 @@ pub fn speed_up_blender_with_tickets(
     }
 }
 
+/// Применяет оффлайн-прогресс для очереди блендера.
+pub fn apply_offline_progress(
+    _catalog: &GameCatalog,
+    state: &GameSaveState,
+    now_ms: u64,
+) -> GameSaveState {
+    let elapsed = compute_offline_elapsed_seconds(
+        state.last_saved_at_ms,
+        now_ms,
+        DEFAULT_MAX_OFFLINE_SEC,
+    );
+    if elapsed <= 0.0 {
+        return state.clone();
+    }
+    let mut next = advance_blender_queue(state, elapsed);
+    next.last_saved_at_ms = Some(now_ms);
+    next
+}
+
+/// Сводка оффлайн-прогресса при возвращении через >= 60 сек.
+pub fn compute_offline_summary(
+    _catalog: &GameCatalog,
+    prev_state: &GameSaveState,
+    next_state: &GameSaveState,
+    now_ms: u64,
+) -> Option<OfflineSummary> {
+    let elapsed_sec = compute_offline_elapsed_seconds(
+        prev_state.last_saved_at_ms,
+        now_ms,
+        DEFAULT_MAX_OFFLINE_SEC,
+    );
+    if elapsed_sec < 60.0 {
+        return None;
+    }
+
+    let prev_blender_ready = prev_state
+        .blender_queue
+        .as_ref()
+        .is_some_and(|j| j.progress_sec >= j.duration_sec);
+    let next_blender_ready = next_state
+        .blender_queue
+        .as_ref()
+        .is_some_and(|j| j.progress_sec >= j.duration_sec);
+
+    Some(OfflineSummary {
+        elapsed_sec: js_round(elapsed_sec),
+        blender_completed: !prev_blender_ready && next_blender_ready,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -428,8 +480,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }],
             purchased_event_bees: Some(Vec::new()),
             tabby_love_stacks: Some(0),
@@ -442,10 +492,7 @@ mod tests {
             field_booster_mult: None,
             hotbar_slots: None,
             blender_queue: None,
-            planters: Some(Vec::new()),
-            nectars: None,
             events: None,
-            beequips: Some(Vec::new()),
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
@@ -460,7 +507,6 @@ mod tests {
                 abilities_triggered: 0,
                 upgrades_bought: 0,
                 tool_swings: 0,
-                synergies_triggered: 0,
                 distance_walked: 0.0,
                 bear_boss_defeats: 0,
                 mobs_defeated: Some(0),
@@ -513,8 +559,6 @@ mod tests {
                 xp: None,
                 hive_slot: Some(0),
                 gifted: Some(true),
-                mutation: None,
-                radioactive: None,
             },
             OwnedBee {
                 uid: "g2".to_string(),
@@ -628,5 +672,32 @@ mod tests {
         assert!(collected.ok);
         assert_eq!(collected.output_item_id, Some(ItemId::RedExtract));
         assert!(get_item_count(cat, &collected.state, ItemId::RedExtract) >= 1);
+    }
+
+    #[test]
+    fn phase_8_offline_summary_captures_blender() {
+        let catalog = global_catalog().expect("catalog");
+        let mut with_work = make_test_state(10_000);
+        with_work.last_saved_at_ms = Some(1_000_000);
+        with_work.blender_queue = Some(BlenderJob {
+            recipe_id: catalog.crafting.blender_recipes[0].id,
+            count: 1,
+            duration_sec: 60.0,
+            progress_sec: 5.0,
+            started_at_ms: 1_000_000,
+        });
+
+        let short_offline = apply_offline_progress(catalog, &with_work, 1_030_000);
+        assert_eq!(
+            compute_offline_summary(catalog, &with_work, &short_offline, 1_030_000),
+            None
+        );
+
+        let long_now = 1_000_000 + 180_000;
+        let long_offline = apply_offline_progress(catalog, &with_work, long_now);
+        let summary =
+            compute_offline_summary(catalog, &with_work, &long_offline, long_now).expect("summary");
+        assert_eq!(summary.elapsed_sec, 180.0);
+        assert!(summary.blender_completed);
     }
 }

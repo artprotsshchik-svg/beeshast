@@ -1,4 +1,4 @@
-//! Мета-прогрессия: ранги мастерства, 15 вех, индекс коллекции (`src/game/systems/meta.ts`).
+//! Мета-прогрессия: ранги мастерства, 14 вех, индекс коллекции (`src/game/systems/meta.ts`).
 
 use std::collections::HashSet;
 
@@ -37,7 +37,6 @@ fn meta_milestone_id_as_str(id: MetaMilestoneId) -> &'static str {
         MetaMilestoneId::FieldExplorer10 => "field_explorer_10",
         MetaMilestoneId::FieldMaster17 => "field_master_17",
         MetaMilestoneId::BossHunter5 => "boss_hunter_5",
-        MetaMilestoneId::NectarKeeper => "nectar_keeper",
         MetaMilestoneId::AmuletForger4 => "amulet_forger_4",
         MetaMilestoneId::BadgeMaster15 => "badge_master_15",
         MetaMilestoneId::StickerCurator5 => "sticker_curator_5",
@@ -83,11 +82,6 @@ fn get_core_milestone_metric(
             state.discovered_fields.len() as f64
         }
         MetaMilestoneId::BossHunter5 => state.stats.bosses_defeated.unwrap_or(0) as f64,
-        MetaMilestoneId::NectarKeeper => state
-            .nectars
-            .as_ref()
-            .map(|m| m.values().filter(|&&v| v > 1.0).count())
-            .unwrap_or(0) as f64,
         MetaMilestoneId::AmuletForger4 => state
             .amulets
             .as_ref()
@@ -538,8 +532,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }],
             purchased_event_bees: None,
             tabby_love_stacks: None,
@@ -552,10 +544,7 @@ mod tests {
             field_booster_mult: None,
             hotbar_slots: None,
             blender_queue: None,
-            planters: None,
-            nectars: None,
             events: None,
-            beequips: None,
             achievements: None,
             cogs: None,
             robo_challenge: None,
@@ -570,7 +559,6 @@ mod tests {
                 abilities_triggered: 0,
                 upgrades_bought: 0,
                 tool_swings: 0,
-                synergies_triggered: 0,
                 distance_walked: 0.0,
                 bear_boss_defeats: 0,
                 mobs_defeated: None,
@@ -587,11 +575,11 @@ mod tests {
     }
 
     #[test]
-    fn phase_8_mastery_ranks_15_meta_milestones_and_collection_index() {
+    fn phase_8_mastery_ranks_14_meta_milestones_and_collection_index() {
         // Из `src/game/logic.test.ts` L2402-2499 (meta-часть)
         let cat = global_catalog().expect("load embedded catalog");
         assert_eq!(cat.meta.mastery_ranks.len(), 10);
-        assert_eq!(cat.meta.meta_milestones.len(), 15);
+        assert_eq!(cat.meta.meta_milestones.len(), 14);
 
         let starter = make_starter_state();
         let starter_mastery =
@@ -650,8 +638,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(i as u32),
                 gifted: if gifted { Some(true) } else { None },
-                mutation: None,
-                radioactive: None,
             })
             .chain((0..15).map(|i| OwnedBee {
                 uid: format!("p8-extra-{i}"),
@@ -660,8 +646,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some((10 + i) as u32),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }))
             .collect();
         s.stats.total_honey = 2_000_000.0;

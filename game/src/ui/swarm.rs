@@ -4,15 +4,12 @@
 use bevy::prelude::*;
 use roymed_core::catalog::{GameCatalog, JellyKind};
 use roymed_core::logic::{
-    can_equip_beequip_on_bee, format_beequip_bonus_summary, get_active_synergies,
-    get_bee_beequip_multipliers, get_bee_power_multiplier, get_bee_xp_for_next_level,
-    get_egg_price, get_equipped_beequip_for_bee, get_gifted_bonuses, get_hive_slot_cost,
-    get_hive_slot_map, get_item_count, get_player_stat_summary, get_treats_needed_for_next_level,
-    parse_beequip_id,
+    get_bee_power_multiplier, get_bee_xp_for_next_level, get_egg_price,
+    get_gifted_bonuses, get_hive_slot_cost, get_hive_slot_map,
+    get_item_count, get_player_stat_summary, get_treats_needed_for_next_level,
 };
 use roymed_core::types::{
     AutoJellyPreset, BeeColor, GameSaveState, HudSnapshot, ItemId, PollenColor, RarityTier,
-    WaxItemId,
 };
 
 use crate::theme::parse_theme_color_or;
@@ -59,7 +56,6 @@ pub fn spawn_swarm_tab(
     ui: &UiState,
 ) {
     let gifted = get_gifted_bonuses(&save.bees);
-    let active_synergies = get_active_synergies(catalog, &save.bees);
     let slot_cost = get_hive_slot_cost(catalog, save.hive_slots);
     let can_expand =
         save.hive_slots < catalog.constants.max_hive_slots && save.honey >= slot_cost;
@@ -702,10 +698,10 @@ pub fn spawn_swarm_tab(
                         row,
                         UiAction::BuyStarTreat,
                         format!(
-                            "Star Treat ({} Honey)",
-                            format_ascii_num(catalog.constants.star_treat_cost_honey)
+                            "Star Treat ({} Tickets)",
+                            format_ascii_num(catalog.constants.star_treat_cost_tickets)
                         ),
-                        if save.honey >= catalog.constants.star_treat_cost_honey {
+                        if save.tickets >= catalog.constants.star_treat_cost_tickets {
                             BtnVariant::Primary
                         } else {
                             BtnVariant::Disabled
@@ -715,22 +711,6 @@ pub fn spawn_swarm_tab(
                         5.0,
                     );
                 });
-
-            if !active_synergies.is_empty() {
-                spawn_label(treats_card, "Active Swarm Synergies:", 12.5, UiPalette::ACCENT_GREEN);
-                for syn in active_synergies {
-                    spawn_label(
-                        treats_card,
-                        format!(
-                            "  * {} - {}",
-                            ascii_text(&syn.name),
-                            ascii_text(&syn.description)
-                        ),
-                        11.5,
-                        parse_theme_color_or(&syn.color, UiPalette::ACCENT_GREEN),
-                    );
-                }
-            }
         });
 }
 
@@ -751,11 +731,7 @@ fn spawn_bee_inspector_card(
     let star_owned = get_item_count(catalog, save, ItemId::StarTreat);
     let rj_owned = get_item_count(catalog, save, ItemId::RoyalJelly);
     let sj_owned = get_item_count(catalog, save, ItemId::StarJelly);
-    let neon_owned = get_item_count(catalog, save, ItemId::Neonberry);
-    let bitter_owned = get_item_count(catalog, save, ItemId::Bitterberry);
     let power_mult = get_bee_power_multiplier(catalog, bee, Some(save));
-    let bq_mult = get_bee_beequip_multipliers(catalog, Some(save), &bee.uid);
-    let equipped_bq = get_equipped_beequip_for_bee(Some(save), &bee.uid);
 
     parent
         .spawn((
@@ -790,7 +766,7 @@ fn spawn_bee_inspector_card(
                         bee.level,
                         rarity_short(sp.rarity),
                         bee_color_short(sp.color),
-                        power_mult * bq_mult.gather_mult
+                        power_mult
                     ),
                     14.0,
                     parse_theme_color_or(&sp.accent_color, UiPalette::ACCENT_GOLD),
@@ -841,32 +817,6 @@ fn spawn_bee_inspector_card(
                     UiPalette::TEXT_MUTED
                 },
             );
-
-            if let Some(mut_info) = bee.mutation {
-                let mut_label = catalog
-                    .events
-                    .bee_mutation_meta
-                    .get(&mut_info.kind)
-                    .map(|m| ascii_text(&m.label))
-                    .unwrap_or_else(|| format!("{:?}", mut_info.kind));
-                spawn_badge(
-                    insp,
-                    format!("Mutation: +{:.0}% {mut_label}", mut_info.value_pct),
-                    UiPalette::CARD_MYTHIC,
-                    UiPalette::ACCENT_MYTHIC,
-                    UiPalette::ACCENT_MYTHIC,
-                    11.0,
-                );
-            } else if bee.radioactive.unwrap_or(false) {
-                spawn_badge(
-                    insp,
-                    "RADIOACTIVE (Next Bitterberry high mutation chance!)",
-                    UiPalette::CARD_SUCCESS,
-                    UiPalette::BORDER_GREEN,
-                    UiPalette::ACCENT_GREEN,
-                    11.0,
-                );
-            }
 
             // XP и кормление
             if bee.level < catalog.constants.max_bee_level && next_xp.is_finite() {
@@ -954,32 +904,6 @@ fn spawn_bee_inspector_card(
                         5.0,
                     );
                 }
-                spawn_action_button(
-                    feed_row,
-                    UiAction::FeedNeonberry(bee.uid.clone()),
-                    format!("Neonberry ({neon_owned})"),
-                    if neon_owned >= 1 && !bee.radioactive.unwrap_or(false) {
-                        BtnVariant::Info
-                    } else {
-                        BtnVariant::Disabled
-                    },
-                    11.0,
-                    8.0,
-                    5.0,
-                );
-                spawn_action_button(
-                    feed_row,
-                    UiAction::FeedBitterberry(bee.uid.clone()),
-                    format!("Bitterberry ({bitter_owned})"),
-                    if bitter_owned >= 1 {
-                        BtnVariant::Info
-                    } else {
-                        BtnVariant::Disabled
-                    },
-                    11.0,
-                    8.0,
-                    5.0,
-                );
             });
 
             // Желе и Auto-Jelly (для не-ивентовых пчёл)
@@ -1072,105 +996,6 @@ fn spawn_bee_inspector_card(
                         5.0,
                     );
                 });
-            }
-
-            // Биквип на выбранной пчеле
-            if let Some(eq) = equipped_bq {
-                let def_opt =
-                    parse_beequip_id(&eq.beequip_id).and_then(|id| catalog.beequip_by_id.get(&id));
-                let bq_name = def_opt
-                    .map(|d| ascii_text(&d.name))
-                    .unwrap_or_else(|| eq.beequip_id.clone());
-                let summary = def_opt
-                    .map(|d| {
-                        ascii_text(&format_beequip_bonus_summary(
-                            catalog,
-                            d,
-                            eq.level,
-                            eq.rolls.as_deref(),
-                        ))
-                    })
-                    .unwrap_or_default();
-                insp.spawn(Node {
-                    flex_wrap: FlexWrap::Wrap,
-                    column_gap: Val::Px(6.0),
-                    row_gap: Val::Px(4.0),
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|bq_row| {
-                    spawn_label(
-                        bq_row,
-                        format!("Equipped: {bq_name} Lv.{} ({summary})", eq.level),
-                        11.5,
-                        UiPalette::ACCENT_BLUE,
-                    );
-                    spawn_action_button(
-                        bq_row,
-                        UiAction::UnequipBeequip(eq.uid.clone()),
-                        "Unequip",
-                        BtnVariant::Ghost,
-                        10.5,
-                        7.0,
-                        4.0,
-                    );
-                    for wax in [
-                        WaxItemId::SoftWax,
-                        WaxItemId::HardWax,
-                        WaxItemId::SwirledWax,
-                        WaxItemId::CausticWax,
-                    ] {
-                        let cnt = get_item_count(catalog, save, ItemId::from(wax));
-                        if cnt > 0 {
-                            spawn_action_button(
-                                bq_row,
-                                UiAction::ApplyWaxToBeequip(eq.uid.clone(), wax),
-                                format!("{wax:?} ({cnt})"),
-                                BtnVariant::Info,
-                                10.5,
-                                7.0,
-                                4.0,
-                            );
-                        }
-                    }
-                });
-            } else {
-                let unequipped: Vec<_> = save
-                    .beequips
-                    .as_deref()
-                    .unwrap_or(&[])
-                    .iter()
-                    .filter(|e| e.equipped_bee_uid.is_none())
-                    .filter(|e| can_equip_beequip_on_bee(catalog, &e.beequip_id, bee).ok)
-                    .take(4)
-                    .collect();
-                if !unequipped.is_empty() {
-                    insp.spawn(Node {
-                        flex_wrap: FlexWrap::Wrap,
-                        column_gap: Val::Px(6.0),
-                        row_gap: Val::Px(4.0),
-                        align_items: AlignItems::Center,
-                        ..default()
-                    })
-                    .with_children(|eq_row| {
-                        spawn_label(eq_row, "Equip Beequip:", 11.5, UiPalette::TEXT_MUTED);
-                        for cand in unequipped {
-                            let name = parse_beequip_id(&cand.beequip_id)
-                                .and_then(|id| catalog.beequip_by_id.get(&id))
-                                .map(|d| ascii_text(&d.name))
-                                .unwrap_or_else(|| cand.beequip_id.clone());
-                            spawn_action_button(
-                                eq_row,
-                                UiAction::EquipBeequipOnSelected(cand.uid.clone()),
-                                format!("{name} L{}", cand.level),
-                                BtnVariant::Info,
-                                10.5,
-                                7.0,
-                                4.0,
-                            );
-                        }
-                    });
-                }
             }
 
             if let Some(ref fb) = ui.inspector_feedback {

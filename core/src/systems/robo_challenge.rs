@@ -80,6 +80,7 @@ pub enum RoboPassPayment {
 pub enum BuyRoboPassFailReason {
     NoHoney,
     NoTickets,
+    TicketsOnly,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -406,22 +407,11 @@ pub fn buy_robo_pass(
                 state: with_pass,
             }
         }
-        RoboPassPayment::Honey => {
-            if state.honey < catalog.robo.robo_pass_honey_cost {
-                return BuyRoboPassResult {
-                    ok: false,
-                    reason: Some(BuyRoboPassFailReason::NoHoney),
-                    state: state.clone(),
-                };
-            }
-            let mut with_pass = add_inventory_item(catalog, state, ItemId::RoboPass, 1);
-            with_pass.honey -= catalog.robo.robo_pass_honey_cost;
-            BuyRoboPassResult {
-                ok: true,
-                reason: None,
-                state: with_pass,
-            }
-        }
+        RoboPassPayment::Honey => BuyRoboPassResult {
+            ok: false,
+            reason: Some(BuyRoboPassFailReason::TicketsOnly),
+            state: state.clone(),
+        },
     }
 }
 
@@ -1229,8 +1219,6 @@ pub fn unlock_or_place_digital_bee(
         xp: Some(0.0),
         hive_slot: Some(target_slot),
         gifted: None,
-        mutation: None,
-        radioactive: None,
     };
 
     if let Some(idx) = replaced_idx {
@@ -1394,8 +1382,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }],
             purchased_event_bees: Some(Vec::new()),
             tabby_love_stacks: Some(0),
@@ -1411,7 +1397,6 @@ mod tests {
             planters: Some(Vec::new()),
             nectars: None,
             events: None,
-            beequips: Some(Vec::new()),
             achievements: None,
             cogs: Some(0),
             robo_challenge: Some(create_initial_robo_challenge_state()),
@@ -1482,12 +1467,9 @@ mod tests {
             100.0 - catalog.robo.robo_pass_ticket_cost
         );
         let buy_honey = buy_robo_pass(catalog, &buy_tix.state, RoboPassPayment::Honey);
-        assert!(buy_honey.ok);
-        assert_eq!(
-            buy_honey.state.honey,
-            5_000_000.0 - catalog.robo.robo_pass_honey_cost
-        );
-        s = buy_honey.state;
+        assert!(!buy_honey.ok);
+        assert_eq!(buy_honey.reason, Some(BuyRoboPassFailReason::TicketsOnly));
+        s = buy_tix.state;
 
         // Start Run -> consumes 1 pass -> Round 1 active
         let started = start_robo_challenge_run(catalog, &s, Some(0.1), &mut rng);

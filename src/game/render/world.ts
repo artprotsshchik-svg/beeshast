@@ -729,103 +729,11 @@ export function generateWorldChunkBgCanvas(cx: number, cy: number): HTMLCanvasEl
     bctx.fillRect(rx - 5, ry - 5, rw + 10, 15);
     bctx.restore();
 
-    // Clean perimeter fence with double rails & capped posts
+    // Field corner coordinates (used for spider webs landmark)
     const fTop = ry - 13;
     const fBot = ry + rh + 13;
     const fLeft = rx - 13;
     const fRight = rx + rw + 13;
-    const gateHalf = 56;
-    const midX = rx + rw * 0.5;
-    const midY = ry + rh * 0.5;
-
-    const railColor =
-      field.id === 'mountain_top'
-        ? THEME.world.railMountain
-        : field.id === 'pine_tree'
-          ? THEME.world.railPine
-          : THEME.world.railDefault;
-
-    const drawRail = (x1: number, y1: number, x2: number, y2: number) => {
-      bctx.strokeStyle = 'rgba(20, 48, 18, 0.18)';
-      bctx.lineWidth = 6;
-      bctx.lineCap = 'round';
-      bctx.beginPath();
-      bctx.moveTo(x1, y1 - 2);
-      bctx.lineTo(x2, y2 - 2);
-      bctx.stroke();
-
-      bctx.strokeStyle = railColor;
-      bctx.lineWidth = 4.5;
-      bctx.beginPath();
-      bctx.moveTo(x1, y1 - 8);
-      bctx.lineTo(x2, y2 - 8);
-      bctx.stroke();
-
-      bctx.lineWidth = 3.2;
-      bctx.beginPath();
-      bctx.moveTo(x1, y1 - 3);
-      bctx.lineTo(x2, y2 - 3);
-      bctx.stroke();
-    };
-
-    drawRail(fLeft, fTop, midX - gateHalf, fTop);
-    drawRail(midX + gateHalf, fTop, fRight, fTop);
-    drawRail(fLeft, fBot, midX - gateHalf, fBot);
-    drawRail(midX + gateHalf, fBot, fRight, fBot);
-    drawRail(fLeft, fTop, fLeft, midY - gateHalf);
-    drawRail(fLeft, midY + gateHalf, fLeft, fBot);
-    drawRail(fRight, fTop, fRight, midY - gateHalf);
-    drawRail(fRight, midY + gateHalf, fRight, fBot);
-
-    const drawPost = (px: number, py: number, isCorner = false) => {
-      bctx.fillStyle = 'rgba(20, 48, 18, 0.18)';
-      bctx.beginPath();
-      bctx.ellipse(px, py + 4, isCorner ? 8 : 6.5, 3.5, 0, 0, Math.PI * 2);
-      bctx.fill();
-
-      const w = isCorner ? 12 : 10;
-      const h = isCorner ? 20 : 18;
-      bctx.fillStyle = THEME.world.postBody;
-      bctx.beginPath();
-      bctx.roundRect(px - w * 0.5, py - h + 3, w, h, 4);
-      bctx.fill();
-
-      bctx.fillStyle = THEME.world.postTop;
-      bctx.beginPath();
-      bctx.roundRect(px - w * 0.5 - 0.5, py - h + 2, w + 1, 7, 3.5);
-      bctx.fill();
-
-      bctx.fillStyle = field.accentColor;
-      bctx.beginPath();
-      bctx.arc(px, py - h + 5.5, isCorner ? 3 : 2.3, 0, Math.PI * 2);
-      bctx.fill();
-    };
-
-    drawPost(fLeft, fTop, true);
-    drawPost(fRight, fTop, true);
-    drawPost(fLeft, fBot, true);
-    drawPost(fRight, fBot, true);
-
-    for (let x = fLeft + 76; x <= fRight - 76; x += 76) {
-      if (Math.abs(x - midX) >= gateHalf + 6) {
-        drawPost(x, fTop);
-        drawPost(x, fBot);
-      }
-    }
-    for (let y = fTop + 76; y <= fBot - 76; y += 76) {
-      if (Math.abs(y - midY) >= gateHalf + 6) {
-        drawPost(fLeft, y);
-        drawPost(fRight, y);
-      }
-    }
-    drawPost(midX - gateHalf, fTop, true);
-    drawPost(midX + gateHalf, fTop, true);
-    drawPost(midX - gateHalf, fBot, true);
-    drawPost(midX + gateHalf, fBot, true);
-    drawPost(fLeft, midY - gateHalf, true);
-    drawPost(fLeft, midY + gateHalf, true);
-    drawPost(fRight, midY - gateHalf, true);
-    drawPost(fRight, midY + gateHalf, true);
 
     if (field.landmark === 'webs') {
       bctx.strokeStyle = THEME.world.spiderWeb;

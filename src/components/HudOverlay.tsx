@@ -49,7 +49,6 @@ import type {
 import {
   BackpackSvgIcon,
   CircularBuffBadge,
-  CogIcon,
   HoneyJarIcon,
   HotbarItemSvgIcon,
   StickerSvgIcon,
@@ -529,28 +528,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                   {formatNum(hud.tickets)}
                 </span>
               </button>
-
-              {((hud.cogs ?? 0) > 0 || hud.beeCount >= 15 || hud.roboChallenge?.active) && (
-                <button
-                  type="button"
-                  aria-label={`Шестерёнки: ${formatNum(hud.cogs ?? 0)} — открыть Робо-Челлендж`}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    if (onOpenRoboPanel) onOpenRoboPanel();
-                    else onToggleTab('shop');
-                  }}
-                  title="Шестерёнки Робо-Челленджа"
-                  className="h-[40px] px-2.5 rounded-xl bss-bar-shell hover:brightness-110 flex items-center gap-1.5 cursor-pointer active:translate-y-[1px] transition-[filter,transform] duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4DB8FF]"
-                >
-                  <CogIcon className="w-4 h-4 shrink-0" />
-                  <span
-                    data-testid="hud-cogs"
-                    className="font-display font-extrabold text-xs sm:text-sm font-num text-[#4DB8FF] hud-text-shadow"
-                  >
-                    {formatNum(hud.cogs ?? 0)}
-                  </span>
-                </button>
-              )}
             </div>
           </div>
 
@@ -680,9 +657,11 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                 <div className="font-display font-bold text-[11px] text-[#FFF4D6] truncate max-w-[120px] hud-text-shadow">
                   {hud.locationName}
                 </div>
-                <div className="text-[10px] font-num font-semibold text-[#CDB68A]">
-                  {hud.fieldId ? `${hud.fieldColorLabel} · ${hud.fieldMultLabel}` : `Рой ${hud.beeCount}/${hud.hiveSlots}`}
-                </div>
+                {hud.fieldId && (
+                  <div className="text-[10px] font-num font-semibold text-[#CDB68A]">
+                    {`${hud.fieldColorLabel} · ${hud.fieldMultLabel}`}
+                  </div>
+                )}
               </div>
               {hud.fieldId && (
                 <button

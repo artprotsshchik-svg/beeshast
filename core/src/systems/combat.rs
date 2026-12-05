@@ -318,8 +318,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }],
             purchased_event_bees: Some(Vec::new()),
             tabby_love_stacks: Some(0),
@@ -335,7 +333,6 @@ mod tests {
             planters: Some(Vec::new()),
             nectars: Some(BTreeMap::new()),
             events: None,
-            beequips: Some(Vec::new()),
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
@@ -463,8 +460,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(i as u32),
                 gifted: Some(false),
-                mutation: None,
-                radioactive: None,
             })
             .collect();
         late_game.stats.bosses_defeated = Some(12);

@@ -199,8 +199,6 @@ pub enum ItemId {
     MythicEgg,
     RoyalJelly,
     StarJelly,
-    Bitterberry,
-    Neonberry,
     MoonCharm,
     Gumdrops,
     MagicBean,
@@ -217,17 +215,6 @@ pub enum ItemId {
     BlueExtract,
     Glue,
     Glitter,
-    SoftWax,
-    HardWax,
-    SwirledWax,
-    CausticWax,
-    Turpentine,
-    PlanterPaper,
-    PlanterTicket,
-    PlanterPlastic,
-    PlanterCandy,
-    PlanterBlueClay,
-    PlanterRedClay,
     RoboPass,
     AntPass,
     RedDrive,
@@ -260,18 +247,6 @@ impl From<EggId> for ItemId {
     }
 }
 
-impl From<WaxItemId> for ItemId {
-    fn from(value: WaxItemId) -> Self {
-        match value {
-            WaxItemId::SoftWax => Self::SoftWax,
-            WaxItemId::HardWax => Self::HardWax,
-            WaxItemId::SwirledWax => Self::SwirledWax,
-            WaxItemId::CausticWax => Self::CausticWax,
-            WaxItemId::Turpentine => Self::Turpentine,
-        }
-    }
-}
-
 impl From<DriveItemId> for ItemId {
     fn from(value: DriveItemId) -> Self {
         match value {
@@ -291,7 +266,6 @@ pub enum ItemCategory {
     Egg,
     Material,
     Boost,
-    Planter,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -339,86 +313,6 @@ pub struct GiftedBonuses {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum PlanterId {
-    Paper,
-    Ticket,
-    Plastic,
-    Candy,
-    BlueClay,
-    RedClay,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlanterDef {
-    pub id: PlanterId,
-    pub item_id: ItemId,
-    pub name: String,
-    pub description: String,
-    pub consumable: bool,
-    pub cost_honey: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cost_tickets: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ingredients: Option<BTreeMap<ItemId, u32>>,
-    pub duration_sec: f64,
-    pub nectar_mult: f64,
-    pub loot_mult: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bonus_color: Option<PollenColor>,
-    pub color: String,
-    pub accent_color: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlanterSaveEntry {
-    pub slot: u32,
-    pub planter_id: String,
-    pub field_id: FieldId,
-    pub planted_at_ms: u64,
-    pub duration_sec: f64,
-    pub progress_sec: f64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub x: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub y: Option<f64>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NectarKind {
-    Comforting,
-    Refreshing,
-    Satisfying,
-    Motivating,
-    Invigorating,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NectarDef {
-    pub id: NectarKind,
-    pub name: String,
-    pub short_name: String,
-    pub description: String,
-    pub color: String,
-    pub accent_color: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct NectarHudEntry {
-    pub id: NectarKind,
-    pub name: String,
-    pub short_name: String,
-    pub seconds: f64,
-    pub ratio: f64,
-    pub color: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum BlenderRecipeId {
     CraftOil,
     CraftEnzymes,
@@ -427,8 +321,6 @@ pub enum BlenderRecipeId {
     CraftGlue,
     CraftGlitter,
     CraftTropicalDrink,
-    CraftSoftWax,
-    CraftHardWax,
     CraftMicroConverter,
     CraftMoonCharm,
     CraftSmoothDice,
@@ -457,8 +349,6 @@ pub struct BlenderJob {
     pub progress_sec: f64,
     pub started_at_ms: u64,
 }
-
-pub type NectarLevelsSave = BTreeMap<NectarKind, f64>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -634,87 +524,6 @@ pub struct WorldEventsSaveState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum BeequipId {
-    Thimble,
-    Sweatband,
-    PaperAngel,
-    ToyDrum,
-    SmileySticker,
-    RoseHeadband,
-    BubbleLight,
-    Icicle,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WaxItemId {
-    SoftWax,
-    HardWax,
-    SwirledWax,
-    CausticWax,
-    Turpentine,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BeequipDef {
-    pub id: BeequipId,
-    pub name: String,
-    pub description: String,
-    pub cost_honey: f64,
-    pub min_bee_level: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub required_color: Option<BeeColor>,
-    pub color: String,
-    pub accent_color: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bee_gather_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bee_convert_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bee_attack_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bee_speed_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bee_ability_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub capacity_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pollen_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub white_pollen_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub blue_pollen_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub red_pollen_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub convert_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speed_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attack_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub defense_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crit_chance_bonus: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crit_power_bonus: Option<f64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WaxShopOfferDef {
-    pub item_id: WaxItemId,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub honey_cost: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ticket_cost: Option<f64>,
-    pub success_chance_label: String,
-    pub effect_label: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum BadgeId {
     Pollen,
     White,
@@ -770,45 +579,6 @@ pub struct BadgeDef {
     pub description: String,
     pub color: String,
     pub tiers: [BadgeTierDef; 5],
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum BeequipStatKey {
-    BeeGatherBonus,
-    BeeConvertBonus,
-    BeeAttackBonus,
-    BeeSpeedBonus,
-    BeeAbilityBonus,
-    PollenBonus,
-    WhitePollenBonus,
-    BluePollenBonus,
-    RedPollenBonus,
-    CapacityBonus,
-    ConvertBonus,
-    SpeedBonus,
-    AttackBonus,
-    DefenseBonus,
-    CritChanceBonus,
-    CritPowerBonus,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BeequipStatRoll {
-    pub key: BeequipStatKey,
-    pub value: f64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BeequipSaveEntry {
-    pub uid: String,
-    pub beequip_id: String,
-    pub equipped_bee_uid: Option<String>,
-    pub level: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rolls: Option<Vec<BeequipStatRoll>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

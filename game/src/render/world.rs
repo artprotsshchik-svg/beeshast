@@ -995,82 +995,11 @@ pub fn build_field_structure_mesh(catalog: &GameCatalog, field: &FieldDef) -> Me
         }
     }
 
-    // 3. Двойная ограда по периметру с воротами и столбиками
+    // 3. Координаты периметра поля (используются для паутины Spider Field)
     let f_top = ry - 13.0;
     let f_bot = r_bot + 13.0;
     let f_left = rx - 13.0;
     let f_right = r_right + 13.0;
-    let gate_half = 56.0;
-    let accent = parse_theme_color_or(&field.accent_color, THEME.ui.gold);
-    let rail_col = match field.id {
-        FieldId::MountainTop => THEME.world.rail_mountain,
-        FieldId::PineTree => THEME.world.rail_pine,
-        _ => THEME.world.rail_default,
-    };
-
-    for &(x1, y1, x2, y2) in &[
-        (f_left, f_top, field.cx - gate_half, f_top),
-        (field.cx + gate_half, f_top, f_right, f_top),
-        (f_left, f_bot, field.cx - gate_half, f_bot),
-        (field.cx + gate_half, f_bot, f_right, f_bot),
-        (f_left, f_top, f_left, field.cy - gate_half),
-        (f_left, field.cy + gate_half, f_left, f_bot),
-        (f_right, f_top, f_right, field.cy - gate_half),
-        (f_right, field.cy + gate_half, f_right, f_bot),
-    ] {
-        push_world_segment_bar(&mut mb, x1, y1, x2, y2, 0.34, 4.5, 3.6, rail_col);
-        push_world_segment_bar(&mut mb, x1, y1, x2, y2, 0.58, 5.2, 4.2, rail_col);
-    }
-
-    let push_post = |mb: &mut ColorMeshBuilder, px: f64, py: f64, corner: bool| {
-        let xz = Vec2::new((px as f32) * s, (py as f32) * s);
-        let r = if corner { 6.0 * s } else { 5.0 * s };
-        let h = if corner { 1.05 } else { 0.90 };
-        mb.push_tapered_cylinder(xz, 0.12, h, r, r * 0.92, 8, THEME.world.post_body, true);
-        mb.push_tapered_cylinder(xz, h - 0.18, h + 0.08, r * 1.12, r * 1.05, 8, THEME.world.post_top, true);
-        mb.push_oriented_ellipsoid(
-            Vec3::new(xz.x, h + 0.12, xz.y),
-            Vec3::splat(if corner { 3.2 * s } else { 2.4 * s }),
-            0.0,
-            0.0,
-            0.0,
-            2,
-            6,
-            accent,
-        );
-    };
-    push_post(&mut mb, f_left, f_top, true);
-    push_post(&mut mb, f_right, f_top, true);
-    push_post(&mut mb, f_left, f_bot, true);
-    push_post(&mut mb, f_right, f_bot, true);
-    let mut px = f_left + 76.0;
-    while px <= f_right - 76.0 {
-        if (px - field.cx).abs() >= gate_half + 6.0 {
-            push_post(&mut mb, px, f_top, false);
-            push_post(&mut mb, px, f_bot, false);
-        }
-        px += 76.0;
-    }
-    let mut py = f_top + 76.0;
-    while py <= f_bot - 76.0 {
-        if (py - field.cy).abs() >= gate_half + 6.0 {
-            push_post(&mut mb, f_left, py, false);
-            push_post(&mut mb, f_right, py, false);
-        }
-        py += 76.0;
-    }
-    for &(gx, gy) in &[
-        (field.cx - gate_half, f_top),
-        (field.cx + gate_half, f_top),
-        (field.cx - gate_half, f_bot),
-        (field.cx + gate_half, f_bot),
-        (f_left, field.cy - gate_half),
-        (f_left, field.cy + gate_half),
-        (f_right, field.cy - gate_half),
-        (f_right, field.cy + gate_half),
-    ] {
-        push_post(&mut mb, gx, gy, true);
-    }
 
     // Паутины в углах (Spider Field)
     if field.landmark == Some(FieldLandmark::Webs) {

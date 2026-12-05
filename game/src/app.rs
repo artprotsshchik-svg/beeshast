@@ -95,14 +95,8 @@ pub fn run() -> CoreResult<()> {
     let now_ms = now_epoch_ms();
     let (loaded_save, has_saved_progress, offline_summary) = load_save_from_disk(&catalog, now_ms);
     let initial_muted = loaded_save.muted;
-    let autostart = std::env::args().any(|a| a == "--autostart");
-
     let mut engine = SwarmSimulationEngine::with_catalog(catalog, loaded_save, 1337, now_ms);
-    engine.set_phase(if autostart {
-        GamePhase::Playing
-    } else {
-        GamePhase::Title
-    });
+    engine.set_phase(GamePhase::Playing);
     engine.resize(1280.0, 720.0);
     engine.emit_hud_snapshot();
 
@@ -288,17 +282,6 @@ fn keyboard_input_system(
     mut sound_state: ResMut<SoundEngineState>,
 ) {
     let phase = sim.engine.world().phase;
-
-    // На титульном экране Enter / Space запускает игру
-    if phase == GamePhase::Title {
-        if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) {
-            sim.engine.clear_inputs();
-            sim.engine.set_phase(GamePhase::Playing);
-            ui.confirm_reset = false;
-            ui.dirty = true;
-        }
-        return;
-    }
 
     // Отключение звука (M) работает в любом активном режиме
     if keys.just_pressed(KeyCode::KeyM) {

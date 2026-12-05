@@ -2,7 +2,6 @@
 
 pub mod amulets;
 pub mod badges;
-pub mod beequips;
 pub mod bees;
 pub mod buffs;
 pub mod combat;
@@ -13,7 +12,6 @@ pub mod format;
 pub mod items;
 pub mod meta;
 pub mod minigames;
-pub mod planters;
 pub mod realtime;
 pub mod robo_challenge;
 pub mod save;

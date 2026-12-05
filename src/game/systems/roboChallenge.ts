@@ -194,34 +194,24 @@ export function claimFreeRoboPass(
 
 export function buyRoboPass(
   state: GameSaveState,
-  payment: 'honey' | 'tickets',
+  payment: 'honey' | 'tickets' = 'tickets',
 ): {
   ok: boolean;
-  reason?: 'no_honey' | 'no_tickets';
+  reason?: 'no_honey' | 'no_tickets' | 'tickets_only';
   state: GameSaveState;
 } {
-  if (payment === 'tickets') {
-    if (state.tickets < ROBO_PASS_TICKET_COST) {
-      return { ok: false, reason: 'no_tickets', state };
-    }
-    const withPass = addInventoryItem(state, 'robo_pass', 1);
-    return {
-      ok: true,
-      state: {
-        ...withPass,
-        tickets: withPass.tickets - ROBO_PASS_TICKET_COST,
-      },
-    };
+  if (payment !== 'tickets') {
+    return { ok: false, reason: 'tickets_only', state };
   }
-  if (state.honey < ROBO_PASS_HONEY_COST) {
-    return { ok: false, reason: 'no_honey', state };
+  if (state.tickets < ROBO_PASS_TICKET_COST) {
+    return { ok: false, reason: 'no_tickets', state };
   }
   const withPass = addInventoryItem(state, 'robo_pass', 1);
   return {
     ok: true,
     state: {
       ...withPass,
-      honey: withPass.honey - ROBO_PASS_HONEY_COST,
+      tickets: withPass.tickets - ROBO_PASS_TICKET_COST,
     },
   };
 }

@@ -246,20 +246,6 @@
       "color": "#E11D48"
     },
     {
-      "id": "nectar_keeper",
-      "title": "Хранитель нектаров",
-      "description": "Активируйте одновременно 3 различных нектара из плантаторов.",
-      "metricLabel": "Активных нектаров",
-      "target": 3,
-      "masteryPoints": 25,
-      "rewardTickets": 6,
-      "rewardItem": {
-        "itemId": "swirled_wax",
-        "count": 1
-      },
-      "color": "#A78BFA"
-    },
-    {
       "id": "amulet_forger_4",
       "title": "Ювелир пасеки",
       "description": "Выкуйте хотя бы 4 разных типа Амулетов пасеки.",
@@ -309,10 +295,6 @@
       "target": 3,
       "masteryPoints": 45,
       "rewardTickets": 15,
-      "rewardItem": {
-        "itemId": "turpentine",
-        "count": 1
-      },
       "color": "#0EA5E9"
     },
     {

@@ -10,17 +10,9 @@ use crate::math::js_round;
 use crate::systems::items::{add_inventory_item, consume_inventory_item, get_item_count};
 use crate::types::{
     AutoJellyFailReason, AutoJellyPreset, AutoJellyResult, AutoJellyTarget, BeeColor,
-    BeeMutation, BeeMutationKind, BeeSpecies, BeeSpeciesId, EggDef, EggHatchResult, EggId,
+    BeeSpecies, BeeSpeciesId, EggDef, EggHatchResult, EggId,
     EggRarityTier, GameSaveState, GiftedBonuses, ItemId, OwnedBee, PollenColor, RarityTier,
-    SynergyDef,
 };
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BeeMutationSummary {
-    pub label: String,
-    pub short_label: String,
-    pub color: String,
-}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MoveBeeSlotResult {
@@ -110,36 +102,6 @@ pub struct JellyTransformResult {
     pub state: GameSaveState,
     pub new_species: Option<BeeSpecies>,
     pub became_gifted: Option<bool>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FeedNeonberryFailReason {
-    NoItem,
-    NoBee,
-    AlreadyRadioactive,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct FeedNeonberryResult {
-    pub ok: bool,
-    pub reason: Option<FeedNeonberryFailReason>,
-    pub state: GameSaveState,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FeedBitterberryFailReason {
-    NoItem,
-    NoBee,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct FeedBitterberryResult {
-    pub ok: bool,
-    pub reason: Option<FeedBitterberryFailReason>,
-    pub mutated: bool,
-    pub was_radioactive: bool,
-    pub mutation: Option<BeeMutation>,
-    pub state: GameSaveState,
 }
 
 pub fn bee_species_id_as_str(id: BeeSpeciesId) -> &'static str {
@@ -302,7 +264,7 @@ pub fn add_tabby_love_stack(
     out
 }
 
-/// Множитель силы сбора пчелы с учётом уровня, одарённости, мутации и Tabby Love (1:1 `getBeePowerMultiplier`).
+/// Множитель силы сбора пчелы с учётом уровня, одарённости и Tabby Love (1:1 `getBeePowerMultiplier`).
 pub fn get_bee_power_multiplier(
     catalog: &GameCatalog,
     bee: &OwnedBee,
@@ -311,26 +273,8 @@ pub fn get_bee_power_multiplier(
     let clamped_level = bee.level.max(1).min(catalog.constants.max_bee_level);
     let lvl_mult = 1.0 + ((clamped_level - 1) as f64) * 0.24;
     let gifted_mult = if bee.gifted.unwrap_or(false) { 1.5 } else { 1.0 };
-    let mutation_mult = match bee.mutation {
-        Some(m) if m.kind == BeeMutationKind::Gather => 1.0 + m.value_pct / 100.0,
-        _ => 1.0,
-    };
     let tabby_mult = get_tabby_love_multiplier(catalog, bee.species_id, state);
-    lvl_mult * gifted_mult * mutation_mult * tabby_mult
-}
-
-/// Форматированная сводка мутации пчелы (1:1 `getBeeMutationSummary`).
-pub fn get_bee_mutation_summary(
-    catalog: &GameCatalog,
-    bee: &OwnedBee,
-) -> Option<BeeMutationSummary> {
-    let mut_info = bee.mutation?;
-    let meta = catalog.events.bee_mutation_meta.get(&mut_info.kind)?;
-    Some(BeeMutationSummary {
-        label: format!("{} +{}%", meta.label, mut_info.value_pct),
-        short_label: format!("{} +{}%", meta.short_label, mut_info.value_pct),
-        color: meta.color.clone(),
-    })
+    lvl_mult * gifted_mult * tabby_mult
 }
 
 /// Бонус совпадения цвета пчелы и цветка x1.5 (1:1 `getBeeFlowerColorMultiplier`).
@@ -767,8 +711,6 @@ pub fn buy_or_place_event_bee(
         xp: Some(0.0),
         hive_slot: Some(target_slot),
         gifted: None,
-        mutation: None,
-        radioactive: None,
     };
 
     if valid_replace {
@@ -859,8 +801,6 @@ pub fn buy_and_hatch_egg(
         xp: Some(0.0),
         hive_slot: Some(target_slot),
         gifted: if rolled.gifted { Some(true) } else { None },
-        mutation: None,
-        radioactive: None,
     };
 
     let mut next_state = state.clone();
@@ -953,8 +893,6 @@ pub fn hatch_inventory_egg(
         xp: Some(0.0),
         hive_slot: Some(target_slot),
         gifted: if rolled.gifted { Some(true) } else { None },
-        mutation: None,
-        radioactive: None,
     };
 
     if let Some(idx) = replaced_idx {
@@ -982,7 +920,8 @@ pub fn get_bee_xp_for_next_level(catalog: &GameCatalog, level: u32) -> f64 {
     if level >= catalog.constants.max_bee_level {
         return f64::INFINITY;
     }
-    js_round(20.0 * 1.36_f64.powf(level.saturating_sub(1) as f64))
+    let raw = js_round(20.0 * 1.36_f64.powf(level.saturating_sub(1) as f64));
+    10.0_f64.max(js_round(raw / 10.0) * 10.0)
 }
 
 /// Сколько Treat нужно до следующего уровня пчелы (1:1 `getTreatsNeededForNextLevel`).
@@ -1018,16 +957,17 @@ pub fn buy_treats_pack(
     }
 }
 
-/// Покупка Star Treat за мёд (1:1 `buyStarTreat`).
+/// Покупка Star Treat за билеты (`buyStarTreat`).
 pub fn buy_star_treat(catalog: &GameCatalog, state: &GameSaveState) -> BeeStateMutationResult {
-    if state.honey < catalog.constants.star_treat_cost_honey {
+    let cost = catalog.constants.star_treat_cost_tickets;
+    if state.tickets < cost {
         return BeeStateMutationResult {
             ok: false,
             state: state.clone(),
         };
     }
     let mut next = add_inventory_item(catalog, state, ItemId::StarTreat, 1);
-    next.honey = state.honey - catalog.constants.star_treat_cost_honey;
+    next.tickets = state.tickets - cost;
     next.stats.upgrades_bought += 1;
     BeeStateMutationResult {
         ok: true,
@@ -1333,12 +1273,6 @@ fn transform_bee_with_jelly_with_values(
             xp: Some(b.xp.unwrap_or(0.0)),
             hive_slot: Some(get_effective_bee_slot(catalog, b, idx)),
             gifted: if became_gifted { Some(true) } else { None },
-            mutation: b.mutation,
-            radioactive: if b.radioactive.unwrap_or(false) {
-                Some(true)
-            } else {
-                None
-            },
         };
     }
 
@@ -1550,166 +1484,6 @@ pub fn swap_hive_bees(state: &GameSaveState, uid_a: &str, uid_b: &str) -> BeeSta
     }
 }
 
-/// Делает пчелу радиоактивной и даёт XP с Neonberry (1:1 `feedNeonberryToBee`).
-pub fn feed_neonberry_to_bee(
-    catalog: &GameCatalog,
-    state: &GameSaveState,
-    bee_uid: &str,
-) -> FeedNeonberryResult {
-    let Some(target) = state.bees.iter().find(|b| b.uid == bee_uid) else {
-        return FeedNeonberryResult {
-            ok: false,
-            reason: Some(FeedNeonberryFailReason::NoBee),
-            state: state.clone(),
-        };
-    };
-    if target.radioactive.unwrap_or(false) {
-        return FeedNeonberryResult {
-            ok: false,
-            reason: Some(FeedNeonberryFailReason::AlreadyRadioactive),
-            state: state.clone(),
-        };
-    }
-    if get_item_count(catalog, state, ItemId::Neonberry) == 0 {
-        return FeedNeonberryResult {
-            ok: false,
-            reason: Some(FeedNeonberryFailReason::NoItem),
-            state: state.clone(),
-        };
-    }
-
-    let consumed = consume_inventory_item(catalog, state, ItemId::Neonberry, 1);
-    if !consumed.ok {
-        return FeedNeonberryResult {
-            ok: false,
-            reason: Some(FeedNeonberryFailReason::NoItem),
-            state: state.clone(),
-        };
-    }
-
-    let mut next_state = consumed.state;
-    for b in &mut next_state.bees {
-        if b.uid == bee_uid {
-            let mut copy = b.clone();
-            copy.radioactive = Some(true);
-            *b = add_xp_to_bee(catalog, &copy, catalog.events.neonberry_rad_xp);
-        }
-    }
-
-    FeedNeonberryResult {
-        ok: true,
-        reason: None,
-        state: next_state,
-    }
-}
-
-/// Кормит пчелу Bitterberry: даёт XP, роллит мутацию и снимает радиоактивность (1:1 `feedBitterberryToBee`).
-#[allow(clippy::too_many_arguments)]
-pub fn feed_bitterberry_to_bee(
-    catalog: &GameCatalog,
-    state: &GameSaveState,
-    bee_uid: &str,
-    rng_roll: Option<f64>,
-    rng_kind: Option<f64>,
-    rng_pct: Option<f64>,
-    rng: &mut impl RngExt,
-) -> FeedBitterberryResult {
-    let Some(target) = state.bees.iter().find(|b| b.uid == bee_uid) else {
-        return FeedBitterberryResult {
-            ok: false,
-            reason: Some(FeedBitterberryFailReason::NoBee),
-            mutated: false,
-            was_radioactive: false,
-            mutation: None,
-            state: state.clone(),
-        };
-    };
-    let was_radioactive = target.radioactive.unwrap_or(false);
-    if get_item_count(catalog, state, ItemId::Bitterberry) == 0 {
-        return FeedBitterberryResult {
-            ok: false,
-            reason: Some(FeedBitterberryFailReason::NoItem),
-            mutated: false,
-            was_radioactive,
-            mutation: None,
-            state: state.clone(),
-        };
-    }
-
-    let consumed = consume_inventory_item(catalog, state, ItemId::Bitterberry, 1);
-    if !consumed.ok {
-        return FeedBitterberryResult {
-            ok: false,
-            reason: Some(FeedBitterberryFailReason::NoItem),
-            mutated: false,
-            was_radioactive,
-            mutation: None,
-            state: state.clone(),
-        };
-    }
-
-    let r_roll = rng_roll.unwrap_or_else(|| rng.random::<f64>());
-    let r_kind = rng_kind.unwrap_or_else(|| rng.random::<f64>());
-    let r_pct = rng_pct.unwrap_or_else(|| rng.random::<f64>());
-
-    let chance = if was_radioactive {
-        catalog.events.bitterberry_rad_mutation_chance
-    } else {
-        catalog.events.bitterberry_mutation_chance
-    };
-    let mutated = r_roll < chance;
-
-    let mut next_mutation: Option<BeeMutation> = None;
-    let kinds = &catalog.events.bee_mutation_kinds;
-    if mutated && !kinds.is_empty() {
-        let clamped_kind = r_kind.min(0.999999).max(0.0);
-        let kind_idx =
-            (kinds.len() - 1).min((clamped_kind * (kinds.len() as f64)).floor() as usize);
-        let kind = kinds[kind_idx];
-        if let Some(meta) = catalog.events.bee_mutation_meta.get(&kind) {
-            let span = meta.max_pct - meta.min_pct + 1.0;
-            let clamped_pct = r_pct.min(0.999999).max(0.0);
-            let value_pct = meta.min_pct + (span - 1.0).min((clamped_pct * span).floor());
-            next_mutation = Some(BeeMutation { kind, value_pct });
-        }
-    }
-
-    let mut next_state = consumed.state;
-    for b in &mut next_state.bees {
-        if b.uid != bee_uid {
-            continue;
-        }
-        let mut leveled = add_xp_to_bee(catalog, b, catalog.events.bitterberry_xp);
-        leveled.radioactive = None;
-        if let Some(m) = next_mutation {
-            leveled.mutation = Some(m);
-        }
-        *b = leveled;
-    }
-
-    FeedBitterberryResult {
-        ok: true,
-        reason: None,
-        mutated,
-        was_radioactive,
-        mutation: next_mutation,
-        state: next_state,
-    }
-}
-
-/// Список активных синергий роя (1:1 `getActiveSynergies`).
-pub fn get_active_synergies<'a>(catalog: &'a GameCatalog, bees: &[OwnedBee]) -> Vec<&'a SynergyDef> {
-    let species_set: HashSet<BeeSpeciesId> = bees.iter().map(|b| b.species_id).collect();
-    catalog
-        .bees
-        .swarm_synergies
-        .iter()
-        .filter(|syn| {
-            species_set.contains(&syn.species_pair[0]) && species_set.contains(&syn.species_pair[1])
-        })
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -1756,8 +1530,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             }],
             purchased_event_bees: Some(Vec::new()),
             tabby_love_stacks: Some(0),
@@ -1773,7 +1545,6 @@ mod tests {
             planters: Some(Vec::new()),
             nectars: None,
             events: None,
-            beequips: Some(Vec::new()),
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
@@ -1788,7 +1559,6 @@ mod tests {
                 abilities_triggered: 0,
                 upgrades_bought: 0,
                 tool_swings: 0,
-                synergies_triggered: 0,
                 distance_walked: 0.0,
                 bear_boss_defeats: 0,
                 mobs_defeated: Some(0),
@@ -1926,7 +1696,7 @@ mod tests {
         assert!(res11.ok);
         assert_eq!(res11.state.bees.len(), 11);
 
-        assert_eq!(cat.constants.max_hive_slots, 100);
+        assert_eq!(cat.constants.max_hive_slots, 60);
         let mut max_state = s.clone();
         max_state.hive_slots = cat.constants.max_hive_slots;
         assert!(!buy_hive_slot(cat, &max_state).ok);
@@ -1935,8 +1705,13 @@ mod tests {
     #[test]
     fn treats_level_bees_from_1_to_25_and_star_treats_grant_gifted_glow_and_bonus() {
         let cat = global_catalog().expect("catalog");
+        for lvl in 1..cat.constants.max_bee_level {
+            let xp = get_bee_xp_for_next_level(cat, lvl);
+            assert_eq!((xp as u64) % 10, 0, "level {lvl} XP must be divisible by 10");
+        }
         let mut s = make_initial_test_state();
         s.honey = 500_000.0;
+        s.tickets = 500.0;
         let uid = s.bees[0].uid.clone();
 
         let pack_res = buy_treats_pack(cat, &s, 5000, None);
@@ -1958,38 +1733,15 @@ mod tests {
         let base_pow = get_bee_power_multiplier(cat, &feed_max.state.bees[0], None);
         let star_res = buy_star_treat(cat, &feed_max.state);
         assert!(star_res.ok);
+        assert_eq!(
+            star_res.state.tickets,
+            feed_max.state.tickets - cat.constants.star_treat_cost_tickets
+        );
         let gifted_res = give_bee_star_treat(cat, &star_res.state, &uid);
         assert!(gifted_res.ok);
         assert_eq!(gifted_res.state.bees[0].gifted, Some(true));
-        assert!(get_bee_power_multiplier(cat, &gifted_res.state.bees[0], None) > base_pow);
-    }
-
-    #[test]
-    fn active_synergies_detect_bomber_plus_shocked() {
-        let cat = global_catalog().expect("catalog");
-        let bees = vec![
-            OwnedBee {
-                uid: "1".to_string(),
-                species_id: BeeSpeciesId::Bomber,
-                level: 1,
-                xp: None,
-                hive_slot: None,
-                gifted: None,
-                mutation: None,
-                radioactive: None,
-            },
-            OwnedBee {
-                uid: "2".to_string(),
-                species_id: BeeSpeciesId::Shocked,
-                level: 1,
-                xp: None,
-                hive_slot: None,
-                gifted: None,
-                mutation: None,
-                radioactive: None,
-            },
-        ];
-        assert_eq!(get_active_synergies(cat, &bees).len(), 1);
+        let gifted_pow = get_bee_power_multiplier(cat, &gifted_res.state.bees[0], None);
+        assert!((gifted_pow / base_pow - 1.5).abs() < 1e-9);
     }
 
     #[test]
@@ -2008,8 +1760,6 @@ mod tests {
                 xp: None,
                 hive_slot: None,
                 gifted: Some(false),
-                mutation: None,
-                radioactive: None,
             })
             .collect();
         let none_summary = get_gifted_bonuses(&non_gifted);
@@ -2025,8 +1775,6 @@ mod tests {
                 xp: None,
                 hive_slot: None,
                 gifted: Some(true),
-                mutation: None,
-                radioactive: None,
             }];
             let sb = get_gifted_bonuses(&single);
             assert_eq!(sb.unique_gifted_species_count, 1);
@@ -2058,8 +1806,6 @@ mod tests {
                     xp: None,
                     hive_slot: None,
                     gifted: Some(true),
-                    mutation: None,
-                    radioactive: None,
                 },
                 OwnedBee {
                     uid: format!("g2-{}", bee_species_id_as_str(sp.id)),
@@ -2098,7 +1844,7 @@ mod tests {
     }
 
     #[test]
-    fn phase_3_jellies_neonberry_and_bitterberry_transform_species_and_roll_preserve_mutations() {
+    fn phase_3_jellies_transform_species_preserving_level_and_xp() {
         let cat = global_catalog().expect("catalog");
         let mut rng = ChaCha8Rng::seed_from_u64(17);
 
@@ -2119,19 +1865,11 @@ mod tests {
             .expect("no item")
             .ok
         );
-        assert!(!feed_neonberry_to_bee(cat, &s, &bee_uid).ok);
-        assert!(!feed_bitterberry_to_bee(cat, &s, &bee_uid, None, None, None, &mut rng).ok);
 
         s.bees[0].level = 4;
         s.bees[0].xp = Some(15.0);
-        s.bees[0].mutation = Some(BeeMutation {
-            kind: BeeMutationKind::Gather,
-            value_pct: 20.0,
-        });
         s = add_inventory_item(cat, &s, ItemId::RoyalJelly, 1);
         s = add_inventory_item(cat, &s, ItemId::StarJelly, 1);
-        s = add_inventory_item(cat, &s, ItemId::Neonberry, 2);
-        s = add_inventory_item(cat, &s, ItemId::Bitterberry, 2);
 
         let rj_res = transform_bee_with_jelly(
             cat,
@@ -2152,13 +1890,6 @@ mod tests {
         assert_eq!(rj_res.became_gifted, Some(false));
         assert_eq!(rj_res.state.bees[0].level, 4);
         assert_eq!(rj_res.state.bees[0].xp, Some(15.0));
-        assert_eq!(
-            rj_res.state.bees[0].mutation,
-            Some(BeeMutation {
-                kind: BeeMutationKind::Gather,
-                value_pct: 20.0
-            })
-        );
         assert_eq!(get_item_count(cat, &rj_res.state, ItemId::RoyalJelly), 0);
 
         let sj_res = transform_bee_with_jelly(
@@ -2177,65 +1908,6 @@ mod tests {
         assert_eq!(sj_res.state.bees[0].gifted, Some(true));
         assert_eq!(sj_res.state.bees[0].level, 4);
         assert_eq!(get_item_count(cat, &sj_res.state, ItemId::StarJelly), 0);
-
-        let nb_res = feed_neonberry_to_bee(cat, &sj_res.state, &bee_uid);
-        assert!(nb_res.ok);
-        assert_eq!(nb_res.state.bees[0].radioactive, Some(true));
-        assert!(
-            nb_res.state.bees[0].xp.unwrap_or(0.0) > 15.0 || nb_res.state.bees[0].level > 4
-        );
-        assert_eq!(
-            feed_neonberry_to_bee(cat, &nb_res.state, &bee_uid).reason,
-            Some(FeedNeonberryFailReason::AlreadyRadioactive)
-        );
-
-        let bb_hit = feed_bitterberry_to_bee(
-            cat,
-            &nb_res.state,
-            &bee_uid,
-            Some(0.55),
-            Some(0.25),
-            Some(0.5),
-            &mut rng,
-        );
-        assert!(bb_hit.ok);
-        assert!(bb_hit.was_radioactive);
-        assert!(bb_hit.mutated);
-        let mut_val = bb_hit.mutation.expect("mutation");
-        assert_eq!(mut_val.kind, BeeMutationKind::Convert);
-        let conv_meta = &cat.events.bee_mutation_meta[&BeeMutationKind::Convert];
-        assert!(mut_val.value_pct >= conv_meta.min_pct && mut_val.value_pct <= conv_meta.max_pct);
-        assert_eq!(bb_hit.state.bees[0].radioactive, None);
-
-        let mut gather_mut_bee = bb_hit.state.bees[0].clone();
-        gather_mut_bee.mutation = Some(BeeMutation {
-            kind: BeeMutationKind::Gather,
-            value_pct: 25.0,
-        });
-        let mut no_mut_bee = gather_mut_bee.clone();
-        no_mut_bee.mutation = None;
-        assert!(
-            get_bee_power_multiplier(cat, &gather_mut_bee, None)
-                > get_bee_power_multiplier(cat, &no_mut_bee, None)
-        );
-        assert!(get_bee_mutation_summary(cat, &gather_mut_bee)
-            .expect("summary")
-            .label
-            .contains("+25%"));
-
-        let bb_miss = feed_bitterberry_to_bee(
-            cat,
-            &bb_hit.state,
-            &bee_uid,
-            Some(0.55),
-            Some(0.0),
-            Some(0.0),
-            &mut rng,
-        );
-        assert!(bb_miss.ok);
-        assert!(!bb_miss.was_radioactive);
-        assert!(!bb_miss.mutated);
-        assert_eq!(bb_miss.state.bees[0].mutation, bb_hit.mutation);
     }
 
     #[test]
@@ -2251,11 +1923,6 @@ mod tests {
                 xp: Some(42.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: Some(BeeMutation {
-                    kind: BeeMutationKind::Gather,
-                    value_pct: 12.0,
-                }),
-                radioactive: Some(true),
             },
             OwnedBee {
                 uid: "bee-b".to_string(),
@@ -2264,8 +1931,6 @@ mod tests {
                 xp: Some(5.0),
                 hive_slot: Some(1),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             },
             OwnedBee {
                 uid: "bee-ev".to_string(),
@@ -2274,8 +1939,6 @@ mod tests {
                 xp: Some(10.0),
                 hive_slot: Some(2),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             },
         ];
         s = add_inventory_item(cat, &s, ItemId::RoyalJelly, 10);
@@ -2352,14 +2015,6 @@ mod tests {
             .expect("moved");
         assert_eq!(moved_bee.level, 7);
         assert_eq!(moved_bee.xp, Some(42.0));
-        assert_eq!(
-            moved_bee.mutation,
-            Some(BeeMutation {
-                kind: BeeMutationKind::Gather,
-                value_pct: 12.0
-            })
-        );
-        assert_eq!(moved_bee.radioactive, Some(true));
 
         let exhaust_res = auto_transform_bee_with_jelly_with_sampler(
             cat,
