@@ -150,11 +150,11 @@ pub fn run() -> CoreResult<()> {
                     ..default()
                 })
                 .set(RenderPlugin {
-                    render_creation: RenderCreation::Automatic(WgpuSettings {
+                    render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
                         backends: preferred_backends,
                         power_preference: PowerPreference::HighPerformance,
                         ..default()
-                    }),
+                    })),
                     ..default()
                 }),
         )
