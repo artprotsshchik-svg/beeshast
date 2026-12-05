@@ -6,8 +6,7 @@ use std::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use roymed_core::engine::FlowerEntity as SimFlowerEntity;
 use roymed_core::logic::{
-    get_active_buff_stacks, get_active_field_winds_list, get_current_tool, is_backpack_full,
-    is_point_in_tool_zone,
+    get_active_buff_stacks, get_current_tool, is_backpack_full, is_point_in_tool_zone,
 };
 use roymed_core::types::{
     BuffId, FieldId, FlowerSpecialType, FlowerStyle, GamePhase, PollenColor,
@@ -1511,10 +1510,6 @@ pub fn sync_flowers_state_system(
         if let Some(extra) = save.field_booster_extra_field_id {
             index.boosted_fields_buf.insert(extra);
         }
-    }
-    let active_winds = get_active_field_winds_list(catalog, Some(save), w.now_ms);
-    for wind in active_winds {
-        index.boosted_fields_buf.insert(wind.field_id);
     }
     flower_state.boosted_field_ids.clear();
     flower_state

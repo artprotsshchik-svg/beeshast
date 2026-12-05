@@ -65,10 +65,8 @@ fn parse_inspect_kind(kind_label: &str, is_boss: bool) -> Option<EntityInspectKi
             "KingBeetle" => BossKind::KingBeetle,
             "TunnelGolem" => BossKind::TunnelGolem,
             "StumpSnail" => BossKind::StumpSnail,
-            "CommandoChick" => BossKind::CommandoChick,
             "CoconutCrab" => BossKind::CoconutCrab,
             "MondoChick" => BossKind::MondoChick,
-            "ViciousBee" => BossKind::ViciousBee,
             _ => return None,
         };
         Some(EntityInspectKind::Boss(boss))
@@ -313,11 +311,6 @@ fn keyboard_input_system(
             ui.dirty = true;
             return;
         }
-        if ui.wind_shrine_open {
-            ui.wind_shrine_open = false;
-            ui.dirty = true;
-            return;
-        }
         if let Some(mm) = ui.memory_match.take() {
             let catalog = sim.engine.catalog().clone();
             let next = apply_memory_match_completion(&catalog, sim.engine.save(), &mm.rewards);
@@ -543,10 +536,6 @@ fn step_simulation_system(
                     color: parse_theme_color_or(&color, UiPalette::ACCENT_GOLD),
                     timer: duration.unwrap_or(2.6).max(0.5) as f32,
                 });
-                ui.dirty = true;
-            }
-            SimEvent::OpenWindShrine => {
-                ui.wind_shrine_open = true;
                 ui.dirty = true;
             }
             SimEvent::OpenBlender => {

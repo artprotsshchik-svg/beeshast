@@ -503,8 +503,6 @@ pub struct WorldEventsSaveState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_stick_bug_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_vicious_at_ms: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub best_stick_bug_damage: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_meteor_shower_at_ms: Option<u64>,

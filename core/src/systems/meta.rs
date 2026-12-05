@@ -549,7 +549,6 @@ mod tests {
             cogs: None,
             robo_challenge: None,
             stickers: None,
-            wind_shrine: None,
             stats: GameStats {
                 total_pollen: 0.0,
                 pollen_by_color: PollenByColor::default(),

@@ -155,9 +155,9 @@ pub fn spawn_hud_overlay(
 
                         spawn_progress_bar(card, ratio, 10.0, bar_color, UiPalette::PANEL_HEADER);
 
-                        // Множитель поля и ветер (без плашки «Тропа парка» и координат)
+                        // Множитель поля (без плашки «Тропа парка» и координат)
                         if let Some(s) = snap {
-                            if !s.field_mult_label.is_empty() || s.current_field_wind.is_some() {
+                            if !s.field_mult_label.is_empty() {
                                 card.spawn(Node {
                                     flex_wrap: FlexWrap::Wrap,
                                     column_gap: Val::Px(8.0),
@@ -166,35 +166,18 @@ pub fn spawn_hud_overlay(
                                     ..default()
                                 })
                                 .with_children(|loc_row| {
-                                    if !s.field_mult_label.is_empty() {
-                                        spawn_badge(
-                                            loc_row,
-                                            format!(
-                                                "{} {}",
-                                                ascii_text(&s.field_color_label),
-                                                ascii_text(&s.field_mult_label)
-                                            ),
-                                            UiPalette::CARD_SUBTLE,
-                                            UiPalette::BORDER_WOOD,
-                                            UiPalette::ACCENT_GOLD,
-                                            11.0,
-                                        );
-                                    }
-                                    if let Some(ref wind) = s.current_field_wind {
-                                        spawn_badge(
-                                            loc_row,
-                                            format!(
-                                                "Wind x{} (+{:.0}%) {}",
-                                                wind.stacks,
-                                                wind.pollen_bonus_pct,
-                                                format_cooldown_ascii(wind.remaining_sec)
-                                            ),
-                                            UiPalette::CARD_INFO,
-                                            UiPalette::BORDER_BLUE,
-                                            UiPalette::ACCENT_BLUE,
-                                            10.5,
-                                        );
-                                    }
+                                    spawn_badge(
+                                        loc_row,
+                                        format!(
+                                            "{} {}",
+                                            ascii_text(&s.field_color_label),
+                                            ascii_text(&s.field_mult_label)
+                                        ),
+                                        UiPalette::CARD_SUBTLE,
+                                        UiPalette::BORDER_WOOD,
+                                        UiPalette::ACCENT_GOLD,
+                                        11.0,
+                                    );
                                 });
                             }
                         }
@@ -457,17 +440,6 @@ pub fn spawn_hud_overlay(
                             );
                         }
                     }
-
-                    if let Some(ref hint) = s.rogue_hint {
-                        spawn_badge(
-                            center,
-                            ascii_text(&hint.label),
-                            UiPalette::CARD_GOLD,
-                            UiPalette::BORDER_GOLD,
-                            UiPalette::ACCENT_GOLD,
-                            11.5,
-                        );
-                    }
                 }
             });
 
@@ -552,14 +524,12 @@ pub fn spawn_hud_overlay(
         ..default()
     })
     .with_children(|bottom| {
-        // Контекстные кнопки рядом со станциями / плантаторами / ульем
+        // Контекстные кнопки рядом со станциями / ульем
         if let Some(s) = snap {
             let show_convert = s.in_hive_zone && s.pollen > 0.5 && !s.converting;
             let show_blender = s.near_blender == Some(true);
-            let show_shrine = s.near_wind_shrine.is_some();
-            let show_planter = s.near_ready_planter.is_some();
 
-            if show_convert || show_blender || show_shrine || show_planter {
+            if show_convert || show_blender {
                 bottom
                     .spawn(Node {
                         column_gap: Val::Px(8.0),
@@ -586,49 +556,6 @@ pub fn spawn_hud_overlay(
                                 UiAction::OpenBlenderModal,
                                 "[E] Open Blender",
                                 BtnVariant::Info,
-                                13.0,
-                                12.0,
-                                7.0,
-                            );
-                        }
-                        if let Some(ws) = s.near_wind_shrine {
-                            let label = if !ws.unlocked {
-                                format!(
-                                    "Wind Shrine (Need {} bees)",
-                                    catalog.wind_shrine.wind_shrine_required_bees
-                                )
-                            } else if ws.ready {
-                                "[E] Open Wind Shrine (Ready!)".to_string()
-                            } else {
-                                format!(
-                                    "[E] Wind Shrine ({})",
-                                    format_cooldown_ascii(ws.remaining_sec)
-                                )
-                            };
-                            spawn_action_button(
-                                ctx_row,
-                                UiAction::OpenWindShrineModal,
-                                label,
-                                if ws.unlocked {
-                                    BtnVariant::Primary
-                                } else {
-                                    BtnVariant::Ghost
-                                },
-                                13.0,
-                                12.0,
-                                7.0,
-                            );
-                        }
-                        if let Some(ref np) = s.near_ready_planter {
-                            spawn_action_button(
-                                ctx_row,
-                                UiAction::HarvestPlanter(np.slot),
-                                format!(
-                                    "[E] Harvest {} ({})",
-                                    ascii_text(&np.name),
-                                    ascii_text(&np.nectar_name)
-                                ),
-                                BtnVariant::Primary,
                                 13.0,
                                 12.0,
                                 7.0,

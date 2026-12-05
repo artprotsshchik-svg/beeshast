@@ -2514,9 +2514,6 @@ mod tests {
             _cell_pos: WorldPoint,
         ) {
         }
-        fn try_awaken_stinger_near(&mut self, _x: f64, _y: f64, _range: f64) -> bool {
-            false
-        }
         fn on_field_pollen_gathered(&mut self, _field_id: FieldId, _amount: f64) {}
         fn get_world_combat_targets(&self) -> Vec<WorldCombatTarget> {
             Vec::new()

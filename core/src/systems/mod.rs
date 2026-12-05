@@ -16,5 +16,4 @@ pub mod realtime;
 pub mod robo_challenge;
 pub mod save;
 pub mod stickers;
-pub mod wind_shrine;
 pub mod world;

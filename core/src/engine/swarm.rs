@@ -9,7 +9,7 @@ use crate::logic::{
     add_colored_pollen_batch, add_direct_honey,
     get_bee_flower_color_multiplier, get_bee_power_multiplier, get_color_pollen_buff_multiplier,
     get_convert_rate_per_sec, get_crit_stats, get_effective_bee_slot,
-    get_field_wind_bonus, get_gather_coefficient, get_gifted_bonuses, get_swarm_attack_multiplier,
+    get_gather_coefficient, get_gifted_bonuses, get_swarm_attack_multiplier,
     is_field_gate_open,
 };
 use crate::math::js_round;
@@ -69,10 +69,8 @@ fn boss_kind_key(kind: BossKind) -> &'static str {
         BossKind::KingBeetle => "king_beetle",
         BossKind::TunnelGolem => "tunnel_golem",
         BossKind::StumpSnail => "stump_snail",
-        BossKind::CommandoChick => "commando_chick",
         BossKind::CoconutCrab => "coconut_crab",
         BossKind::MondoChick => "mondo_chick",
-        BossKind::ViciousBee => "vicious_bee",
     }
 }
 
@@ -626,7 +624,6 @@ impl BeeSwarmController {
                         );
                         let brave_mult = match self.bee_actors[i].species_id {
                             BeeSpeciesId::Brave => 2.0,
-                            BeeSpeciesId::Vicious => 1.75,
                             _ => 1.0,
                         };
                         let bee_dmg = 5.0_f64.max(
@@ -1102,28 +1099,10 @@ impl BeeSwarmController {
                         * crit_mult;
 
                     let taken = ctx.harvest_flower_by_key(&target.key, want, 1);
-                    let wind_instant = get_field_wind_bonus(
-                        ctx.catalog(),
-                        Some(save),
-                        Some(flower_field.id),
-                        now_ms,
-                    )
-                    .instant_convert_bonus;
-                    if wind_instant > 0.0 {
-                        let instant = taken * wind_instant;
-                        let bp = taken - instant;
-                        match target.pollen_color {
-                            PollenColor::White => bee_batch.white += bp,
-                            PollenColor::Blue => bee_batch.blue += bp,
-                            PollenColor::Red => bee_batch.red += bp,
-                        }
-                        direct_honey_from_bees += instant;
-                    } else {
-                        match target.pollen_color {
-                            PollenColor::White => bee_batch.white += taken,
-                            PollenColor::Blue => bee_batch.blue += taken,
-                            PollenColor::Red => bee_batch.red += taken,
-                        }
+                    match target.pollen_color {
+                        PollenColor::White => bee_batch.white += taken,
+                        PollenColor::Blue => bee_batch.blue += taken,
+                        PollenColor::Red => bee_batch.red += taken,
                     }
 
                     if bee_species_id == BeeSpeciesId::Honey {
@@ -1506,9 +1485,6 @@ mod tests {
             _cell_pos: WorldPoint,
         ) {
             self.converted_calls.push((bee.uid.clone(), pollen_amount));
-        }
-        fn try_awaken_stinger_near(&mut self, _x: f64, _y: f64, _range: f64) -> bool {
-            false
         }
         fn on_field_pollen_gathered(&mut self, _field_id: FieldId, _amount: f64) {}
         fn get_world_combat_targets(&self) -> Vec<WorldCombatTarget> {

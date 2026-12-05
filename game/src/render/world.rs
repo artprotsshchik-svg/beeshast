@@ -3,25 +3,22 @@
 //!
 //! Включает:
 //! - Шахматную траву биомов по ближайшему полю (`get_nearest_field`) и булыжные дороги (`road_segments`).
-//! - Внешнюю живую изгородь по периметру мира, центральную площадь улья `HIVE_PLAZA`, мраморный подиум Храма Ветра.
+//! - Внешнюю живую изгородь по периметру мира и центральную площадь улья `HIVE_PLAZA`.
 //! - Все 17 полей с бордюрами, двойными оградами, воротами, знаками, паутиной, 7 скульптурными
 //!   достопримечательностями (`FieldLandmark`), декором углов и многоуровневым рельефом `MountainTop`.
 //! - Детерминированный декор вне полей (`hash2d` + `is_clear_decor_spot`).
-//! - Динамические блокировки полей (завеса, скрещённые цепи, якоря, таблички), Храм Ветра, Блендер,
-//!   Спринклеры и Плантаторы + проекцию меток в `PostUpdate`.
+//! - Динамические блокировки полей (завеса, скрещённые цепи, якоря, таблички), Блендер
+//!   и Спринклеры + проекцию меток в `PostUpdate`.
 
 use std::collections::HashMap;
 
 use bevy::prelude::*;
 use roymed_core::catalog::GameCatalog;
-use roymed_core::logic::{
-    get_nearest_field, get_wind_shrine_cooldown_remaining_sec, is_blender_ready,
-    is_field_gate_open, is_wind_shrine_unlocked, parse_planter_id,
-};
+use roymed_core::logic::{get_nearest_field, is_blender_ready, is_field_gate_open};
 use roymed_core::random::hash2d;
 use roymed_core::types::{
     BossSpawnMode, DominantColor, FieldDef, FieldId, FieldLandmark, GameSaveState, GateSide,
-    PlanterId, PollenColor, SprinklerId,
+    PollenColor, SprinklerId,
 };
 
 use crate::app::SimEngineResource;
@@ -108,7 +105,7 @@ fn field_lawn_palette(id: FieldId) -> (Color, Color) {
     }
 }
 
-/// Проверяет, свободна ли точка `(wx, wy)` от полей, дорог, площади улья, боссов и Храма Ветра (`world.ts` L115–159).
+/// Проверяет, свободна ли точка `(wx, wy)` от полей, дорог, площади улья и боссов (`world.ts` L115–159).
 pub fn is_clear_decor_spot(catalog: &GameCatalog, wx: f64, wy: f64, wall_inset: f64) -> bool {
     if wx.abs() >= wall_inset - 40.0 || wy.abs() >= wall_inset - 40.0 {
         return false;
@@ -119,12 +116,6 @@ pub fn is_clear_decor_spot(catalog: &GameCatalog, wx: f64, wy: f64, wall_inset: 
         && wy >= plaza.cy - plaza.half_h - 56.0
         && wy <= plaza.cy + plaza.half_h + 44.0
     {
-        return false;
-    }
-    let ws = &catalog.wind_shrine.wind_shrine_pos;
-    let dx_ws = wx - ws.x;
-    let dy_ws = wy - ws.y;
-    if dx_ws * dx_ws + dy_ws * dy_ws < 148.0 * 148.0 {
         return false;
     }
     for f in &catalog.world.fields {
@@ -779,22 +770,6 @@ pub fn build_hive_plaza_mesh(catalog: &GameCatalog) -> Mesh {
     mb.build()
 }
 
-/// Строит мраморный подиум Храма Ветра (`world.ts` L394–412).
-pub fn build_wind_shrine_dais_mesh(catalog: &GameCatalog) -> Mesh {
-    let mut mb = ColorMeshBuilder::new();
-    let ws = &catalog.wind_shrine.wind_shrine_pos;
-    let s = SIM_TO_WORLD;
-    let xz = Vec2::new((ws.x as f32) * s, (ws.y as f32) * s);
-
-    push_ellipse_disc(&mut mb, ws.x, ws.y + 18.0, -0.010, 126.0, 78.0, 24, THEME.world.wind_shrine_shadow);
-    // Сплющенные эллиптические мраморные ярусы (масштабируем по X/Z через push_ellipse_disc + стенки)
-    push_ellipse_disc(&mut mb, ws.x, ws.y + 12.0, 0.04, 116.0, 70.0, 24, THEME.world.wind_shrine_marble_shade);
-    push_ellipse_disc(&mut mb, ws.x, ws.y + 4.0, 0.10, 112.0, 66.0, 24, THEME.world.wind_shrine_marble);
-    mb.push_tapered_cylinder(xz, 0.0, 0.10, 70.0 * s, 68.0 * s, 20, THEME.world.wind_shrine_marble_shade, true);
-
-    mb.build()
-}
-
 /// Строит полный статический 3D-комплекс поля: лужайку (или альпийский рельеф `mountain_top`),
 /// бордюры, ограды с воротами, столбики, паутину, 7 `FieldLandmark`, декор углов и деревянную табличку
 /// (`world.ts` L414–866, L1060–1960).
@@ -1399,55 +1374,6 @@ fn field_sign_world_pos(field: &FieldDef) -> (f64, f64) {
     (sign_x, sign_y)
 }
 
-/// Строит 3D-меш горшка плантатора (с индивидуальными узорами всех 6 `PlanterId`, `world.ts` L2668–2756).
-pub fn build_planter_pot_mesh(catalog: &GameCatalog, planter_id: PlanterId) -> Mesh {
-    let mut mb = ColorMeshBuilder::new();
-    let s = SIM_TO_WORLD;
-    let def = catalog.planter_by_id.get(&planter_id);
-    let body_col = def
-        .map(|d| parse_theme_color_or(&d.color, THEME.ui.amber_warm))
-        .unwrap_or(THEME.ui.amber_warm);
-    let accent_col = def
-        .map(|d| parse_theme_color_or(&d.accent_color, THEME.ui.gold))
-        .unwrap_or(THEME.ui.gold);
-
-    let is_clay = matches!(planter_id, PlanterId::BlueClay | PlanterId::RedClay);
-    if is_clay {
-        mb.push_tapered_cylinder(Vec2::ZERO, 0.0, 0.55, 11.5 * s, 19.5 * s, 12, body_col, true);
-        mb.push_tapered_cylinder(Vec2::ZERO, 0.55, 1.05, 19.5 * s, 18.0 * s, 12, body_col, true);
-        mb.push_tapered_cylinder(Vec2::ZERO, 0.50, 0.68, 20.2 * s, 20.2 * s, 12, accent_col, false);
-        mb.push_box(Vec3::new(0.0, 0.58, 19.5 * s), Vec3::new(6.0 * s, 6.0 * s, 3.0 * s), Color::srgb_u8(0xFE, 0xF0, 0x8A));
-    } else {
-        mb.push_tapered_cylinder(Vec2::ZERO, 0.0, 1.05, 13.0 * s, 18.0 * s, 12, body_col, true);
-        match planter_id {
-            PlanterId::Candy => {
-                let stripe_col = lerp_color(body_col, Color::WHITE, 0.85);
-                for &ox in &[-10.0_f32, 0.0, 10.0] {
-                    mb.push_box(Vec3::new(ox * s, 0.52, 16.0 * s), Vec3::new(3.2 * s, 0.78, 2.0 * s), stripe_col);
-                }
-            }
-            PlanterId::Ticket => {
-                mb.push_box(Vec3::new(0.0, 0.55, 16.5 * s), Vec3::new(16.0 * s, 9.0 * s, 2.4 * s), Color::srgb_u8(0xFF, 0xFB, 0xEB));
-                mb.push_oriented_ellipsoid(Vec3::new(0.0, 0.55, 18.0 * s), Vec3::splat(2.4 * s), 0.0, 0.0, 0.0, 2, 6, accent_col);
-            }
-            PlanterId::Plastic => {
-                mb.push_tapered_cylinder(Vec2::ZERO, 0.35, 0.48, 16.2 * s, 16.6 * s, 12, Color::srgb_u8(0xBA, 0xE6, 0xFD), false);
-                mb.push_tapered_cylinder(Vec2::ZERO, 0.72, 0.84, 17.5 * s, 17.9 * s, 12, Color::srgb_u8(0xBA, 0xE6, 0xFD), false);
-            }
-            _ => {
-                let sheen_col = lerp_color(body_col, Color::WHITE, 0.28);
-                mb.push_box(Vec3::new(-9.0 * s, 0.52, 16.0 * s), Vec3::new(5.5 * s, 0.68, 1.6 * s), sheen_col);
-            }
-        }
-    }
-
-    // Верхний ободок и почва
-    mb.push_tapered_cylinder(Vec2::ZERO, 1.00, 1.28, 20.5 * s, 21.0 * s, 12, accent_col, true);
-    mb.push_tapered_cylinder(Vec2::ZERO, 1.24, 1.32, 15.0 * s, 15.0 * s, 12, THEME.world.planter_soil, true);
-
-    mb.build()
-}
-
 /// Строит 3D-меш неподвижной части спринклера (подставка + окрашенный корпус, `world.ts` L2567–2589).
 pub fn build_sprinkler_body_mesh(catalog: &GameCatalog, id: SprinklerId) -> Mesh {
     let mut mb = ColorMeshBuilder::new();
@@ -1468,41 +1394,6 @@ fn build_sprinkler_arm_mesh(accent_col: Color) -> Mesh {
     mb.push_box(Vec3::new(0.0, 0.60, 0.0), Vec3::new(34.0 * s, 0.16, 7.0 * s), accent_col);
     mb.push_box(Vec3::new(0.0, 0.60, 0.0), Vec3::new(7.0 * s, 0.16, 34.0 * s), accent_col);
     mb.push_oriented_ellipsoid(Vec3::new(0.0, 0.72, 0.0), Vec3::splat(4.5 * s), 0.0, 0.0, 0.0, 2, 8, Color::WHITE);
-    mb.build()
-}
-
-fn build_wind_shrine_temple_mesh() -> Mesh {
-    let mut mb = ColorMeshBuilder::new();
-    let s = SIM_TO_WORLD;
-    for side in [-1.0_f32, 1.0] {
-        let px = side * 46.0 * s;
-        mb.push_box(Vec3::new(px, 1.35, 0.0), Vec3::new(20.0 * s, 2.70, 18.0 * s), THEME.world.wind_shrine_marble_shade);
-        mb.push_box(Vec3::new(px, 1.35, 2.0 * s), Vec3::new(16.0 * s, 2.50, 16.0 * s), THEME.world.wind_shrine_marble);
-        mb.push_box(Vec3::new(px, 2.75, 0.0), Vec3::new(24.0 * s, 0.40, 22.0 * s), THEME.world.wind_shrine_gold);
-    }
-    mb.push_box(Vec3::new(0.0, 0.65, 0.0), Vec3::new(68.0 * s, 1.30, 32.0 * s), THEME.world.wind_shrine_marble_shade);
-    mb.push_box(Vec3::new(0.0, 1.25, 0.0), Vec3::new(60.0 * s, 0.85, 28.0 * s), THEME.world.wind_shrine_marble);
-    mb.push_box(Vec3::new(0.0, 1.72, 0.0), Vec3::new(52.0 * s, 0.35, 24.0 * s), THEME.world.wind_shrine_gold);
-    mb.build()
-}
-
-fn build_wind_crystal_mesh(color: Color, light: Color) -> Mesh {
-    let mut mb = ColorMeshBuilder::new();
-    let s = SIM_TO_WORLD;
-    let top = Vec3::new(0.0, 21.0 * s, 0.0);
-    let bot = Vec3::new(0.0, -19.0 * s, 0.0);
-    let ring = [
-        Vec3::new(15.0 * s, 0.0, 0.0),
-        Vec3::new(0.0, 0.0, 15.0 * s),
-        Vec3::new(-15.0 * s, 0.0, 0.0),
-        Vec3::new(0.0, 0.0, -15.0 * s),
-    ];
-    for i in 0..4usize {
-        let j = (i + 1) % 4;
-        let tc = if i % 2 == 0 { light } else { color };
-        mb.push_tri_oriented(top, ring[j], ring[i], ring[i] + Vec3::Y, tc);
-        mb.push_tri_oriented(bot, ring[i], ring[j], ring[i] - Vec3::Y, color);
-    }
     mb.build()
 }
 
@@ -1574,16 +1465,12 @@ struct WorldAssetCache {
     mat_vtx_opaque: Handle<StandardMaterial>,
     mat_glass: Handle<StandardMaterial>,
     unlit_mat_cache: HashMap<(u32, u8), Handle<StandardMaterial>>,
-    planter_pots: HashMap<PlanterId, Handle<Mesh>>,
     sprinkler_bodies: HashMap<SprinklerId, Handle<Mesh>>,
     sprinkler_arms: HashMap<SprinklerId, Handle<Mesh>>,
     mesh_unit_box: Handle<Mesh>,
     mesh_disc: Handle<Mesh>,
     mesh_ring: Handle<Mesh>,
     mesh_sphere: Handle<Mesh>,
-    mesh_shrine_temple: Handle<Mesh>,
-    mesh_crystal_unlocked: Handle<Mesh>,
-    mesh_crystal_locked: Handle<Mesh>,
     mesh_blender_chassis: Handle<Mesh>,
     mesh_gate_horiz: Handle<Mesh>,
     mesh_gate_vert: Handle<Mesh>,
@@ -1615,15 +1502,6 @@ impl WorldAssetCache {
         self.mesh_disc = meshes.add(build_world_disc_mesh(1.0, 0.02, 24, Color::WHITE));
         self.mesh_ring = meshes.add(build_world_ring_mesh(0.88, 1.0, 0.03, 28, Color::WHITE));
         self.mesh_sphere = meshes.add(Sphere::new(1.0));
-        self.mesh_shrine_temple = meshes.add(build_wind_shrine_temple_mesh());
-        self.mesh_crystal_unlocked = meshes.add(build_wind_crystal_mesh(
-            THEME.world.wind_shrine_crystal,
-            THEME.world.wind_shrine_crystal_light,
-        ));
-        self.mesh_crystal_locked = meshes.add(build_wind_crystal_mesh(
-            THEME.world.wind_shrine_locked,
-            Color::srgb_u8(0xE2, 0xE8, 0xF0),
-        ));
         self.mesh_blender_chassis = meshes.add(build_blender_chassis_mesh());
         self.mesh_gate_horiz = meshes.add(build_gate_barrier_mesh(true));
         self.mesh_gate_vert = meshes.add(build_gate_barrier_mesh(false));
@@ -1724,16 +1602,10 @@ fn setup_static_world_once(
         }
     }
 
-    // Площадь улья + мраморный подиум Храма Ветра
+    // Площадь улья
     commands.spawn((
         StaticWorldMarker,
         Mesh3d(meshes.add(build_hive_plaza_mesh(cat))),
-        MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-        Transform::IDENTITY,
-    ));
-    commands.spawn((
-        StaticWorldMarker,
-        Mesh3d(meshes.add(build_wind_shrine_dais_mesh(cat))),
         MeshMaterial3d(cache.mat_vtx_opaque.clone()),
         Transform::IDENTITY,
     ));
@@ -1791,24 +1663,7 @@ fn sync_world_dynamic_system(
         &mut materials,
     );
 
-    // 2) Храм Ветра
-    sync_wind_shrine(
-        &mut commands,
-        cat,
-        save,
-        w.near_wind_shrine,
-        w.elapsed_sec,
-        w.now_ms,
-        view_min_x,
-        view_max_x,
-        view_min_y,
-        view_max_y,
-        &mut cache,
-        &mut labels,
-        &mut materials,
-    );
-
-    // 3) Станция Блендера
+    // 2) Станция Блендера
     sync_blender_station(
         &mut commands,
         cat,
@@ -1902,156 +1757,6 @@ fn sync_world_dynamic_system(
             Transform::from_translation(sim_to_world_xz(sp.x, sp.y, 0.14))
                 .with_rotation(Quat::from_rotation_y(-(spr_ctrl.anim_phase as f32))),
         ));
-    }
-
-    // 5) Плантаторы на полях
-    if let Some(planters) = save.planters.as_deref() {
-        for entry in planters {
-            let Some(planter_id) = parse_planter_id(&entry.planter_id) else {
-                continue;
-            };
-            let Some(def) = cat.planter_by_id.get(&planter_id) else {
-                continue;
-            };
-            let Some(field) = cat.field_by_id.get(&entry.field_id) else {
-                continue;
-            };
-            let px = entry.x.unwrap_or(field.cx);
-            let py = entry.y.unwrap_or(field.cy);
-            if px < view_min_x || px > view_max_x || py < view_min_y || py > view_max_y {
-                continue;
-            }
-
-            let dur = entry.duration_sec.max(1.0);
-            let ratio = (entry.progress_sec / dur).clamp(0.0, 1.0);
-            let ready = ratio >= 1.0;
-            let nectar = cat
-                .planters
-                .field_nectar_map
-                .get(&entry.field_id)
-                .and_then(|nid| cat.nectar_by_id.get(nid));
-            let nectar_col = nectar
-                .map(|n| parse_theme_color_or(&n.color, THEME.ui.emerald_light))
-                .unwrap_or_else(|| parse_theme_color_or(&def.accent_color, THEME.ui.gold));
-
-            if ready {
-                let pulse_r = ((30.0 + (w.elapsed_sec * 5.0).sin() * 4.5) as f32) * s;
-                let glow_mat = cache.get_unlit_mat(&mut materials, THEME.world.planter_ready_glow, 0.40);
-                commands.spawn((
-                    DynamicWorldFxMarker,
-                    Mesh3d(cache.mesh_disc.clone()),
-                    MeshMaterial3d(glow_mat),
-                    Transform::from_translation(sim_to_world_xz(px, py, 0.16))
-                        .with_scale(Vec3::new(pulse_r, 1.0, pulse_r)),
-                ));
-            } else {
-                let ring_mat = cache.get_unlit_mat(&mut materials, nectar_col, 0.45);
-                commands.spawn((
-                    DynamicWorldFxMarker,
-                    Mesh3d(cache.mesh_ring.clone()),
-                    MeshMaterial3d(ring_mat),
-                    Transform::from_translation(sim_to_world_xz(px, py + 4.0, 0.16))
-                        .with_scale(Vec3::new(28.0 * s, 1.0, 18.0 * s)),
-                ));
-            }
-
-            let pot_mesh = cache
-                .planter_pots
-                .entry(planter_id)
-                .or_insert_with(|| meshes.add(build_planter_pot_mesh(cat, planter_id)))
-                .clone();
-            commands.spawn((
-                DynamicWorldFxMarker,
-                Mesh3d(pot_mesh),
-                MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-                Transform::from_translation(sim_to_world_xz(px, py, 0.14)),
-            ));
-
-            // Росток + листья + бутон цветка при ratio >= 0.45
-            let stem_h = ((12.0 + ratio * 22.0) as f32) * s;
-            let sway = ((w.elapsed_sec * 2.0 + px).sin() * 2.5) as f32 * s;
-            let stem_mat = cache.get_unlit_mat(&mut materials, THEME.world.planter_sprout, 1.0);
-            let leaf_mat = cache.get_unlit_mat(&mut materials, THEME.world.planter_sprout_leaf, 1.0);
-            let stem_base = sim_to_world_xz(px, py, 1.42);
-            commands.spawn((
-                DynamicWorldFxMarker,
-                Mesh3d(cache.mesh_unit_box.clone()),
-                MeshMaterial3d(stem_mat),
-                Transform::from_translation(stem_base + Vec3::new(sway * 0.5, stem_h * 0.5, 0.0))
-                    .with_scale(Vec3::new(3.8 * s, stem_h, 3.8 * s)),
-            ));
-            let leaf_scale = ((0.6 + ratio * 0.6) as f32) * s;
-            for dir in [-1.0_f32, 1.0] {
-                commands.spawn((
-                    DynamicWorldFxMarker,
-                    Mesh3d(cache.mesh_sphere.clone()),
-                    MeshMaterial3d(leaf_mat.clone()),
-                    Transform::from_translation(stem_base + Vec3::new(dir * 9.0 * leaf_scale, stem_h * 0.42, 0.0))
-                        .with_scale(Vec3::new(8.5 * leaf_scale, 3.0 * leaf_scale, 4.5 * leaf_scale)),
-                ));
-            }
-
-            if ratio >= 0.45 {
-                let bloom_r = ((5.5 + ratio * 5.0) as f32) * s;
-                let b_sway = if ready { ((w.elapsed_sec * 4.5).sin() * 1.8) as f32 * s } else { 0.0 };
-                let petal_mat = cache.get_unlit_mat(&mut materials, nectar_col, 1.0);
-                let core_mat = cache.get_unlit_mat(&mut materials, Color::srgb_u8(0xFE, 0xF0, 0x8A), 1.0);
-                let flower_c = stem_base + Vec3::new(b_sway, stem_h + 0.12, 0.0);
-                for p in 0..5usize {
-                    let a = (p as f64) / 5.0 * std::f64::consts::TAU
-                        + w.elapsed_sec * if ready { 0.8 } else { 0.0 };
-                    commands.spawn((
-                        DynamicWorldFxMarker,
-                        Mesh3d(cache.mesh_sphere.clone()),
-                        MeshMaterial3d(petal_mat.clone()),
-                        Transform::from_translation(
-                            flower_c + Vec3::new((a.cos() as f32) * bloom_r * 0.55, 0.0, (a.sin() as f32) * bloom_r * 0.55),
-                        )
-                        .with_scale(Vec3::splat(bloom_r * 0.52)),
-                    ));
-                }
-                commands.spawn((
-                    DynamicWorldFxMarker,
-                    Mesh3d(cache.mesh_sphere.clone()),
-                    MeshMaterial3d(core_mat),
-                    Transform::from_translation(flower_c + Vec3::Y * 0.05)
-                        .with_scale(Vec3::splat(bloom_r * 0.44)),
-                ));
-            }
-
-            // Шкала прогресса роста у основания
-            let bar_pos = sim_to_world_xz(px, py + 22.0, 0.20);
-            let bg_mat = cache.get_unlit_mat(&mut materials, THEME.world.planter_bar_bg, 0.90);
-            let fill_col = if ready { THEME.world.planter_bar_ready } else { THEME.world.planter_bar_fill };
-            let fg_mat = cache.get_unlit_mat(&mut materials, fill_col, 1.0);
-            let bar_full = 48.0 * s;
-            let bar_w = (44.0 * s * (ratio as f32)).max(4.0 * s);
-            commands.spawn((
-                DynamicWorldFxMarker,
-                Mesh3d(cache.mesh_unit_box.clone()),
-                MeshMaterial3d(bg_mat),
-                Transform::from_translation(bar_pos).with_scale(Vec3::new(bar_full, 0.14, 7.0 * s)),
-            ));
-            commands.spawn((
-                DynamicWorldFxMarker,
-                Mesh3d(cache.mesh_unit_box.clone()),
-                MeshMaterial3d(fg_mat),
-                Transform::from_translation(bar_pos + Vec3::new(-(44.0 * s - bar_w) * 0.5, 0.04, 0.0))
-                    .with_scale(Vec3::new(bar_w, 0.12, 4.5 * s)),
-            ));
-
-            let label = if ready {
-                "READY! [E]".to_string()
-            } else {
-                format!("{}%", (ratio * 100.0).floor() as u32)
-            };
-            labels.items.push((
-                stem_base + Vec3::new(0.0, stem_h + 0.65, 0.0),
-                label,
-                if ready { THEME.ui.pale_yellow } else { Color::WHITE },
-                11.0,
-            ));
-        }
     }
 }
 
@@ -2196,154 +1901,6 @@ fn sync_fields_gates_and_locks(
             11.5,
         ));
     }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn sync_wind_shrine(
-    commands: &mut Commands,
-    cat: &GameCatalog,
-    save: &GameSaveState,
-    near_wind_shrine: bool,
-    elapsed_sec: f64,
-    now_ms: u64,
-    view_min_x: f64,
-    view_max_x: f64,
-    view_min_y: f64,
-    view_max_y: f64,
-    cache: &mut WorldAssetCache,
-    labels: &mut PendingWorldLabels,
-    materials: &mut Assets<StandardMaterial>,
-) {
-    let ws = &cat.wind_shrine.wind_shrine_pos;
-    if ws.x < view_min_x || ws.x > view_max_x || ws.y < view_min_y || ws.y > view_max_y {
-        return;
-    }
-    let s = SIM_TO_WORLD;
-    let unlocked = is_wind_shrine_unlocked(cat, save);
-    let cooldown_rem = get_wind_shrine_cooldown_remaining_sec(cat, save, now_ms);
-    let ready = unlocked && cooldown_rem <= 0.0;
-    let pulse = (1.0 + (elapsed_sec * 3.2).sin() * 0.05) as f32;
-
-    let aura_col = if unlocked {
-        THEME.world.wind_shrine_cyan_glow
-    } else {
-        Color::srgba(148.0 / 255.0, 163.0 / 255.0, 184.0 / 255.0, 0.25)
-    };
-    let ring_col = if near_wind_shrine {
-        Color::srgb_u8(0xFD, 0xE0, 0x47)
-    } else if ready {
-        THEME.world.wind_shrine_crystal
-    } else {
-        THEME.world.wind_shrine_locked
-    };
-    let aura_mat = cache.get_unlit_mat(materials, aura_col, 0.35);
-    let ring_mat = cache.get_unlit_mat(materials, ring_col, 0.92);
-
-    commands.spawn((
-        DynamicWorldFxMarker,
-        Mesh3d(cache.mesh_disc.clone()),
-        MeshMaterial3d(aura_mat),
-        Transform::from_translation(sim_to_world_xz(ws.x, ws.y + 6.0, 0.14))
-            .with_scale(Vec3::new(86.0 * s * pulse, 1.0, 50.0 * s * pulse)),
-    ));
-    commands.spawn((
-        DynamicWorldFxMarker,
-        Mesh3d(cache.mesh_ring.clone()),
-        MeshMaterial3d(ring_mat),
-        Transform::from_translation(sim_to_world_xz(ws.x, ws.y + 6.0, 0.16))
-            .with_scale(Vec3::new(86.0 * s * pulse, 1.0, 50.0 * s * pulse)),
-    ));
-
-    if unlocked {
-        for w_idx in 0..3usize {
-            let ang = elapsed_sec * 1.9 + (w_idx as f64) * std::f64::consts::TAU / 3.0;
-            let wcol = if w_idx % 2 == 0 {
-                Color::srgb_u8(0xE0, 0xF2, 0xFE)
-            } else {
-                Color::srgb_u8(0x7D, 0xD3, 0xFC)
-            };
-            let wmat = cache.get_unlit_mat(materials, wcol, 0.80);
-            commands.spawn((
-                DynamicWorldFxMarker,
-                Mesh3d(cache.mesh_sphere.clone()),
-                MeshMaterial3d(wmat),
-                Transform::from_translation(sim_to_world_xz(
-                    ws.x + ang.cos() * 58.0,
-                    ws.y + ang.sin() * 28.0,
-                    1.20,
-                ))
-                .with_rotation(Quat::from_rotation_y(-(ang as f32) - 0.5))
-                .with_scale(Vec3::new(14.0 * s, 4.0 * s, 5.0 * s)),
-            ));
-        }
-    }
-
-    // Мраморный алтарь и колонны
-    commands.spawn((
-        DynamicWorldFxMarker,
-        Mesh3d(cache.mesh_shrine_temple.clone()),
-        MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-        Transform::from_translation(sim_to_world_xz(ws.x, ws.y, 0.12)),
-    ));
-
-    // Покачивающиеся золотые колокольчики на колоннах
-    let chime_mat = cache.get_unlit_mat(materials, THEME.ui.amber_warm, 1.0);
-    for side in [-1.0_f64, 1.0] {
-        let sway = (elapsed_sec * 4.0 + side).sin() * 2.0;
-        commands.spawn((
-            DynamicWorldFxMarker,
-            Mesh3d(cache.mesh_unit_box.clone()),
-            MeshMaterial3d(chime_mat.clone()),
-            Transform::from_translation(sim_to_world_xz(ws.x + side * 46.0 - 2.0 + sway, ws.y + 8.0, 2.05))
-                .with_scale(Vec3::new(3.0 * s, 18.0 * s, 3.0 * s)),
-        ));
-        commands.spawn((
-            DynamicWorldFxMarker,
-            Mesh3d(cache.mesh_unit_box.clone()),
-            MeshMaterial3d(chime_mat.clone()),
-            Transform::from_translation(sim_to_world_xz(ws.x + side * 46.0 + 3.0 + sway, ws.y + 8.0, 2.15))
-                .with_scale(Vec3::new(3.0 * s, 14.0 * s, 3.0 * s)),
-        ));
-    }
-
-    // Парящий кристалл ветра
-    let crystal_y = (58.0 - (elapsed_sec * 2.8).sin() * 5.0) as f32 * s;
-    let crystal_mesh = if unlocked {
-        cache.mesh_crystal_unlocked.clone()
-    } else {
-        cache.mesh_crystal_locked.clone()
-    };
-    commands.spawn((
-        DynamicWorldFxMarker,
-        Mesh3d(crystal_mesh),
-        MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-        Transform::from_translation(sim_to_world_xz(ws.x, ws.y, crystal_y))
-            .with_rotation(Quat::from_rotation_y((elapsed_sec as f32) * 0.9)),
-    ));
-
-    let label = if !unlocked {
-        format!("Wind Shrine - {} bees", ws.required_bees)
-    } else if near_wind_shrine {
-        if ready {
-            "Wind Shrine - GIFT [E]".to_string()
-        } else {
-            format!("Wind Shrine - [E] ({}m)", (cooldown_rem / 60.0).ceil() as u64)
-        }
-    } else if ready {
-        "Wind Shrine - READY".to_string()
-    } else {
-        format!("Wind Shrine ({}m)", (cooldown_rem / 60.0).ceil() as u64)
-    };
-    let text_col = if !unlocked {
-        Color::srgb_u8(0xFE, 0xCD, 0xD3)
-    } else if near_wind_shrine {
-        Color::srgb_u8(0xFD, 0xE0, 0x47)
-    } else if ready {
-        Color::srgb_u8(0xE0, 0xF2, 0xFE)
-    } else {
-        THEME.ui.cream_text
-    };
-    labels.items.push((sim_to_world_xz(ws.x, ws.y, 4.70), label, text_col, 11.5));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2624,20 +2181,15 @@ mod tests {
     use roymed_core::global_catalog;
 
     #[test]
-    fn builds_world_meshes_for_all_fields_planters_sprinklers_and_plaza() {
+    fn builds_world_meshes_for_all_fields_sprinklers_and_plaza() {
         let cat = global_catalog().expect("catalog");
         assert!(build_hive_plaza_mesh(cat).count_vertices() > 24);
-        assert!(build_wind_shrine_dais_mesh(cat).count_vertices() > 16);
         assert!(build_world_macro_chunk_mesh(cat, 0, 0).count_vertices() > 100);
         assert!(build_world_macro_chunk_mesh(cat, -5, -5).count_vertices() > 100);
 
         for field in &cat.world.fields {
             let m = build_field_structure_mesh(cat, field);
             assert!(m.count_vertices() > 40, "empty field mesh {:?}", field.id);
-        }
-        for planter in &cat.planters.planters {
-            let m = build_planter_pot_mesh(cat, planter.id);
-            assert!(m.count_vertices() > 12, "empty planter {:?}", planter.id);
         }
         for sp in &cat.equipment.sprinklers {
             let m = build_sprinkler_body_mesh(cat, sp.id);
@@ -2652,8 +2204,6 @@ mod tests {
         assert_eq!(half, 5400.0);
         assert_eq!(cat.constants.hive_plaza.cx, 0.0);
         assert_eq!(cat.constants.hive_plaza.cy, -120.0);
-        assert!(cat.wind_shrine.wind_shrine_pos.x.abs() <= half - 100.0);
-        assert!(cat.wind_shrine.wind_shrine_pos.y.abs() <= half - 100.0);
 
         for boss in &cat.entities.bosses {
             assert!(

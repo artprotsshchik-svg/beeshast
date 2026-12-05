@@ -451,16 +451,6 @@ pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
                 Color::WHITE,
             );
         }
-        AbilityKind::Impale => {
-            let spike_c = Color::srgb_u8(0xF4, 0x3F, 0x5E);
-            for (ox, h) in [(-5.5 * s, 11.0 * s), (0.0, 15.0 * s), (5.5 * s, 11.0 * s)] {
-                mb.push_box(
-                    Vec3::new(ox, -6.5 * s + h * 0.5, sym_z),
-                    Vec3::new(3.6 * s, h, 0.04),
-                    spike_c,
-                );
-            }
-        }
         AbilityKind::GumdropBarrage => {
             let pink = Color::srgb_u8(0xF4, 0x72, 0xB6);
             let teal = Color::srgb_u8(0x2D, 0xD4, 0xBF);
@@ -476,13 +466,6 @@ pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
             };
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 0.0, sym_z), Vec3::new(8.5 * s, 8.5 * s, 0.03), 0.0, 0.0, 0.0, 3, 10, col);
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 0.0, sym_z + 0.02), Vec3::new(4.5 * s, 4.5 * s, 0.02), 0.0, 0.0, 0.0, 2, 8, Color::WHITE);
-        }
-        AbilityKind::Tornado => {
-            let mist = Color::srgb_u8(0xE0, 0xF2, 0xFE);
-            mb.push_box(Vec3::new(0.0, 6.0 * s, sym_z), Vec3::new(15.0 * s, 2.6 * s, 0.03), mist);
-            mb.push_box(Vec3::new(0.0, 1.5 * s, sym_z), Vec3::new(11.5 * s, 2.6 * s, 0.03), mist);
-            mb.push_box(Vec3::new(0.0, -3.0 * s, sym_z), Vec3::new(7.5 * s, 2.6 * s, 0.03), mist);
-            mb.push_box(Vec3::new(0.0, -7.2 * s, sym_z), Vec3::new(3.8 * s, 2.6 * s, 0.03), mist);
         }
         AbilityKind::FestiveGift => {
             mb.push_box(Vec3::new(0.0, -1.5 * s, sym_z), Vec3::new(14.0 * s, 11.0 * s, 0.03), THEME.ui.danger);
@@ -549,32 +532,6 @@ fn build_butterfly_mesh(wing_flap: f32) -> Mesh {
         2,
         6,
         Color::WHITE,
-    );
-    mb.build()
-}
-
-fn build_stinger_mesh() -> Mesh {
-    let mut mb = ColorMeshBuilder::new();
-    let s = SIM_TO_WORLD;
-    mb.push_tapered_cylinder(
-        Vec2::ZERO,
-        0.0,
-        46.0 * s,
-        12.5 * s,
-        0.5 * s,
-        8,
-        THEME.effects.stinger_core,
-        true,
-    );
-    mb.push_tapered_cylinder(
-        Vec2::new(0.0, 2.0 * s),
-        14.0 * s,
-        44.0 * s,
-        5.0 * s,
-        0.4 * s,
-        6,
-        THEME.effects.stinger_tip,
-        true,
     );
     mb.build()
 }
@@ -852,7 +809,6 @@ struct EffectsAssetCache {
     mesh_unit_box: Handle<Mesh>,
     mesh_disc_unit: Handle<Mesh>,
     mesh_butterfly_open: Handle<Mesh>,
-    mesh_stinger: Handle<Mesh>,
     mesh_honey_drop: Handle<Mesh>,
     mesh_meteor_fly: Handle<Mesh>,
     mesh_meteor_landed: Handle<Mesh>,
@@ -897,7 +853,6 @@ impl EffectsAssetCache {
         self.mesh_unit_box = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
         self.mesh_disc_unit = meshes.add(build_disc_mesh_xz(1.0, 0.02, 24, Color::WHITE));
         self.mesh_butterfly_open = meshes.add(build_butterfly_mesh(1.0));
-        self.mesh_stinger = meshes.add(build_stinger_mesh());
         self.mesh_honey_drop = meshes.add(build_honey_drop_mesh());
         self.mesh_meteor_fly = meshes.add(build_meteor_orb_mesh(false));
         self.mesh_meteor_landed = meshes.add(build_meteor_orb_mesh(true));
@@ -1704,20 +1659,6 @@ fn sync_world_event_fx_entities_system(
         }
     }
 
-    // Бродячие шипы Злой пчелы
-    for st in &sim.engine.mobs_and_bosses().stingers {
-        if st.x < view_min_x || st.x > view_max_x || st.y < view_min_y || st.y > view_max_y {
-            continue;
-        }
-        let bob = ((w.elapsed_sec * 4.0 + st.pulse).sin() * 4.0) as f32 * SIM_TO_WORLD;
-        commands.spawn((
-            DynamicWorldFxMarker,
-            Mesh3d(cache.mesh_stinger.clone()),
-            MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-            Transform::from_translation(sim_to_world_xz(st.x, st.y, 0.1 + bob)),
-        ));
-    }
-
     // Активный росток (Sprout)
     let events_ctrl = sim.engine.world_events();
     if let Some(sp) = &events_ctrl.active_sprout {
@@ -2246,11 +2187,9 @@ mod tests {
             AbilityKind::WhiteBoost,
             AbilityKind::TabbyLove,
             AbilityKind::Beamstorm,
-            AbilityKind::Impale,
             AbilityKind::GumdropBarrage,
             AbilityKind::RedPulse,
             AbilityKind::BluePulse,
-            AbilityKind::Tornado,
             AbilityKind::FestiveGift,
             AbilityKind::MindHack,
         ];

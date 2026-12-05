@@ -388,14 +388,11 @@ mod tests {
             field_booster_mult: None,
             hotbar_slots: None,
             blender_queue: None,
-            planters: None,
-            nectars: None,
             events: None,
             achievements: None,
             cogs: None,
             robo_challenge: None,
             stickers: None,
-            wind_shrine: None,
             stats: GameStats {
                 total_pollen: 0.0,
                 pollen_by_color: PollenByColor::default(),
@@ -447,8 +444,6 @@ mod tests {
                 xp: None,
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             },
             OwnedBee {
                 uid: "b2".to_string(),
@@ -457,8 +452,6 @@ mod tests {
                 xp: None,
                 hive_slot: Some(1),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             },
             OwnedBee {
                 uid: "b3".to_string(),
@@ -467,8 +460,6 @@ mod tests {
                 xp: None,
                 hive_slot: Some(2),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             },
         ];
         s.stats.total_pollen = 6000.0;

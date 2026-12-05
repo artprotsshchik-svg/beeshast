@@ -4,11 +4,10 @@ use bevy::prelude::*;
 use roymed_core::catalog::GameCatalog;
 use roymed_core::logic::{
     can_play_memory_match, can_start_ant_challenge, can_teleport_to_field,
-    get_active_field_winds_list, get_ant_pass_free_cooldown_remaining_sec, get_badge_bonuses,
-    get_badge_views, get_collection_progress, get_hotbar_slots, get_item_count,
-    get_mastery_rank_summary, get_meta_milestone_views, get_mountain_zone_summary,
-    get_scheduled_events_status, hotbar_assignable_to_item_id, ActiveWorldEventFlags,
-    USABLE_BOOST_ITEMS,
+    get_ant_pass_free_cooldown_remaining_sec, get_badge_bonuses, get_badge_views,
+    get_collection_progress, get_hotbar_slots, get_item_count, get_mastery_rank_summary,
+    get_meta_milestone_views, get_mountain_zone_summary, get_scheduled_events_status,
+    hotbar_assignable_to_item_id, ActiveWorldEventFlags, USABLE_BOOST_ITEMS,
 };
 use roymed_core::types::{GameSaveState, HudSnapshot, ItemId};
 
@@ -573,28 +572,6 @@ pub fn spawn_map_tab(
             );
         });
     });
-
-    // Активные ветры полей
-    let winds = get_active_field_winds_list(catalog, Some(save), now_ms);
-    if !winds.is_empty() {
-        section_box(parent, "Active Wind Shrine Blessings", |sec| {
-            for w in winds {
-                spawn_label(
-                    sec,
-                    format!(
-                        "{}: x{} (+{:.0}% pollen, +{:.0}% instant) - {}",
-                        ascii_text(&w.field_name),
-                        w.stacks,
-                        w.pollen_bonus_pct,
-                        w.instant_convert_pct,
-                        format_cooldown_ascii(w.remaining_sec)
-                    ),
-                    11.5,
-                    UiPalette::ACCENT_BLUE,
-                );
-            }
-        });
-    }
 }
 
 // ---------------------------------------------------------------------------

@@ -13,20 +13,18 @@ use crate::systems::items::{
     RawInventoryInput, build_inventory_from_state, create_initial_consumable_items,
     create_initial_inventory, sync_legacy_containers_from_inventory, build_inventory_from_raw,
 };
-use crate::systems::planters::parse_planter_id;
 use crate::systems::realtime::clamp_now_ms;
 use crate::systems::robo_challenge::create_initial_robo_challenge_state;
 use crate::systems::stickers::create_initial_sticker_state;
-use crate::systems::wind_shrine::create_initial_wind_shrine_state;
 use crate::types::{
     AchievementSaveState, AmuletKind, AmuletSaveState, BackpackId,
     BeeSpeciesId, BeltId, BlenderJob,
     BlenderRecipeId, BootsId, BossKind, DigitalBeeEnhancements, EquippedAmuletEntry, FieldId,
-    FieldWindEntry, GameSaveState, GameStats, GuardId, HotbarAssignableId, MaskId,
-    MemoryMatchTierId, MobKind, NectarKind, NectarLevelsSave, OwnedBee, PartialAmuletBonuses,
-    PlanterSaveEntry, PollenByColor, RarityTier, RoboChallengeSaveState, RoboRunPhase,
+    GameSaveState, GameStats, GuardId, HotbarAssignableId, MaskId,
+    MemoryMatchTierId, MobKind, OwnedBee, PartialAmuletBonuses,
+    PollenByColor, RarityTier, RoboChallengeSaveState, RoboRunPhase,
     RoboRunState, RoboUpgradeId, SprinklerId, StickerId, StickerSaveState, ToolId,
-    WindShrineDonationLog, WindShrineSaveState, WorldEventsSaveState,
+    WorldEventsSaveState,
 };
 
 pub const SAVE_VERSION: u32 = 10;
@@ -38,14 +36,6 @@ pub const LEGACY_SAVE_STORAGE_KEY_V6: &str = "roy_i_med_save_v6";
 pub const LEGACY_SAVE_STORAGE_KEY_V5: &str = "roy_i_med_save_v5";
 pub const LEGACY_SAVE_STORAGE_KEY_V4: &str = "roy_i_med_save_v4";
 pub const LEGACY_SAVE_STORAGE_KEY_V3: &str = "roy_i_med_save_v3";
-
-const VALID_NECTARS: [NectarKind; 5] = [
-    NectarKind::Comforting,
-    NectarKind::Refreshing,
-    NectarKind::Satisfying,
-    NectarKind::Motivating,
-    NectarKind::Invigorating,
-];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ImportSaveResult {
@@ -61,16 +51,6 @@ fn as_finite_f64(v: &Value) -> Option<f64> {
 fn parse_enum_str<T: DeserializeOwned>(v: &Value) -> Option<T> {
     let s = v.as_str()?;
     serde_json::from_value(Value::String(s.to_string())).ok()
-}
-
-fn nectar_kind_as_str(kind: NectarKind) -> &'static str {
-    match kind {
-        NectarKind::Comforting => "comforting",
-        NectarKind::Refreshing => "refreshing",
-        NectarKind::Satisfying => "satisfying",
-        NectarKind::Motivating => "motivating",
-        NectarKind::Invigorating => "invigorating",
-    }
 }
 
 fn amulet_kind_as_str(kind: AmuletKind) -> &'static str {
@@ -138,8 +118,6 @@ pub fn create_initial_save_state(catalog: &GameCatalog, now_ms: u64) -> GameSave
         field_booster_mult: Some(2.0),
         hotbar_slots: Some(catalog.equipment.default_hotbar_slots.clone()),
         blender_queue: None,
-        planters: Some(Vec::new()),
-        nectars: Some(BTreeMap::new()),
         events: Some(WorldEventsSaveState::default()),
         achievements: Some(AchievementSaveState {
             unlocked_ids: Vec::new(),
@@ -148,7 +126,6 @@ pub fn create_initial_save_state(catalog: &GameCatalog, now_ms: u64) -> GameSave
         cogs: Some(0),
         robo_challenge: Some(create_initial_robo_challenge_state()),
         stickers: Some(create_initial_sticker_state()),
-        wind_shrine: Some(create_initial_wind_shrine_state()),
         stats: GameStats {
             total_pollen: 0.0,
             pollen_by_color: PollenByColor::default(),
@@ -195,79 +172,6 @@ pub fn serialize_save_state(
     serde_json::to_string(&next).map_err(CoreError::from)
 }
 
-pub fn sanitize_planters(catalog: &GameCatalog, raw: Option<&Value>) -> Vec<PlanterSaveEntry> {
-    let Some(Value::Array(arr)) = raw else {
-        return Vec::new();
-    };
-    let mut valid = Vec::new();
-    for item in arr {
-        let Some(entry) = item.as_object() else {
-            continue;
-        };
-        let Some(slot_num) = entry.get("slot").and_then(as_finite_f64) else {
-            continue;
-        };
-        let Some(planter_str) = entry.get("planterId").and_then(|v| v.as_str()) else {
-            continue;
-        };
-        let Some(planter_id) = parse_planter_id(planter_str) else {
-            continue;
-        };
-        let Some(def) = catalog.planter_by_id.get(&planter_id) else {
-            continue;
-        };
-        let Some(field_id) = entry
-            .get("fieldId")
-            .and_then(parse_enum_str::<FieldId>)
-            .filter(|fid| catalog.field_by_id.contains_key(fid))
-        else {
-            continue;
-        };
-
-        let dur = entry
-            .get("durationSec")
-            .and_then(as_finite_f64)
-            .filter(|&d| d > 0.0)
-            .unwrap_or(def.duration_sec);
-        let progress_sec = entry
-            .get("progressSec")
-            .and_then(as_finite_f64)
-            .filter(|&p| p >= 0.0)
-            .map(|p| p.min(dur))
-            .unwrap_or(0.0);
-        let x = entry.get("x").and_then(as_finite_f64);
-        let y = entry.get("y").and_then(as_finite_f64);
-
-        valid.push(PlanterSaveEntry {
-            slot: slot_num.floor().max(0.0) as u32,
-            planter_id: planter_str.to_string(),
-            field_id,
-            planted_at_ms: clamp_now_ms(entry.get("plantedAtMs").and_then(as_finite_f64), 0),
-            duration_sec: dur,
-            progress_sec,
-            x,
-            y,
-        });
-    }
-    valid
-}
-
-pub fn sanitize_nectars(raw: Option<&Value>) -> NectarLevelsSave {
-    let Some(src) = raw.and_then(|v| v.as_object()) else {
-        return BTreeMap::new();
-    };
-    let mut out = BTreeMap::new();
-    for kind in VALID_NECTARS {
-        let key = nectar_kind_as_str(kind);
-        if let Some(val) = src.get(key).and_then(as_finite_f64) {
-            if val >= 0.0 {
-                out.insert(kind, val);
-            }
-        }
-    }
-    out
-}
-
 pub fn sanitize_events(raw: Option<&Value>) -> WorldEventsSaveState {
     let Some(src) = raw.and_then(|v| v.as_object()) else {
         return WorldEventsSaveState::default();
@@ -308,7 +212,6 @@ pub fn sanitize_events(raw: Option<&Value>) -> WorldEventsSaveState {
         last_sprout_at_ms: read_floored_u64("lastSproutAtMs"),
         last_honeystorm_at_ms: read_floored_u64("lastHoneystormAtMs"),
         last_stick_bug_at_ms: read_floored_u64("lastStickBugAtMs"),
-        last_vicious_at_ms: read_floored_u64("lastViciousAtMs"),
         best_stick_bug_damage: read_floored_f64("bestStickBugDamage"),
         last_meteor_shower_at_ms: read_floored_u64("lastMeteorShowerAtMs"),
         last_gumdrop_rain_at_ms: read_floored_u64("lastGumdropRainAtMs"),
@@ -761,79 +664,6 @@ pub fn sanitize_stickers(catalog: &GameCatalog, raw: Option<&Value>) -> StickerS
     }
 }
 
-pub fn sanitize_wind_shrine(catalog: &GameCatalog, raw: Option<&Value>) -> WindShrineSaveState {
-    let base = create_initial_wind_shrine_state();
-    let Some(src) = raw.and_then(|v| v.as_object()) else {
-        return base;
-    };
-    let mut active_winds = BTreeMap::new();
-    if let Some(winds_obj) = src.get("activeWinds").and_then(|v| v.as_object()) {
-        for (k, entry_val) in winds_obj {
-            let Some(field_id) = serde_json::from_value::<FieldId>(Value::String(k.clone())).ok()
-            else {
-                continue;
-            };
-            if !catalog.field_by_id.contains_key(&field_id) {
-                continue;
-            }
-            let Some(entry) = entry_val.as_object() else {
-                continue;
-            };
-            let Some(stacks) = entry.get("stacks").and_then(as_finite_f64).filter(|&s| s > 0.0)
-            else {
-                continue;
-            };
-            let Some(until_ms) = entry
-                .get("untilMs")
-                .and_then(as_finite_f64)
-                .filter(|&u| u > 0.0)
-            else {
-                continue;
-            };
-            active_winds.insert(
-                field_id,
-                FieldWindEntry {
-                    field_id,
-                    stacks: (stacks.floor() as u32).clamp(1, 12),
-                    until_ms: until_ms.floor() as u64,
-                },
-            );
-        }
-    }
-
-    let last_result = src
-        .get("lastResult")
-        .filter(|v| v.is_object())
-        .and_then(|v| serde_json::from_value::<WindShrineDonationLog>(v.clone()).ok());
-
-    WindShrineSaveState {
-        favor: src
-            .get("favor")
-            .and_then(as_finite_f64)
-            .filter(|&v| v >= 0.0)
-            .map(|v| v.floor())
-            .unwrap_or(0.0),
-        total_donations: src
-            .get("totalDonations")
-            .and_then(as_finite_f64)
-            .filter(|&v| v >= 0.0)
-            .map(|v| v.floor() as u64)
-            .unwrap_or(0),
-        cloud_vials_donated: src
-            .get("cloudVialsDonated")
-            .and_then(as_finite_f64)
-            .filter(|&v| v >= 0.0)
-            .map(|v| v.floor() as u64)
-            .unwrap_or(0),
-        last_donation_at_ms: Some(clamp_now_ms(
-            src.get("lastDonationAtMs").and_then(as_finite_f64),
-            0,
-        )),
-        active_winds,
-        last_result,
-    }
-}
-
 fn filter_enum_vec<T: DeserializeOwned>(
     arr: Option<&Value>,
     is_valid: impl Fn(&T) -> bool,
@@ -1259,14 +1089,11 @@ pub fn deserialize_save_state(catalog: &GameCatalog, raw: Option<&str>) -> GameS
         field_booster_mult: Some(field_booster_mult),
         hotbar_slots: Some(sanitize_hotbar_slots(catalog, parsed.get("hotbarSlots"))),
         blender_queue: sanitize_blender_queue(catalog, parsed.get("blenderQueue")),
-        planters: Some(sanitize_planters(catalog, parsed.get("planters"))),
-        nectars: Some(sanitize_nectars(parsed.get("nectars"))),
         events: Some(sanitize_events(parsed.get("events"))),
         achievements: Some(sanitize_achievements(parsed.get("achievements"))),
         cogs: Some(cogs),
         robo_challenge: Some(robo_challenge),
         stickers: Some(stickers),
-        wind_shrine: Some(sanitize_wind_shrine(catalog, parsed.get("windShrine"))),
         stats: GameStats {
             total_pollen: legacy_total_pollen,
             pollen_by_color,
@@ -1429,8 +1256,6 @@ mod tests {
         assert_eq!(migrated.stats.tool_swings, 42);
         assert_eq!(migrated.stats.pollen_by_color.white, 8000.0);
         assert!(migrated.muted);
-        assert_eq!(migrated.planters, Some(Vec::new()));
-        assert_eq!(migrated.nectars, Some(BTreeMap::new()));
         assert_eq!(
             migrated.achievements,
             Some(AchievementSaveState::default())
@@ -1515,8 +1340,6 @@ mod tests {
             Some(3)
         );
         assert_eq!(migrated_v4.bees[0].gifted, Some(true));
-        assert_eq!(migrated_v4.planters, Some(Vec::new()));
-        assert_eq!(migrated_v4.nectars, Some(BTreeMap::new()));
         assert_eq!(migrated_v4.events, Some(WorldEventsSaveState::default()));
         assert_eq!(
             migrated_v4.achievements,
@@ -1538,15 +1361,6 @@ mod tests {
                     "achievements": { "unlockedIds": ["first_honey", 123], "claimedIds": ["first_honey"] }
                 }"#,
             ),
-        );
-        assert_eq!(dirty_v5.planters.as_ref().map(|p| p.len()), Some(1));
-        assert_eq!(
-            dirty_v5.planters.as_ref().and_then(|p| p.first()).map(|e| e.field_id),
-            Some(FieldId::Clover)
-        );
-        assert_eq!(
-            dirty_v5.nectars,
-            Some(BTreeMap::from([(NectarKind::Comforting, 120.0)]))
         );
         assert_eq!(
             dirty_v5.achievements,

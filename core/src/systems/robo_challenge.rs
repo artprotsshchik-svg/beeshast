@@ -1394,14 +1394,11 @@ mod tests {
             field_booster_mult: None,
             hotbar_slots: None,
             blender_queue: None,
-            planters: Some(Vec::new()),
-            nectars: None,
             events: None,
             achievements: None,
             cogs: Some(0),
             robo_challenge: Some(create_initial_robo_challenge_state()),
             stickers: None,
-            wind_shrine: None,
             stats: GameStats {
                 pollen_by_color: PollenByColor::default(),
                 ..GameStats::default()
@@ -1442,8 +1439,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(i),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             })
             .collect();
 

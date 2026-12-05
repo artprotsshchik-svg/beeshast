@@ -11,7 +11,7 @@ use crate::types::{
     HotbarAssignableId, HotbarItemDef, ItemDef, ItemId, KingBeetleAmuletTierDef, MaskDef,
     MasteryRankDef, MemoryMatchTierDef, MetaMilestoneDef, MobDef, MobKind, MountainZoneTierDef,
     PollenColor, RoboMobDef, RoboMobKind, RoboUpgradeDef, ShellAmuletTierDef,
-    ShrineOfferingDef, SpecialShopItemDef, SprinklerDef, SproutTierDef, StarAmuletTierDef,
+    SpecialShopItemDef, SprinklerDef, SproutTierDef, StarAmuletTierDef,
     StickBugAmuletTierDef, StickerDef, StickerRarity, ToolDef,
 };
 
@@ -116,32 +116,6 @@ pub struct RoboDriveOfferDef {
     pub cog_cost: u64,
     pub min_best_round: u32,
     pub description: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WindShrinePosDef {
-    pub x: f64,
-    pub y: f64,
-    pub interact_radius: f64,
-    pub required_bees: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WindShrineFavorTitleDef {
-    pub min_favor: f64,
-    pub title: String,
-    pub color: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WindShrineSpiritQuotes {
-    pub low: Vec<String>,
-    pub mid: Vec<String>,
-    pub high: Vec<String>,
-    pub tamed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -349,23 +323,6 @@ pub struct RoboCatalog {
 pub struct StickersCatalog {
     pub stickers: Vec<StickerDef>,
     pub sticker_ticket_cost_by_rarity: BTreeMap<StickerRarity, f64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub struct WindShrineCatalog {
-    pub wind_shrine_pos: WindShrinePosDef,
-    pub wind_shrine_required_bees: u32,
-    pub wind_shrine_cooldown_sec: f64,
-    pub field_wind_duration_sec: f64,
-    pub field_wind_max_stacks: u32,
-    pub field_wind_pollen_per_stack: f64,
-    pub field_wind_instant_per_stack: f64,
-    pub windy_taming_guaranteed_favor: f64,
-    pub windy_taming_guaranteed_vials: u64,
-    pub shrine_offerings: Vec<ShrineOfferingDef>,
-    pub wind_shrine_favor_titles: Vec<WindShrineFavorTitleDef>,
-    pub wind_shrine_spirit_quotes: WindShrineSpiritQuotes,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

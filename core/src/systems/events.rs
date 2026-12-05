@@ -988,14 +988,11 @@ mod tests {
             field_booster_mult: None,
             hotbar_slots: None,
             blender_queue: None,
-            planters: Some(Vec::new()),
-            nectars: Some(BTreeMap::new()),
             events: None,
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
             stickers: None,
-            wind_shrine: None,
             stats: GameStats {
                 pollen_by_color: PollenByColor::default(),
                 ..GameStats::default()
@@ -1076,8 +1073,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(i),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             })
             .collect();
         assert!(can_start_honeystorm(cat, &hive5, 50_000).ok);
@@ -1172,8 +1167,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(i),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             })
             .collect();
         assert_eq!(cat.events.gumdrop_rain_required_bees, 5);

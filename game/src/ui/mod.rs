@@ -21,10 +21,10 @@ use roymed_core::logic::{
     buy_ant_pass, buy_consumable_with_tickets, buy_hive_slot,
     buy_or_equip_backpack, buy_or_equip_belt, buy_or_equip_boots, buy_or_equip_guard,
     buy_or_equip_mask, buy_or_equip_sprinkler, buy_or_equip_tool, buy_or_place_event_bee,
-    buy_planter, buy_robo_drive_offer, buy_robo_pass, buy_special_shop_item, buy_star_treat,
+    buy_robo_drive_offer, buy_robo_pass, buy_special_shop_item, buy_star_treat,
     buy_sticker_with_tickets, buy_treats_pack, claim_badge_reward,
     claim_free_ant_pass, claim_free_robo_pass, claim_meta_milestone, collect_blender_craft,
-    create_initial_save_state, donate_to_wind_shrine, enhance_digital_bee_with_drive,
+    create_initial_save_state, enhance_digital_bee_with_drive,
     feed_bee_treats,
     forge_or_reroll_ant_amulet, forge_or_reroll_cog_amulet, forge_or_reroll_king_beetle_amulet,
     forge_or_reroll_moon_amulet, forge_or_reroll_star_amulet, forge_or_reroll_stick_bug_amulet,
@@ -41,7 +41,7 @@ use roymed_core::types::{
     BeltId, BlenderRecipeId, BootsId, BossAmuletDropOffer, ConsumableItemId, DriveItemId,
     EggHatchResult, EggId, EntityInspectKind, FieldId, GamePhase, GuardId, HotbarAssignableId,
     ItemId, MaskId, MemoryMatchCard, MemoryMatchRewardDef, MemoryMatchTierId, MetaMilestoneId,
-    OfflineSummary, PlanterId, PollenColor, RoboUpgradeId, SprinklerId, StickerId, ToolId,
+    OfflineSummary, PollenColor, RoboUpgradeId, SprinklerId, StickerId, ToolId,
 };
 
 use crate::app::{HudSnapshotState, SimEngineResource};
@@ -64,7 +64,6 @@ pub enum WorkshopTab {
 pub enum ShopSubtab {
     Gear,
     Equipment,
-    Planters,
     Boosts,
     Stickers,
     Amulets,
@@ -110,7 +109,6 @@ pub struct UiState {
     pub inspector_feedback: Option<String>,
     pub egg_hatch_result: Option<EggHatchResult>,
     pub blender_open: bool,
-    pub wind_shrine_open: bool,
     pub boss_amulet_offer: Option<BossAmuletDropOffer>,
     pub memory_match: Option<MemoryMatchSession>,
     pub inspect_entity: Option<(EntityInfoHotspot, EntityInspectKind)>,
@@ -144,7 +142,6 @@ impl Default for UiState {
             inspector_feedback: None,
             egg_hatch_result: None,
             blender_open: false,
-            wind_shrine_open: false,
             boss_amulet_offer: None,
             memory_match: None,
             inspect_entity: None,
@@ -164,7 +161,6 @@ impl UiState {
     pub fn is_modal_open(&self) -> bool {
         self.egg_hatch_result.is_some()
             || self.blender_open
-            || self.wind_shrine_open
             || self.boss_amulet_offer.is_some()
             || self.memory_match.is_some()
     }
@@ -227,7 +223,7 @@ pub enum UiAction {
     RunAutoJelly(String),
     TogglePollenBreakdownColor(PollenColor),
 
-    // Shop: Gear / Equipment / Planters / Boosts / Stickers / Amulets / Robo
+    // Shop: Gear / Equipment / Boosts / Stickers / Amulets / Robo
     BuyOrEquipTool(ToolId),
     BuyOrEquipBackpack(BackpackId),
     BuyOrEquipSprinkler(SprinklerId),
@@ -235,10 +231,6 @@ pub enum UiAction {
     BuyOrEquipBoots(BootsId),
     BuyOrEquipBelt(BeltId),
     BuyOrEquipGuard(GuardId),
-    BuyPlanter(PlanterId),
-    PlantPlanter(PlanterId),
-    HarvestPlanter(u32),
-    ReclaimPlanter(u32),
     BuyTicketConsumable(ConsumableItemId, i64),
     BuySpecialShopItem(ItemId),
     BuySticker(StickerId),
@@ -284,9 +276,6 @@ pub enum UiAction {
     StartBlenderCraft(BlenderRecipeId, u32),
     CollectBlenderCraft,
     SpeedUpBlender,
-    OpenWindShrineModal,
-    CloseWindShrineModal,
-    DonateWindShrine(ItemId, u32),
     ResolveBossAmulet(bool),
     FlipMemoryCard(usize),
     FinishMemoryMatch,
@@ -324,9 +313,6 @@ fn trigger_offline_banner_if_needed(sim: &mut SimEngineResource, ui: &mut UiStat
     ui.offline_banner_shown = true;
     let mins = (sum.elapsed_sec / 60.0).round().max(1.0) as u64;
     let mut parts = vec![format!("offline {mins} min")];
-    if sum.ready_planters_count > 0 {
-        parts.push(format!("ready planters: {}", sum.ready_planters_count));
-    }
     if sum.blender_completed {
         parts.push("blender ready".to_string());
     }
@@ -479,7 +465,6 @@ fn on_ui_button_activate(
                 ui.swap_source_uid = None;
                 ui.egg_hatch_result = None;
                 ui.blender_open = false;
-                ui.wind_shrine_open = false;
                 ui.boss_amulet_offer = None;
                 ui.memory_match = None;
                 ui.has_saved_progress = false;
@@ -802,21 +787,6 @@ fn on_ui_button_activate(
                     sim.engine.replace_save_state(res.state);
                 }
             }
-            UiAction::BuyPlanter(id) => {
-                let res = buy_planter(&catalog, sim.engine.save(), id);
-                if res.ok {
-                    sim.engine.replace_save_state(res.state);
-                }
-            }
-            UiAction::PlantPlanter(id) => {
-                sim.engine.plant_planter_on_current_field(id, None);
-            }
-            UiAction::HarvestPlanter(slot) => {
-                sim.engine.harvest_planter_at_slot(slot);
-            }
-            UiAction::ReclaimPlanter(slot) => {
-                sim.engine.reclaim_planter_at_slot(slot);
-            }
             UiAction::BuyTicketConsumable(id, amount) => {
                 let res = buy_consumable_with_tickets(&catalog, sim.engine.save(), id, amount);
                 if res.ok {
@@ -1077,28 +1047,6 @@ fn on_ui_button_activate(
                     sim.engine.replace_save_state(res.state);
                 }
             }
-            UiAction::OpenWindShrineModal => {
-                ui.wind_shrine_open = true;
-            }
-            UiAction::CloseWindShrineModal => {
-                ui.wind_shrine_open = false;
-            }
-            UiAction::DonateWindShrine(item_id, amount) => {
-                let res = donate_to_wind_shrine(
-                    &catalog,
-                    sim.engine.save(),
-                    item_id,
-                    amount as i64,
-                    None,
-                    None,
-                    None,
-                    now_ms,
-                    &mut ui.rng,
-                );
-                if res.ok {
-                    sim.engine.replace_save_state(res.state);
-                }
-            }
             UiAction::ResolveBossAmulet(equip_new) => {
                 if let Some(offer) = ui.boss_amulet_offer.take() {
                     let decision = if equip_new {
@@ -1193,7 +1141,7 @@ fn tick_ui_timers_system(time: Res<Time>, mut ui: ResMut<UiState>) {
             }
         }
     }
-    if ui.blender_open || ui.wind_shrine_open || ui.active_tab.is_some() {
+    if ui.blender_open || ui.active_tab.is_some() {
         ui.live_refresh_timer += dt;
         if ui.live_refresh_timer >= 1.0 {
             ui.live_refresh_timer = 0.0;
@@ -1289,8 +1237,6 @@ fn rebuild_ui_when_dirty_system(
                 modals::spawn_memory_match_modal(root, catalog, mm);
             } else if ui.blender_open {
                 modals::spawn_blender_modal(root, catalog, save, snap);
-            } else if ui.wind_shrine_open {
-                modals::spawn_wind_shrine_modal(root, catalog, save);
             }
         });
 }

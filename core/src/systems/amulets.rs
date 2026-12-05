@@ -680,9 +680,7 @@ pub fn format_amulet_bonuses_summary(bonuses: &PartialAmuletBonuses) -> String {
 
 fn boss_shell_base_tier(kind: BossKind) -> Option<u32> {
     match kind {
-        BossKind::CommandoChick => Some(1),
         BossKind::TunnelGolem => Some(2),
-        BossKind::ViciousBee => Some(2),
         BossKind::StumpSnail => Some(3),
         BossKind::CoconutCrab => Some(4),
         BossKind::MondoChick => Some(5),
@@ -699,13 +697,12 @@ pub fn roll_boss_amulet_drop(
     boss_level: u32,
     rng_color: Option<f64>,
     rng_perk: Option<f64>,
-    rng_drop: Option<f64>,
+    _rng_drop: Option<f64>,
     rng: &mut impl RngExt,
 ) -> Option<BossAmuletDropOffer> {
     let safe_level = boss_level.max(1);
     let r_col = clamp_unit_rng(sample_or_override(rng_color, rng));
     let r_perk = clamp_unit_rng(sample_or_override(rng_perk, rng));
-    let r_drop = clamp_unit_rng(sample_or_override(rng_drop, rng));
 
     if boss.kind == BossKind::KingBeetle {
         // TS-QUIRK: при отсутствии записи убийств используется значение по умолчанию 1 (не 0).
@@ -784,9 +781,6 @@ pub fn roll_boss_amulet_drop(
     }
 
     let base_rank = boss_shell_base_tier(boss.kind)?;
-    if boss.kind == BossKind::ViciousBee && r_drop >= 0.45 {
-        return None;
-    }
 
     let tier_idx = 1_usize.max(5_usize.min((base_rank as usize) + ((safe_level - 1) / 4) as usize));
     let tier_def = catalog
@@ -968,14 +962,11 @@ mod tests {
             field_booster_mult: None,
             hotbar_slots: None,
             blender_queue: None,
-            planters: Some(Vec::new()),
-            nectars: None,
             events: None,
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
             stickers: None,
-            wind_shrine: None,
             stats: GameStats {
                 pollen_by_color: PollenByColor::default(),
                 ..GameStats::default()
@@ -1121,7 +1112,7 @@ mod tests {
     }
 
     #[test]
-    fn moon_star_stick_bug_format_and_vicious_drop_rate() {
+    fn moon_star_stick_bug_format() {
         let catalog = global_catalog().expect("catalog");
         let mut s = make_test_state(1_000);
         s.honey = 50_000.0;
@@ -1138,29 +1129,5 @@ mod tests {
         assert!(summary.contains("мгн. мёд"));
         assert_eq!(get_equipped_amulets_count(catalog, Some(&m1.state)), 1);
         assert!(!get_amulet_title(catalog, AmuletKind::Moon).is_empty());
-
-        let vicious = &catalog.boss_by_id[&BossKind::ViciousBee];
-        assert!(roll_boss_amulet_drop(
-            catalog,
-            &s,
-            vicious,
-            1,
-            Some(0.1),
-            Some(0.1),
-            Some(0.45),
-            &mut rng,
-        )
-        .is_none());
-        assert!(roll_boss_amulet_drop(
-            catalog,
-            &s,
-            vicious,
-            1,
-            Some(0.1),
-            Some(0.1),
-            Some(0.44),
-            &mut rng,
-        )
-        .is_some());
     }
 }

@@ -308,60 +308,6 @@ pub struct AchievementSaveState {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FieldWindEntry {
-    pub field_id: FieldId,
-    pub stacks: u32,
-    pub until_ms: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WindShrineGrantedWind {
-    pub field_id: FieldId,
-    pub stacks: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WindShrineDonationLog {
-    pub item_id: ItemId,
-    pub amount: u32,
-    pub favor_gained: f64,
-    pub winds_granted: Vec<WindShrineGrantedWind>,
-    pub wild_windy_field_id: Option<FieldId>,
-    pub tamed_windy_bee: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bonus_loot_label: Option<String>,
-    pub spirit_message: String,
-    pub at_ms: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WindShrineSaveState {
-    pub favor: f64,
-    pub total_donations: u64,
-    pub cloud_vials_donated: u64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_donation_at_ms: Option<u64>,
-    pub active_winds: BTreeMap<FieldId, FieldWindEntry>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_result: Option<WindShrineDonationLog>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ShrineOfferingDef {
-    pub item_id: ItemId,
-    pub favor_per_unit: f64,
-    pub max_per_donation: u32,
-    pub wind_tier: u8,
-    pub wild_windy_chance: f64,
-    pub note: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct GameSaveState {
     pub save_version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -420,8 +366,6 @@ pub struct GameSaveState {
     pub robo_challenge: Option<RoboChallengeSaveState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stickers: Option<StickerSaveState>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wind_shrine: Option<WindShrineSaveState>,
     pub stats: GameStats,
     pub muted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -472,21 +416,6 @@ pub struct HudBossBar {
     pub is_rogue: Option<bool>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HudRogueKind {
-    Stinger,
-    ViciousBee,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HudRogueHint {
-    pub kind: HudRogueKind,
-    pub field_id: FieldId,
-    pub label: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HudActiveSprout {
@@ -527,35 +456,6 @@ pub struct HudRoboChallenge {
     pub mobs_defeated: u32,
     pub target_mobs: u32,
     pub cogs_in_run: u64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HudNearWindShrine {
-    pub ready: bool,
-    pub remaining_sec: f64,
-    pub unlocked: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HudActiveFieldWind {
-    pub field_id: FieldId,
-    pub field_name: String,
-    pub stacks: u32,
-    pub pollen_bonus_pct: f64,
-    pub instant_convert_pct: f64,
-    pub remaining_sec: f64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HudCurrentFieldWind {
-    pub field_id: FieldId,
-    pub stacks: u32,
-    pub pollen_bonus_pct: f64,
-    pub instant_convert_pct: f64,
-    pub remaining_sec: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -627,8 +527,6 @@ pub struct HudSnapshot {
     pub selected_bee_uid: Option<String>,
     pub boss_bar: Option<HudBossBar>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rogue_hint: Option<HudRogueHint>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_sprout: Option<HudActiveSprout>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub honeystorm_remaining_sec: Option<f64>,
@@ -651,13 +549,7 @@ pub struct HudSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub robo_challenge: Option<HudRoboChallenge>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub near_wind_shrine: Option<HudNearWindShrine>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub near_blender: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active_field_winds: Option<Vec<HudActiveFieldWind>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub current_field_wind: Option<HudCurrentFieldWind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meteor_shower_remaining_sec: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

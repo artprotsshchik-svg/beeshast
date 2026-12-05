@@ -38,11 +38,9 @@ pub enum BeeSpeciesId {
     Tadpole,
     Tabby,
     Photon,
-    Vicious,
     Gummy,
     Crimson,
     Cobalt,
-    Windy,
     Festive,
     Digital,
 }
@@ -119,11 +117,9 @@ pub enum AbilityKind {
     WhiteBoost,
     TabbyLove,
     Beamstorm,
-    Impale,
     GumdropBarrage,
     RedPulse,
     BluePulse,
-    Tornado,
     FestiveGift,
     MindHack,
 }
@@ -555,10 +551,8 @@ pub enum BossKind {
     KingBeetle,
     TunnelGolem,
     StumpSnail,
-    CommandoChick,
     CoconutCrab,
     MondoChick,
-    ViciousBee,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -718,7 +712,6 @@ pub enum EntityAttackStyle {
     ShockRing,
     Crystal,
     Pincer,
-    StingerFan,
     MeteorSlam,
 }
 
@@ -754,7 +747,6 @@ pub struct MobDef {
 #[serde(rename_all = "snake_case")]
 pub enum BossSpawnMode {
     Fixed,
-    Stinger,
     Periodic,
 }
 

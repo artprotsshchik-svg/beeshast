@@ -239,18 +239,6 @@ pub struct BossEntity {
     pub target_y: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FieldStingerEntity {
-    pub id: u64,
-    pub field_id: FieldId,
-    pub x: f64,
-    pub y: f64,
-    pub life: f64,
-    pub max_life: f64,
-    pub pulse: f64,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TelegraphShape {

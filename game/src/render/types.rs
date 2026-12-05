@@ -277,13 +277,6 @@ pub struct BossVisual {
 }
 
 #[derive(Component, Debug, Clone, PartialEq)]
-pub struct FieldStingerVisual {
-    pub id: u64,
-    pub field_id: FieldId,
-    pub pulse: f64,
-}
-
-#[derive(Component, Debug, Clone, PartialEq)]
 pub struct TelegraphStrikeVfx {
     pub active: bool,
     pub x: f64,

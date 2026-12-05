@@ -1,4 +1,4 @@
-//! Вкладка «Магазин»: подвкладки (Gear, Equipment, Planters, Boosts, Stickers, Amulets, Robo).
+//! Вкладка «Магазин»: подвкладки (Gear, Equipment, Boosts, Stickers, Amulets, Robo).
 
 use bevy::prelude::*;
 use roymed_core::catalog::{
@@ -9,11 +9,10 @@ use roymed_core::logic::{
     get_active_equipment_sets, get_amulet_bonuses, get_ant_amulet_eligible_tier,
     get_cog_amulet_eligible_tier,
     get_digital_bee_label, get_digital_drive_bonuses, get_item_count,
-    get_king_beetle_amulet_eligible_tier, get_nectar_hud_entries, get_planter_owned_count,
+    get_king_beetle_amulet_eligible_tier,
     get_robo_pass_free_cooldown_remaining_sec, get_robo_reroll_cost,
     get_star_amulet_eligible_tier, get_stick_bug_amulet_eligible_tier, get_sticker_count,
-    get_sticker_stack_bonuses, is_planter_planted, is_planter_ready, is_sticker_stacked,
-    parse_planter_id,
+    get_sticker_stack_bonuses, is_sticker_stacked,
 };
 use roymed_core::types::{
     AmuletKind, ConsumableItemId, DriveItemId, GameSaveState, HudSnapshot, ItemId, RoboRunPhase,
@@ -24,7 +23,7 @@ use crate::theme::parse_theme_color_or;
 use super::common::{
     amulet_kind_ascii, ascii_text, field_id_ascii, format_ascii_num, format_cooldown_ascii,
     item_name_ascii, now_epoch_ms, spawn_action_button, spawn_badge, spawn_label,
-    spawn_progress_bar, BtnVariant, UiPalette,
+    BtnVariant, UiPalette,
 };
 use super::{ShopSubtab, UiAction, UiState};
 
@@ -32,10 +31,10 @@ pub fn spawn_shop_tab(
     parent: &mut ChildSpawnerCommands,
     catalog: &GameCatalog,
     save: &GameSaveState,
-    snap: Option<&HudSnapshot>,
+    _snap: Option<&HudSnapshot>,
     ui: &UiState,
 ) {
-    // 8 подвкладок магазина
+    // 6 подвкладок магазина
     parent
         .spawn(Node {
             width: Val::Percent(100.0),
@@ -48,7 +47,6 @@ pub fn spawn_shop_tab(
             let defs: &[(ShopSubtab, &str)] = &[
                 (ShopSubtab::Gear, "Tools & Packs"),
                 (ShopSubtab::Equipment, "Armor & Sets"),
-                (ShopSubtab::Planters, "Planters"),
                 (ShopSubtab::Boosts, "Tickets & Boosts"),
                 (ShopSubtab::Stickers, "Stickers"),
                 (ShopSubtab::Amulets, "Amulets"),
@@ -74,7 +72,6 @@ pub fn spawn_shop_tab(
     match ui.shop_subtab {
         ShopSubtab::Gear => spawn_gear_subtab(parent, catalog, save),
         ShopSubtab::Equipment => spawn_equipment_subtab(parent, catalog, save),
-        ShopSubtab::Planters => spawn_planters_subtab(parent, catalog, save, snap),
         ShopSubtab::Boosts => spawn_boosts_subtab(parent, catalog, save),
         ShopSubtab::Stickers => spawn_stickers_subtab(parent, catalog, save),
         ShopSubtab::Amulets => spawn_amulets_subtab(parent, catalog, save),
@@ -347,241 +344,6 @@ fn spawn_equipment_subtab(
                 save.honey >= item.cost,
                 UiAction::BuyOrEquipGuard(item.id),
             );
-        }
-    });
-}
-
-fn spawn_planters_subtab(
-    parent: &mut ChildSpawnerCommands,
-    catalog: &GameCatalog,
-    save: &GameSaveState,
-    snap: Option<&HudSnapshot>,
-) {
-    let nectars = get_nectar_hud_entries(catalog, save);
-    shop_section(parent, "Active Nectar Buffs", |sec| {
-        sec.spawn(Node {
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: Val::Px(8.0),
-            row_gap: Val::Px(6.0),
-            ..default()
-        })
-        .with_children(|row| {
-            for nec in nectars {
-                let col = parse_theme_color_or(&nec.color, UiPalette::ACCENT_GOLD);
-                spawn_badge(
-                    row,
-                    format!(
-                        "{}: {:.0}% ({})",
-                        ascii_text(&nec.short_name),
-                        nec.ratio * 100.0,
-                        format_cooldown_ascii(nec.seconds)
-                    ),
-                    UiPalette::PANEL_SUBTLE,
-                    col,
-                    col,
-                    11.5,
-                );
-            }
-        });
-    });
-
-    let active_planters = save.planters.as_deref().unwrap_or(&[]);
-    shop_section(
-        parent,
-        &format!(
-            "Planted Planters ({}/{})",
-            active_planters.len(),
-            catalog.planters.max_active_planters
-        ),
-        |sec| {
-            if active_planters.is_empty() {
-                spawn_label(
-                    sec,
-                    "No planters growing. Stand on a field and plant one below!",
-                    12.0,
-                    UiPalette::TEXT_MUTED,
-                );
-            } else {
-                for entry in active_planters {
-                    let ready = is_planter_ready(entry);
-                    let ratio =
-                        (entry.progress_sec / entry.duration_sec.max(1.0)).clamp(0.0, 1.0) as f32;
-                    let name = parse_planter_id(&entry.planter_id)
-                        .and_then(|id| catalog.planter_by_id.get(&id))
-                        .map(|d| ascii_text(&d.name))
-                        .unwrap_or_else(|| entry.planter_id.clone());
-                    sec.spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            padding: UiRect::all(Val::Px(8.0)),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(5.0),
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(8.0)),
-                            ..default()
-                        },
-                        BackgroundColor(UiPalette::PANEL_SUBTLE),
-                        BorderColor::all(if ready {
-                            UiPalette::BORDER_GREEN
-                        } else {
-                            UiPalette::BORDER_WOOD
-                        }),
-                    ))
-                    .with_children(|card| {
-                        card.spawn(Node {
-                            width: Val::Percent(100.0),
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|top| {
-                            spawn_label(
-                                top,
-                                format!(
-                                    "{name} @ {} ({:.0}%)",
-                                    field_id_ascii(entry.field_id),
-                                    ratio * 100.0
-                                ),
-                                12.5,
-                                if ready {
-                                    UiPalette::ACCENT_GREEN
-                                } else {
-                                    UiPalette::TEXT
-                                },
-                            );
-                            if ready {
-                                spawn_action_button(
-                                    top,
-                                    UiAction::HarvestPlanter(entry.slot),
-                                    "Harvest",
-                                    BtnVariant::Primary,
-                                    11.5,
-                                    9.0,
-                                    5.0,
-                                );
-                            } else {
-                                spawn_action_button(
-                                    top,
-                                    UiAction::ReclaimPlanter(entry.slot),
-                                    "Reclaim",
-                                    BtnVariant::Ghost,
-                                    11.5,
-                                    9.0,
-                                    5.0,
-                                );
-                            }
-                        });
-                        spawn_progress_bar(
-                            card,
-                            ratio,
-                            7.0,
-                            if ready {
-                                UiPalette::ACCENT_GREEN
-                            } else {
-                                UiPalette::ACCENT_GOLD
-                            },
-                            UiPalette::PANEL_HEADER,
-                        );
-                    });
-                }
-            }
-        },
-    );
-
-    let on_field = snap.and_then(|s| s.field_id).is_some();
-    shop_section(parent, "Planter Shop", |sec| {
-        for p in &catalog.planters.planters {
-            let owned_cnt = get_planter_owned_count(catalog, save, p.id);
-            let planted = is_planter_planted(save, p.id);
-            let tickets_need = p.cost_tickets.unwrap_or(0.0);
-            let can_afford_ing = p.ingredients.as_ref().is_none_or(|m| {
-                m.iter()
-                    .all(|(&id, &req)| get_item_count(catalog, save, id) >= req as u64)
-            });
-            let can_buy = save.honey >= p.cost_honey
-                && save.tickets >= tickets_need
-                && can_afford_ing
-                && (p.consumable || (owned_cnt == 0 && !planted));
-            let can_plant = on_field
-                && owned_cnt > 0
-                && !planted
-                && active_planters.len() < catalog.planters.max_active_planters;
-            sec.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    padding: UiRect::all(Val::Px(8.0)),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    flex_wrap: FlexWrap::Wrap,
-                    row_gap: Val::Px(6.0),
-                    border: UiRect::all(Val::Px(1.5)),
-                    border_radius: BorderRadius::all(Val::Px(8.0)),
-                    ..default()
-                },
-                BackgroundColor(UiPalette::PANEL_SUBTLE),
-                BorderColor::all(UiPalette::BORDER_WOOD),
-            ))
-            .with_children(|row| {
-                row.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(2.0),
-                    max_width: Val::Px(400.0),
-                    ..default()
-                })
-                .with_children(|info| {
-                    spawn_label(
-                        info,
-                        format!(
-                            "{} (Owned: {} | Nectar x{:.1})",
-                            ascii_text(&p.name),
-                            owned_cnt,
-                            p.nectar_mult
-                        ),
-                        12.5,
-                        parse_theme_color_or(&p.accent_color, UiPalette::ACCENT_GOLD),
-                    );
-                    spawn_label(info, ascii_text(&p.description), 11.0, UiPalette::TEXT_MUTED);
-                });
-                row.spawn(Node {
-                    column_gap: Val::Px(6.0),
-                    ..default()
-                })
-                .with_children(|btns| {
-                    let cost_txt = if tickets_need > 0.0 {
-                        format!("Buy {} T", format_ascii_num(tickets_need))
-                    } else {
-                        format!("Buy {} H", format_ascii_num(p.cost_honey))
-                    };
-                    spawn_action_button(
-                        btns,
-                        UiAction::BuyPlanter(p.id),
-                        cost_txt,
-                        if can_buy {
-                            BtnVariant::Buy
-                        } else {
-                            BtnVariant::Disabled
-                        },
-                        11.5,
-                        9.0,
-                        5.0,
-                    );
-                    if owned_cnt > 0 {
-                        spawn_action_button(
-                            btns,
-                            UiAction::PlantPlanter(p.id),
-                            if planted { "Planted" } else { "Plant Here" },
-                            if can_plant {
-                                BtnVariant::Primary
-                            } else {
-                                BtnVariant::Disabled
-                            },
-                            11.5,
-                            9.0,
-                            5.0,
-                        );
-                    }
-                });
-            });
         }
     });
 }

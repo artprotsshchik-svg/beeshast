@@ -12,35 +12,22 @@ use crate::logic::{
     add_direct_honey, add_inventory_item, add_sticker, apply_boss_defeat_rewards,
     compute_boss_strike_damage, compute_lead_aim_target, get_boss_dynamic_level, get_boss_phase,
     get_gifted_bonuses, get_mob_level, get_scaled_boss_max_hp, get_scaled_mob_stats,
-    get_total_defense_and_hp_bonuses, is_field_gate_open, pick_rogue_field,
+    get_total_defense_and_hp_bonuses, is_field_gate_open,
     roll_boss_amulet_drop, roll_sticker_drop, StickerDropSource,
 };
 use crate::math::js_round;
 use crate::types::{
     BossAmuletDropOffer, BossDef, BossKind, BossSpawnMode, EntityAttackStyle, FieldId, GamePhase,
-    GameSaveState, HudRogueHint, HudRogueKind, ItemId, MobKind,
+    GameSaveState, ItemId, MobKind,
 };
 
 use super::ctx::{EngineRuntimeContext, SimSound};
 use super::entities::{
-    BossEntity, CombatAiState, FieldStingerEntity, MobEntity, MobPatternKind, TelegraphShape,
+    BossEntity, CombatAiState, MobEntity, MobPatternKind, TelegraphShape,
     TelegraphStrike,
 };
 
 const TELEGRAPH_POOL_SIZE: usize = 12;
-
-const ROGUE_STINGER_PREFERRED_FIELDS: [FieldId; 7] = [
-    FieldId::Spider,
-    FieldId::Clover,
-    FieldId::Cactus,
-    FieldId::Rose,
-    FieldId::Pumpkin,
-    FieldId::PineTree,
-    FieldId::MountainTop,
-];
-
-/// Снимок подсказки о бродячем шипе или активной Злой пчеле (`RogueHintSnapshot`).
-pub type RogueHintSnapshot = HudRogueHint;
 
 #[derive(Debug, Clone, Copy, Default)]
 struct TelegraphOpts {
@@ -50,19 +37,16 @@ struct TelegraphOpts {
     width: Option<f64>,
 }
 
-/// Управляет полевыми мобами, боссами, шипами Злой пчелы, телеграфами атак и уроном по игроку.
+/// Управляет полевыми мобами, боссами, телеграфами атак и уроном по игроку.
 #[derive(Debug, Clone)]
 pub struct MobBossController {
     pub mobs: Vec<MobEntity>,
     pub bosses: Vec<BossEntity>,
-    pub stingers: Vec<FieldStingerEntity>,
     pub telegraphs: Vec<TelegraphStrike>,
     pub player_hp: f64,
     pub player_invuln: f64,
 
     telegraph_cursor: usize,
-    next_stinger_timer: f64,
-    stinger_id_seq: u64,
     prev_player_x: f64,
     prev_player_y: f64,
     player_vel_x: f64,
@@ -75,13 +59,10 @@ impl Default for MobBossController {
         Self {
             mobs: Vec::new(),
             bosses: Vec::new(),
-            stingers: Vec::new(),
             telegraphs: Vec::new(),
             player_hp: 100.0,
             player_invuln: 0.0,
             telegraph_cursor: 0,
-            next_stinger_timer: 14.0,
-            stinger_id_seq: 1,
             prev_player_x: 0.0,
             prev_player_y: 0.0,
             player_vel_x: 0.0,
@@ -149,29 +130,6 @@ fn trigger_boss_special_in(
         compute_boss_strike_damage(def.damage, phase, def.phase2_mult.unwrap_or(1.3));
     let dur_base = if phase == 2 { 0.85 } else { 1.05 };
     let style = def.attack_style.unwrap_or(EntityAttackStyle::ShockRing);
-
-    if style == EntityAttackStyle::StingerFan {
-        let count = if phase == 2 { 3 } else { 2 };
-        for i in 0..count {
-            let offset_angle = ((i as f64) / (count as f64)) * PI * 2.0 + boss.bob_phase * 0.3;
-            let dist = if i == 0 { 18.0 } else { 88.0 };
-            spawn_telegraph_in(
-                telegraphs,
-                telegraph_cursor,
-                aim_x + offset_angle.cos() * dist,
-                aim_y + offset_angle.sin() * dist,
-                82.0,
-                dur_base + (i as f64) * 0.12,
-                strike_dmg,
-                &def.accent_color,
-                false,
-                0.0,
-                &def.name,
-                None,
-            );
-        }
-        return;
-    }
 
     if style == EntityAttackStyle::MeteorSlam {
         let drops = if boss.kind == BossKind::CoconutCrab {
@@ -386,9 +344,6 @@ impl MobBossController {
             }
         }
 
-        self.stingers.clear();
-        self.next_stinger_timer = 14.0;
-
         let mob_spawn_count = ctx.catalog().entities.field_mob_spawns.len();
         self.mobs = Vec::with_capacity(mob_spawn_count);
         for i in 0..mob_spawn_count {
@@ -522,120 +477,6 @@ impl MobBossController {
         nearest_alive_boss
     }
 
-    pub fn get_rogue_hint(&self, catalog: &GameCatalog) -> Option<RogueHintSnapshot> {
-        if let Some(vicious) = self
-            .bosses
-            .iter()
-            .find(|b| b.kind == BossKind::ViciousBee)
-        {
-            if vicious.active && vicious.hp > 0.0 {
-                if let Some(field_id) = vicious.field_id {
-                    if let Some(field) = catalog.field_by_id.get(&field_id) {
-                        return Some(RogueHintSnapshot {
-                            kind: HudRogueKind::ViciousBee,
-                            field_id,
-                            label: format!("Злая пчела: {}", field.short_name),
-                        });
-                    }
-                }
-            }
-        }
-        if let Some(st) = self.stingers.first() {
-            if let Some(field) = catalog.field_by_id.get(&st.field_id) {
-                return Some(RogueHintSnapshot {
-                    kind: HudRogueKind::Stinger,
-                    field_id: st.field_id,
-                    label: format!("Шип на поле: {}", field.short_name),
-                });
-            }
-        }
-        None
-    }
-
-    pub fn check_stinger_interact(
-        &mut self,
-        x: f64,
-        y: f64,
-        range: f64,
-        save: &GameSaveState,
-        ctx: &mut dyn EngineRuntimeContext,
-    ) -> bool {
-        for i in 0..self.stingers.len() {
-            if (self.stingers[i].x - x).hypot(self.stingers[i].y - y) <= range + 16.0 {
-                let st = self.stingers.remove(i);
-                self.awaken_vicious_bee(&st, save, ctx);
-                return true;
-            }
-        }
-        false
-    }
-
-    fn awaken_vicious_bee(
-        &mut self,
-        st: &FieldStingerEntity,
-        save: &GameSaveState,
-        ctx: &mut dyn EngineRuntimeContext,
-    ) {
-        let Some(boss_idx) = self
-            .bosses
-            .iter()
-            .position(|b| b.kind == BossKind::ViciousBee)
-        else {
-            return;
-        };
-        let (lvl, max_hp, def_name, def_accent_color, field_name) = {
-            let cat = ctx.catalog();
-            let Some(def) = cat.boss_by_id.get(&BossKind::ViciousBee) else {
-                return;
-            };
-            let lvl = get_boss_dynamic_level(cat, save, BossKind::ViciousBee, 1.0);
-            let max_hp = get_scaled_boss_max_hp(def.base_hp, lvl);
-            let field_name = cat
-                .field_by_id
-                .get(&st.field_id)
-                .map(|f| f.name.clone())
-                .unwrap_or_default();
-            (
-                lvl,
-                max_hp,
-                def.name.clone(),
-                def.accent_color.clone(),
-                field_name,
-            )
-        };
-
-        let boss = &mut self.bosses[boss_idx];
-        boss.active = true;
-        boss.field_id = Some(st.field_id);
-        boss.home_x = st.x;
-        boss.home_y = st.y;
-        boss.x = st.x;
-        boss.y = st.y;
-        boss.level = lvl;
-        boss.max_hp = max_hp;
-        boss.hp = max_hp;
-        boss.phase = 1;
-        boss.attack_timer = 0.6;
-        boss.special_timer = 1.6;
-        boss.respawn_timer = 0.0;
-        boss.despawn_timer = 90.0;
-        boss.hit_flash = 0.0;
-        boss.ai_state = Some(CombatAiState::Chase);
-        boss.windup_timer = Some(0.0);
-        boss.recover_timer = Some(0.0);
-        boss.dash_timer = Some(0.0);
-
-        ctx.play_sound(SimSound::GateOpen);
-        ctx.spawn_shockwave(st.x, st.y, 145.0, &def_accent_color);
-        ctx.spawn_particles(st.x, st.y - 10.0, &def_accent_color, 10, 175.0);
-        ctx.show_banner(
-            &format!("{def_name} (Ур. {lvl})!"),
-            Some(&format!("Пробудилась на поле: {field_name}")),
-            &def_accent_color,
-            Some(3.0),
-        );
-    }
-
     pub fn update(&mut self, dt: f64, save: &GameSaveState, ctx: &mut dyn EngineRuntimeContext) {
         let max_hp = ctx.get_max_player_hp(save);
         self.player_invuln = (self.player_invuln - dt).max(0.0);
@@ -656,52 +497,6 @@ impl MobBossController {
         }
         self.prev_player_x = pos.x;
         self.prev_player_y = pos.y;
-
-        // Update field stingers & check touch-to-awaken
-        for i in (0..self.stingers.len()).rev() {
-            self.stingers[i].life -= dt;
-            if self.stingers[i].life <= 0.0 {
-                self.stingers.remove(i);
-                continue;
-            }
-            if (pos.x - self.stingers[i].x).hypot(pos.y - self.stingers[i].y) <= 42.0 {
-                let st = self.stingers.remove(i);
-                self.awaken_vicious_bee(&st, save, ctx);
-            }
-        }
-
-        // Spawn rogue stinger for Vicious Bee
-        let vicious_inactive = self
-            .bosses
-            .iter()
-            .any(|b| b.kind == BossKind::ViciousBee && !b.active);
-        if vicious_inactive && self.stingers.is_empty() {
-            self.next_stinger_timer -= dt;
-            if self.next_stinger_timer <= 0.0 {
-                self.next_stinger_timer = 38.0;
-                let r_field = ctx.random_f64();
-                let r_x = ctx.random_f64();
-                let r_y = ctx.random_f64();
-                let r_pulse = ctx.random_f64();
-                if let Ok(target_field) =
-                    pick_rogue_field(ctx.catalog(), save, &ROGUE_STINGER_PREFERRED_FIELDS, r_field)
-                {
-                    let sx = target_field.cx + (r_x - 0.5) * target_field.half_w * 1.1;
-                    let sy = target_field.cy + (r_y - 0.5) * target_field.half_h * 1.1;
-                    let id = self.stinger_id_seq;
-                    self.stinger_id_seq += 1;
-                    self.stingers.push(FieldStingerEntity {
-                        id,
-                        field_id: target_field.id,
-                        x: sx,
-                        y: sy,
-                        life: 75.0,
-                        max_life: 75.0,
-                        pulse: r_pulse * PI * 2.0,
-                    });
-                }
-            }
-        }
 
         // Update telegraphed area strikes
         let world_half_size = ctx.catalog().constants.world_half_size;
@@ -1358,9 +1153,7 @@ impl MobBossController {
                         ty,
                     );
                     let boss = &mut self.bosses[i];
-                    if style == EntityAttackStyle::Charge
-                        || style == EntityAttackStyle::StingerFan
-                    {
+                    if style == EntityAttackStyle::Charge {
                         let dx = tx - boss.x;
                         let dy = ty - boss.y;
                         let d = dx.hypot(dy);
@@ -1966,9 +1759,6 @@ mod tests {
             _cell_pos: WorldPoint,
         ) {
         }
-        fn try_awaken_stinger_near(&mut self, _x: f64, _y: f64, _range: f64) -> bool {
-            false
-        }
         fn on_field_pollen_gathered(&mut self, _field_id: FieldId, _amount: f64) {}
         fn get_world_combat_targets(&self) -> Vec<WorldCombatTarget> {
             Vec::new()
@@ -1987,7 +1777,7 @@ mod tests {
     }
 
     #[test]
-    fn mobs_init_spawns_mobs_bosses_and_awakens_vicious_bee_on_stinger_interact() {
+    fn mobs_init_spawns_mobs_and_bosses() {
         let mut ctx = TestMobCtx::new(42);
         let save = ctx.save.clone();
         let mut ctrl = MobBossController::new();
@@ -1996,38 +1786,7 @@ mod tests {
         assert_eq!(ctrl.mobs.len(), ctx.cat.entities.field_mob_spawns.len());
         assert_eq!(ctrl.bosses.len(), ctx.cat.entities.bosses.len());
         assert_eq!(ctrl.telegraphs.len(), TELEGRAPH_POOL_SIZE);
-
-        let vicious_before = ctrl
-            .bosses
-            .iter()
-            .find(|b| b.kind == BossKind::ViciousBee)
-            .expect("vicious bee");
-        assert!(!vicious_before.active);
-
-        ctrl.stingers.push(FieldStingerEntity {
-            id: 99,
-            field_id: FieldId::Clover,
-            x: 200.0,
-            y: 300.0,
-            life: 60.0,
-            max_life: 60.0,
-            pulse: 0.0,
-        });
-        assert!(ctrl.get_rogue_hint(ctx.cat).is_some());
-
-        let awakened = ctrl.check_stinger_interact(210.0, 300.0, 40.0, &save, &mut ctx);
-        assert!(awakened);
-        assert!(ctrl.stingers.is_empty());
-
-        let vicious_after = ctrl
-            .bosses
-            .iter()
-            .find(|b| b.kind == BossKind::ViciousBee)
-            .expect("vicious bee");
-        assert!(vicious_after.active);
-        assert_eq!(vicious_after.field_id, Some(FieldId::Clover));
-        let hint = ctrl.get_rogue_hint(ctx.cat).expect("vicious hint");
-        assert_eq!(hint.kind, HudRogueKind::ViciousBee);
+        assert!(ctrl.bosses.iter().all(|b| b.active && b.hp > 0.0));
     }
 
     #[test]

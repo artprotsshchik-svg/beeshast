@@ -1,5 +1,3 @@
-import React from 'react';
-
 export default function App() {
   return (
     <main className="min-h-screen w-full flex items-center justify-center p-6 bg-[#162419] text-[#FFF4D6]">

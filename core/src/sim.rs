@@ -10,22 +10,21 @@ use rand_chacha::ChaCha8Rng;
 use crate::catalog::GameCatalog;
 use crate::error::CoreResult;
 use crate::logic::{
-    advance_planters, apply_buff_stack, buy_and_hatch_egg, buy_hive_slot, buy_or_equip_backpack,
+    apply_buff_stack, buy_and_hatch_egg, buy_hive_slot, buy_or_equip_backpack,
     buy_or_equip_belt, buy_or_equip_boots, buy_or_equip_guard, buy_or_equip_mask,
-    buy_or_equip_sprinkler, buy_or_equip_tool, buy_planter, buy_treats_pack, claim_badge_reward,
+    buy_or_equip_sprinkler, buy_or_equip_tool, buy_treats_pack, claim_badge_reward,
     claim_meta_milestone, compute_tool_swing_power, create_initial_active_buffs,
-    create_initial_save_state, decay_nectars, feed_bee_treats, get_active_buff_stacks,
+    create_initial_save_state, feed_bee_treats, get_active_buff_stacks,
     get_backpack_capacity, get_badge_views, get_bee_flower_color_multiplier,
     get_bee_power_multiplier, get_conversion_multiplier, get_convert_rate_per_sec,
     get_crit_stats, get_egg_price, get_gather_coefficient, get_gifted_bonuses,
-    get_hive_slot_cost, get_instant_conversion_ratio, get_item_count, get_meta_milestone_views,
-    get_player_stat_summary, harvest_planter, is_field_unlocked, is_planter_planted,
-    parse_planter_id, plant_planter, sync_unlocked_badges,
+    get_hive_slot_cost, get_instant_conversion_ratio, get_meta_milestone_views,
+    get_player_stat_summary, is_field_unlocked, sync_unlocked_badges,
 };
 use crate::math::js_round;
 use crate::types::{
     AbilityKind, ActiveBuffs, BackpackId, BeltId, BootsId, BuffId, EggId, FieldDef, FieldId,
-    GameSaveState, GuardId, ItemId, MaskId, PlanterId, PollenByColor, PollenColor, SprinklerId,
+    GameSaveState, GuardId, ItemId, MaskId, PollenByColor, PollenColor, SprinklerId,
     ToolDef, ToolId, ToolZoneShape,
 };
 
@@ -126,11 +125,9 @@ fn ability_kind_to_buff_id(kind: AbilityKind) -> Option<BuffId> {
         AbilityKind::Bomb
         | AbilityKind::TabbyLove
         | AbilityKind::Beamstorm
-        | AbilityKind::Impale
         | AbilityKind::GumdropBarrage
         | AbilityKind::RedPulse
         | AbilityKind::BluePulse
-        | AbilityKind::Tornado
         | AbilityKind::FestiveGift
         | AbilityKind::MindHack => None,
     }
@@ -258,8 +255,7 @@ pub fn estimate_field_economy(
         .sprinkler_id
         .and_then(|id| catalog.sprinkler_by_id.get(&id));
     let gifted = get_gifted_bonuses(&state.bees);
-    // TS-QUIRK: sim.ts вызывает getPlayerStatSummary(state, buffs, nowSec, field.id) без nowMs,
-    // при отсутствии активных ветров Wind Shrine `now_ms = 0` даёт идентичный результат.
+    // TS-QUIRK: sim.ts вызывает getPlayerStatSummary(state, buffs, nowSec, field.id) без nowMs.
     let summary = get_player_stat_summary(catalog, state, Some(buffs), now_sec, Some(field.id), 0);
     let crit = get_crit_stats(catalog, Some(buffs), &state.bees, now_sec, Some(state));
     let avg_crit_mult = 1.0 + crit.crit_chance * (crit.crit_multiplier - 1.0);
@@ -522,7 +518,6 @@ enum CandidateKind {
         amount: u64,
         cost: f64,
     },
-    PlanterPlastic,
 }
 
 #[derive(Debug, Clone)]
@@ -572,22 +567,6 @@ impl CandidateAction {
                     return Ok(state.clone());
                 }
                 Ok(feed_bee_treats(catalog, &bought.state, bee_uid, *amount).state)
-            }
-            CandidateKind::PlanterPlastic => {
-                let bought = buy_planter(catalog, state, PlanterId::Plastic);
-                if !bought.ok {
-                    return Ok(state.clone());
-                }
-                Ok(plant_planter(
-                    catalog,
-                    &bought.state,
-                    PlanterId::Plastic,
-                    FieldId::BlueFlower,
-                    1000,
-                    None,
-                    None,
-                )
-                .state)
             }
         }
     }
@@ -772,21 +751,6 @@ fn build_candidates(
                     amount: treat_amount,
                     cost: treat_cost,
                 },
-            });
-        }
-    }
-
-    // 7. Reusable plastic planter for steady nectar
-    if state.bees.len() >= 4
-        && !is_planter_planted(state, PlanterId::Plastic)
-        && get_item_count(catalog, state, ItemId::PlanterPlastic) == 0
-    {
-        if let Some(def) = catalog.planter_by_id.get(&PlanterId::Plastic) {
-            list.push(CandidateAction {
-                label: format!("Плантатор: {}", def.name),
-                cost: def.cost_honey,
-                gate_priority: false,
-                kind: CandidateKind::PlanterPlastic,
             });
         }
     }
@@ -1084,26 +1048,6 @@ pub fn run_economy_simulation(
             state.stats.total_pollen += pollen_earned;
             state.stats.pollen_by_color = add_stats_pollen(&state, pollen_earned, &cur_est.field);
 
-            state = decay_nectars(catalog, &state, wait_sec);
-            state = advance_planters(catalog, &state, wait_sec);
-            let snapshot_planters = state.planters.clone().unwrap_or_default();
-            for p in &snapshot_planters {
-                if p.progress_sec >= p.duration_sec {
-                    let harv = harvest_planter(catalog, &state, p.slot, rng.next_f64());
-                    if let (true, Some(planter_id)) = (harv.ok, parse_planter_id(&p.planter_id)) {
-                        state = plant_planter(
-                            catalog,
-                            &harv.state,
-                            planter_id,
-                            cur_est.field.id,
-                            sim_ms,
-                            None,
-                            None,
-                        )
-                        .state;
-                    }
-                }
-            }
             t_sec += wait_sec;
             sim_ms += js_round(wait_sec * 1000.0) as u64;
         }

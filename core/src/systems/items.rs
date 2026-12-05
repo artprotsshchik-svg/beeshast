@@ -1109,7 +1109,6 @@ mod tests {
             cogs: None,
             robo_challenge: None,
             stickers: None,
-            wind_shrine: None,
             stats: GameStats {
                 total_pollen: 0.0,
                 pollen_by_color: PollenByColor::default(),
@@ -1325,8 +1324,6 @@ mod tests {
                 xp: None,
                 hive_slot: Some(1),
                 gifted: Some(true),
-                mutation: None,
-                radioactive: None,
             },
             OwnedBee {
                 uid: "g3".to_string(),
@@ -1335,8 +1332,6 @@ mod tests {
                 xp: None,
                 hive_slot: Some(2),
                 gifted: Some(true),
-                mutation: None,
-                radioactive: None,
             },
             OwnedBee {
                 uid: "b4".to_string(),
@@ -1345,8 +1340,6 @@ mod tests {
                 xp: None,
                 hive_slot: Some(3),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             },
             OwnedBee {
                 uid: "b5".to_string(),
@@ -1355,8 +1348,6 @@ mod tests {
                 xp: None,
                 hive_slot: Some(4),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             },
         ];
 

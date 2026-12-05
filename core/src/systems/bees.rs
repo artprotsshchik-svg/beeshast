@@ -126,11 +126,9 @@ pub fn bee_species_id_as_str(id: BeeSpeciesId) -> &'static str {
         BeeSpeciesId::Tadpole => "tadpole",
         BeeSpeciesId::Tabby => "tabby",
         BeeSpeciesId::Photon => "photon",
-        BeeSpeciesId::Vicious => "vicious",
         BeeSpeciesId::Gummy => "gummy",
         BeeSpeciesId::Crimson => "crimson",
         BeeSpeciesId::Cobalt => "cobalt",
-        BeeSpeciesId::Windy => "windy",
         BeeSpeciesId::Festive => "festive",
         BeeSpeciesId::Digital => "digital",
     }
@@ -193,10 +191,6 @@ pub fn get_gifted_bonuses(bees: &[OwnedBee]) -> GiftedBonuses {
             }
             BeeSpeciesId::Tabby => summary.crit_power_bonus += 0.5,
             BeeSpeciesId::Photon => summary.instant_convert_bonus += 0.05,
-            BeeSpeciesId::Vicious => {
-                summary.bee_attack_bonus += 0.15;
-                summary.mob_respawn_bonus += 0.15;
-            }
             BeeSpeciesId::Gummy => {
                 summary.honey_per_pollen_bonus += 0.05;
                 summary.convert_rate_bonus += 0.1;
@@ -208,10 +202,6 @@ pub fn get_gifted_bonuses(bees: &[OwnedBee]) -> GiftedBonuses {
             BeeSpeciesId::Cobalt => {
                 summary.blue_pollen_bonus += 0.15;
                 summary.blue_instant_convert_bonus += 0.1;
-            }
-            BeeSpeciesId::Windy => {
-                summary.white_pollen_bonus += 0.15;
-                summary.white_instant_convert_bonus += 0.1;
             }
             BeeSpeciesId::Festive => {
                 summary.convert_rate_bonus += 0.15;
@@ -1542,14 +1532,11 @@ mod tests {
             field_booster_mult: None,
             hotbar_slots: None,
             blender_queue: None,
-            planters: Some(Vec::new()),
-            nectars: None,
             events: None,
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
             stickers: None,
-            wind_shrine: None,
             stats: GameStats {
                 total_pollen: 0.0,
                 pollen_by_color: PollenByColor::default(),
@@ -1814,8 +1801,6 @@ mod tests {
                     xp: None,
                     hive_slot: None,
                     gifted: Some(true),
-                    mutation: None,
-                    radioactive: None,
                 },
             ];
             let dup_bonuses = get_gifted_bonuses(&duplicate);
@@ -1834,8 +1819,6 @@ mod tests {
                 xp: None,
                 hive_slot: None,
                 gifted: Some(true),
-                mutation: None,
-                radioactive: None,
             })
             .collect();
         let full_bonuses = get_gifted_bonuses(&all18_gifted);
@@ -2049,8 +2032,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(0),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             },
             OwnedBee {
                 uid: "b-1".to_string(),
@@ -2059,8 +2040,6 @@ mod tests {
                 xp: Some(0.0),
                 hive_slot: Some(1),
                 gifted: None,
-                mutation: None,
-                radioactive: None,
             },
         ];
 

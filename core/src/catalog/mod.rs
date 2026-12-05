@@ -16,8 +16,8 @@ mod tests {
 
     use super::*;
     use crate::types::{
-        AbilityKind, AmuletKind, BeeSpeciesId, BossSpawnMode, DominantColor, MobKind, RarityTier,
-        StickerId, ToolId, ToolZoneShape,
+        AbilityKind, AmuletKind, BeeSpeciesId, DominantColor, MobKind, RarityTier, StickerId,
+        ToolId, ToolZoneShape,
     };
 
     #[test]
@@ -175,23 +175,17 @@ mod tests {
             assert!(cat.entities.mobs.contains_key(&sp.kind));
         }
 
-        assert_eq!(cat.entities.bosses.len(), 7);
+        assert_eq!(cat.entities.bosses.len(), 5);
         use crate::types::BossKind::*;
         for kind in [
             KingBeetle,
             TunnelGolem,
-            CommandoChick,
             StumpSnail,
             CoconutCrab,
             MondoChick,
-            ViciousBee,
         ] {
             assert!(cat.boss_by_id.contains_key(&kind));
         }
-        assert_eq!(
-            cat.boss_by_id[&ViciousBee].spawn_mode,
-            Some(BossSpawnMode::Stinger)
-        );
         assert_eq!(cat.boss_by_id[&CoconutCrab].required_bees, Some(25));
         assert_eq!(cat.boss_by_id[&MondoChick].required_bees, Some(35));
     }
@@ -278,8 +272,6 @@ mod tests {
         assert_eq!(c.world_half_size, 5400.0);
         assert_eq!(c.hive_plaza.cx, 0.0);
         assert_eq!(c.hive_plaza.cy, -120.0);
-        assert!(cat.wind_shrine.wind_shrine_pos.x.abs() <= c.world_half_size - 100.0);
-        assert!(cat.wind_shrine.wind_shrine_pos.y.abs() <= c.world_half_size - 100.0);
 
         for boss in &cat.entities.bosses {
             assert!(boss.x.abs() <= c.world_half_size - 100.0);

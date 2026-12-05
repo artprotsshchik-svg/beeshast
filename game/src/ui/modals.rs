@@ -1,14 +1,12 @@
-//! Модальные окна Bevy UI: вылупление яйца, блендер, Ветреное святилище, дроп амулета босса и Memory Match.
+//! Модальные окна Bevy UI: вылупление яйца, блендер, дроп амулета босса и Memory Match.
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Button as UiButton;
 use roymed_core::catalog::GameCatalog;
 use roymed_core::logic::{
-    can_craft_recipe, format_amulet_bonuses_summary, get_active_field_winds_list,
-    get_blender_speed_multiplier, get_blender_speedup_ticket_cost, get_item_count,
-    get_wind_shrine_cooldown_remaining_sec, get_wind_shrine_favor_title, get_windy_taming_chance,
-    has_windy_bee_unlocked_or_owned, is_blender_ready, is_wind_shrine_unlocked,
+    can_craft_recipe, format_amulet_bonuses_summary, get_blender_speed_multiplier,
+    get_blender_speedup_ticket_cost, get_item_count, is_blender_ready,
 };
 use roymed_core::types::{
     BossAmuletDropOffer, EggHatchResult, GameSaveState, HudSnapshot, ItemId, MemoryMatchCurrency,
@@ -18,9 +16,9 @@ use roymed_core::types::{
 use crate::theme::parse_theme_color_or;
 
 use super::common::{
-    amulet_kind_ascii, ascii_text, field_id_ascii, format_ascii_num, format_cooldown_ascii,
-    item_name_ascii, now_epoch_ms, spawn_action_button, spawn_badge, spawn_label,
-    spawn_progress_bar, BtnVariant, ButtonBaseBg, UiPalette,
+    amulet_kind_ascii, ascii_text, format_ascii_num, format_cooldown_ascii, item_name_ascii,
+    spawn_action_button, spawn_badge, spawn_label, spawn_progress_bar, BtnVariant, ButtonBaseBg,
+    UiPalette,
 };
 use super::{MemoryMatchSession, UiAction, UiScrollContainer};
 
@@ -487,7 +485,7 @@ pub fn spawn_blender_modal(
                 },
             ))
             .with_children(|list| {
-                for recipe in &catalog.planters.blender_recipes {
+                for recipe in &catalog.crafting.blender_recipes {
                     let out_name = item_name_ascii(catalog, recipe.output_item_id);
                     let owned_out = get_item_count(catalog, save, recipe.output_item_id);
                     let idle = save.blender_queue.is_none();
@@ -610,302 +608,6 @@ pub fn spawn_blender_modal(
                                 10.0,
                                 5.0,
                             );
-                        });
-                    });
-                }
-            });
-    });
-}
-
-/// Модальное окно Ветреного святилища (`WindShrineModal`).
-pub fn spawn_wind_shrine_modal(
-    root: &mut ChildSpawnerCommands,
-    catalog: &GameCatalog,
-    save: &GameSaveState,
-) {
-    let now_ms = now_epoch_ms();
-    let unlocked = is_wind_shrine_unlocked(catalog, save);
-    let favor = save.wind_shrine.as_ref().map(|w| w.favor).unwrap_or(0.0);
-    let donations = save
-        .wind_shrine
-        .as_ref()
-        .map(|w| w.total_donations)
-        .unwrap_or(0);
-    let vials = save
-        .wind_shrine
-        .as_ref()
-        .map(|w| w.cloud_vials_donated)
-        .unwrap_or(0);
-    let favor_title = get_wind_shrine_favor_title(catalog, favor);
-    let favor_col = parse_theme_color_or(favor_title.color, UiPalette::ACCENT_BLUE);
-    let cd_sec = get_wind_shrine_cooldown_remaining_sec(catalog, save, now_ms);
-    let has_windy = has_windy_bee_unlocked_or_owned(save);
-    let tame_chance = get_windy_taming_chance(catalog, save);
-    let winds = get_active_field_winds_list(catalog, Some(save), now_ms);
-
-    spawn_modal_shell(root, 720.0, 90.0, UiPalette::BORDER_BLUE, |modal| {
-        modal
-            .spawn(Node {
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|hdr| {
-                hdr.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(2.0),
-                    ..default()
-                })
-                .with_children(|title| {
-                    spawn_label(title, "WIND SHRINE", 18.0, UiPalette::ACCENT_BLUE);
-                    spawn_label(
-                        title,
-                        format!(
-                            "Spirit Rank: {} | Favor: {} | Donations: {} | Cloud Vials: {}",
-                            ascii_text(favor_title.title),
-                            format_ascii_num(favor),
-                            donations,
-                            vials
-                        ),
-                        12.0,
-                        favor_col,
-                    );
-                });
-                spawn_action_button(
-                    hdr,
-                    UiAction::CloseWindShrineModal,
-                    "Close [Esc]",
-                    BtnVariant::Ghost,
-                    12.0,
-                    12.0,
-                    6.0,
-                );
-            });
-
-        // Статус святилища и шанс Windy Bee
-        modal
-            .spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    padding: UiRect::all(Val::Px(10.0)),
-                    row_gap: Val::Px(6.0),
-                    border: UiRect::all(Val::Px(1.5)),
-                    border_radius: BorderRadius::all(Val::Px(8.0)),
-                    ..default()
-                },
-                BackgroundColor(UiPalette::CARD_INFO),
-                BorderColor::all(UiPalette::BORDER_BLUE),
-            ))
-            .with_children(|status| {
-                if !unlocked {
-                    spawn_label(
-                        status,
-                        format!(
-                            "Locked: requires {} bees in hive (you have {}).",
-                            catalog.wind_shrine.wind_shrine_required_bees,
-                            save.bees.len()
-                        ),
-                        12.5,
-                        UiPalette::ACCENT_RED,
-                    );
-                } else if cd_sec > 0.0 {
-                    spawn_label(
-                        status,
-                        format!("Shrine Cooldown: {} remaining.", format_cooldown_ascii(cd_sec)),
-                        12.5,
-                        UiPalette::ACCENT_GOLD,
-                    );
-                } else {
-                    spawn_label(
-                        status,
-                        "Ready for an offering! Donate items to summon Field Winds and earn Spirit Favor.",
-                        12.5,
-                        UiPalette::ACCENT_GREEN,
-                    );
-                }
-
-                let windy_txt = if has_windy {
-                    "Windy Bee: Already Tamed!".to_string()
-                } else {
-                    format!(
-                        "Windy Bee Taming Chance (with Cloud Vial): {:.1}%",
-                        tame_chance * 100.0
-                    )
-                };
-                spawn_label(
-                    status,
-                    windy_txt,
-                    12.0,
-                    if has_windy {
-                        UiPalette::ACCENT_GREEN
-                    } else {
-                        UiPalette::TEXT
-                    },
-                );
-
-                if !winds.is_empty() {
-                    let wind_str = winds
-                        .iter()
-                        .map(|w| {
-                            format!(
-                                "{} x{} (+{}% / {})",
-                                ascii_text(&w.field_name),
-                                w.stacks,
-                                format_ascii_num(w.pollen_bonus_pct),
-                                format_cooldown_ascii(w.remaining_sec)
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                        .join(" | ");
-                    spawn_label(
-                        status,
-                        format!("Active Winds: {wind_str}"),
-                        11.5,
-                        UiPalette::ACCENT_BLUE,
-                    );
-                }
-
-                if let Some(last) = save.wind_shrine.as_ref().and_then(|w| w.last_result.as_ref()) {
-                    let granted = last
-                        .winds_granted
-                        .iter()
-                        .map(|g| format!("{} x{}", field_id_ascii(g.field_id), g.stacks))
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    spawn_label(
-                        status,
-                        format!("Spirit: \"{}\"", ascii_text(&last.spirit_message)),
-                        11.5,
-                        UiPalette::ACCENT_GOLD,
-                    );
-                    if let Some(ref loot) = last.bonus_loot_label {
-                        spawn_label(
-                            status,
-                            format!(
-                                "Last Offering ({} x{}): {} | Winds: {}",
-                                item_name_ascii(catalog, last.item_id),
-                                last.amount,
-                                ascii_text(loot),
-                                granted
-                            ),
-                            11.0,
-                            UiPalette::TEXT_MUTED,
-                        );
-                    }
-                }
-            });
-
-        // Список пожертвований
-        modal
-            .spawn((
-                UiScrollContainer,
-                ScrollPosition::default(),
-                Node {
-                    width: Val::Percent(100.0),
-                    height: Val::Px(330.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(8.0),
-                    overflow: Overflow::scroll_y(),
-                    padding: UiRect::right(Val::Px(6.0)),
-                    ..default()
-                },
-            ))
-            .with_children(|list| {
-                for off in &catalog.wind_shrine.shrine_offerings {
-                    let owned = get_item_count(catalog, save, off.item_id);
-                    let max_amt = (owned.min(off.max_per_donation as u64)).max(1) as u32;
-                    let can_donate = unlocked && cd_sec <= 0.0 && owned >= 1;
-                    let can_multi = can_donate && owned > 1 && off.max_per_donation > 1;
-
-                    list.spawn((
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            padding: UiRect::all(Val::Px(10.0)),
-                            row_gap: Val::Px(5.0),
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(8.0)),
-                            ..default()
-                        },
-                        BackgroundColor(UiPalette::CARD_BG),
-                        BorderColor::all(if can_donate {
-                            UiPalette::BORDER_BLUE
-                        } else {
-                            UiPalette::BORDER_WOOD
-                        }),
-                    ))
-                    .with_children(|row| {
-                        row.spawn(Node {
-                            width: Val::Percent(100.0),
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            flex_wrap: FlexWrap::Wrap,
-                            ..default()
-                        })
-                        .with_children(|top| {
-                            spawn_label(
-                                top,
-                                format!(
-                                    "{} (Owned: {})",
-                                    item_name_ascii(catalog, off.item_id),
-                                    owned
-                                ),
-                                13.5,
-                                UiPalette::TEXT,
-                            );
-                            spawn_label(
-                                top,
-                                format!(
-                                    "Wind Tier {} | +{} Favor/ea (max {})",
-                                    off.wind_tier,
-                                    format_ascii_num(off.favor_per_unit),
-                                    off.max_per_donation
-                                ),
-                                11.5,
-                                UiPalette::ACCENT_BLUE,
-                            );
-                        });
-
-                        spawn_label(
-                            row,
-                            ascii_text(&off.note),
-                            11.5,
-                            UiPalette::TEXT_MUTED,
-                        );
-
-                        row.spawn(Node {
-                            column_gap: Val::Px(6.0),
-                            ..default()
-                        })
-                        .with_children(|btns| {
-                            spawn_action_button(
-                                btns,
-                                UiAction::DonateWindShrine(off.item_id, 1),
-                                "Donate x1",
-                                if can_donate {
-                                    BtnVariant::Info
-                                } else {
-                                    BtnVariant::Disabled
-                                },
-                                11.5,
-                                10.0,
-                                5.0,
-                            );
-                            if off.max_per_donation > 1 {
-                                spawn_action_button(
-                                    btns,
-                                    UiAction::DonateWindShrine(off.item_id, max_amt),
-                                    format!("Donate Max (x{max_amt})"),
-                                    if can_multi {
-                                        BtnVariant::Buy
-                                    } else {
-                                        BtnVariant::Disabled
-                                    },
-                                    11.5,
-                                    10.0,
-                                    5.0,
-                                );
-                            }
                         });
                     });
                 }

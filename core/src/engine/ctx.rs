@@ -114,7 +114,6 @@ pub enum SimEvent {
     NotifyBackpackFull,
     EmitHudSnapshot,
     HudUpdated(Box<HudSnapshot>),
-    OpenWindShrine,
     OpenBlender,
     SelectHiveBee {
         bee_uid: String,
@@ -135,7 +134,6 @@ pub enum WorldCombatTargetKind {
     AntMob(u64),
     StickTotem(u64),
     StickBug,
-    FieldStinger(u64),
 }
 
 /// Мировая боевая цель контроллеров ивентов (`WorldCombatTarget` из `EngineContext.ts`).
@@ -276,7 +274,6 @@ pub trait EngineRuntimeContext {
         pollen_amount: f64,
         cell_pos: WorldPoint,
     );
-    fn try_awaken_stinger_near(&mut self, x: f64, y: f64, range: f64) -> bool;
     fn on_field_pollen_gathered(&mut self, field_id: FieldId, amount: f64);
     fn get_world_combat_targets(&self) -> Vec<WorldCombatTarget>;
     fn apply_world_combat_target_damage(&mut self, kind: WorldCombatTargetKind, dmg: f64);

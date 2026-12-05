@@ -12,10 +12,8 @@ use crate::systems::buffs::get_active_buff_stacks;
 use crate::systems::crafting::is_blender_ready;
 use crate::systems::items::get_item_count;
 use crate::systems::meta::{get_claimable_meta_milestones_count, get_mastery_rank_summary};
-use crate::systems::planters::{get_nectar_bonuses, get_planter_field_bonus_mult};
 use crate::systems::robo_challenge::{get_digital_drive_bonuses, get_robo_active_run_bonuses};
 use crate::systems::stickers::get_sticker_stack_bonuses;
-use crate::systems::wind_shrine::get_field_wind_bonus;
 use crate::systems::world::get_unlocked_fields;
 use crate::types::{
     ActiveBuffs, BackpackDef, BackpackId, BeeSpeciesId, BeltId, BootsId, BuffId,
@@ -244,11 +242,10 @@ pub fn get_pollen_multiplier_breakdown(
     color: PollenColor,
     now_sec: f64,
     field_id: Option<FieldId>,
-    now_ms: u64,
+    _now_ms: u64,
 ) -> PollenMultiplierBreakdown {
     let bonuses = get_equipment_bonuses(catalog, state);
     let gifted = get_gifted_bonuses(state.map(|s| s.bees.as_slice()).unwrap_or(&[]));
-    let nectar = get_nectar_bonuses(catalog, state);
     let badge = get_badge_bonuses(catalog, state);
     let amulet = get_amulet_bonuses(catalog, state);
     let stickers = get_sticker_stack_bonuses(catalog, state);
@@ -285,7 +282,6 @@ pub fn get_pollen_multiplier_breakdown(
         gifted.blue_pollen_bonus,
         gifted.red_pollen_bonus,
     );
-    let nectar_bonus = pick_color(nectar.white_bonus, nectar.blue_bonus, nectar.red_bonus);
     let badge_bonus = pick_color(
         badge.white_pollen_bonus,
         badge.blue_pollen_bonus,
@@ -325,13 +321,6 @@ pub fn get_pollen_multiplier_breakdown(
         "Одарённые пчёлы".to_string(),
         gifted_bonus,
         "Улей",
-    );
-    push_color_part(
-        &mut color_parts,
-        "nectar_color",
-        "Нектары".to_string(),
-        nectar_bonus,
-        "Плантаторы",
     );
     push_color_part(
         &mut color_parts,
@@ -608,26 +597,6 @@ pub fn get_pollen_multiplier_breakdown(
                 });
             }
         }
-        let wind_bonus = get_field_wind_bonus(catalog, Some(state), Some(field_id), now_ms);
-        if wind_bonus.pollen_bonus > 0.0 {
-            field_parts.push(PollenMultiplierPart {
-                id: "wind_shrine".to_string(),
-                category: PollenMultiplierCategoryId::Field,
-                label: format!("Ветер святилища ×{}", wind_bonus.stacks),
-                bonus: wind_bonus.pollen_bonus,
-                source: "Святилище".to_string(),
-            });
-        }
-        let planter_mult = get_planter_field_bonus_mult(catalog, Some(state), field_id);
-        if planter_mult > 1.0 {
-            field_parts.push(PollenMultiplierPart {
-                id: "planter_field".to_string(),
-                category: PollenMultiplierCategoryId::Field,
-                label: "Плантатор на поле".to_string(),
-                bonus: planter_mult - 1.0,
-                source: "Плантатор".to_string(),
-            });
-        }
     }
 
     let mut all_parts =
@@ -732,11 +701,9 @@ pub fn get_swarm_attack_multiplier(
         + mastery.attack_bonus
         + if red_drive_stacks > 0 { 0.25 } else { 0.0 }
         + if glitched_drive_stacks > 0 { 0.25 } else { 0.0 };
-    let nectar_attack_mult = 1.0 + get_nectar_bonuses(catalog, state).attack_bonus;
     (if stinger_stacks > 0 { 1.5 } else { 1.0 })
         * (1.0 + gifted.bee_attack_bonus)
         * gear_mult
-        * nectar_attack_mult
 }
 
 /// Шанс и множитель критического удара игрока и роя (1:1 `getCritStats`).
@@ -1130,7 +1097,6 @@ pub fn get_gather_coefficient(catalog: &GameCatalog, state: &GameSaveState) -> f
     let tool_factor =
         1.0 + (tool_power - first_tool_power) * catalog.constants.tool_coeff_per_power;
     let gifted = get_gifted_bonuses(&state.bees);
-    let nectar = get_nectar_bonuses(catalog, Some(state));
     let badge = get_badge_bonuses(catalog, Some(state));
     let amulet = get_amulet_bonuses(catalog, Some(state));
     let stickers = get_sticker_stack_bonuses(catalog, Some(state));
@@ -1139,8 +1105,7 @@ pub fn get_gather_coefficient(catalog: &GameCatalog, state: &GameSaveState) -> f
     let mastery = get_mastery_rank_summary(catalog, Some(state))
         .map(|m| m.bonuses)
         .unwrap_or_default();
-    let gifted_swarm_bonus =
-        1.0 + gifted.swarm_unique_gather_bonus + gifted.pollen_bonus + nectar.gather_bonus;
+    let gifted_swarm_bonus = 1.0 + gifted.swarm_unique_gather_bonus + gifted.pollen_bonus;
     let gear_bonus = 1.0
         + get_equipment_bonuses(catalog, Some(state)).pollen_bonus
         + badge.pollen_bonus
@@ -1537,7 +1502,6 @@ pub fn get_convert_rate_per_sec(
     let swarm_synergy_bonus =
         1.0 + (state.bees.len() as f64) * catalog.constants.bee_convert_swarm_bonus_per_bee;
     let gifted = get_gifted_bonuses(&state.bees);
-    let nectar = get_nectar_bonuses(catalog, Some(state));
     let badge = get_badge_bonuses(catalog, Some(state));
     let amulet = get_amulet_bonuses(catalog, Some(state));
     let stickers = get_sticker_stack_bonuses(catalog, Some(state));
@@ -1546,7 +1510,7 @@ pub fn get_convert_rate_per_sec(
     let mastery = get_mastery_rank_summary(catalog, Some(state))
         .map(|m| m.bonuses)
         .unwrap_or_default();
-    let gifted_honey_bonus = 1.0 + gifted.convert_rate_bonus + nectar.convert_bonus;
+    let gifted_honey_bonus = 1.0 + gifted.convert_rate_bonus;
 
     let honey_mark_stacks = get_active_buff_stacks(buffs, BuffId::HoneyMark, now_sec);
     let seed_stacks = get_active_buff_stacks(buffs, BuffId::SeedBoost, now_sec);
@@ -1585,16 +1549,13 @@ pub fn get_instant_conversion_ratio(
     color: PollenColor,
     buffs: Option<&ActiveBuffs>,
     now_sec: f64,
-    field_id: Option<FieldId>,
-    now_ms: u64,
+    _field_id: Option<FieldId>,
+    _now_ms: u64,
 ) -> f64 {
     let gifted = get_gifted_bonuses(&state.bees);
     let amulet = get_amulet_bonuses(catalog, Some(state));
     let stickers = get_sticker_stack_bonuses(catalog, Some(state));
     let digital = get_digital_drive_bonuses(catalog, Some(state));
-    let wind_bonus = field_id
-        .map(|fid| get_field_wind_bonus(catalog, Some(state), Some(fid), now_ms).instant_convert_bonus)
-        .unwrap_or(0.0);
     let festive_stacks = get_active_buff_stacks(buffs, BuffId::FestiveBlessing, now_sec);
     let color_bonus = match color {
         PollenColor::White => gifted.white_instant_convert_bonus,
@@ -1607,7 +1568,6 @@ pub fn get_instant_conversion_ratio(
             + amulet.instant_convert_ratio
             + stickers.instant_convert_ratio
             + digital.instant_convert_ratio
-            + wind_bonus
             + if festive_stacks > 0 { 0.15 } else { 0.0 },
     )
 }
@@ -1843,13 +1803,6 @@ pub fn get_tab_badge_counts(catalog: &GameCatalog, state: &GameSaveState) -> Tab
             .filter(|g| !unlocked_guards.contains(&g.id) && state.honey >= g.cost)
             .count()) as u32;
 
-    let ready_planters = state
-        .planters
-        .as_deref()
-        .unwrap_or(&[])
-        .iter()
-        .filter(|p| p.duration_sec > 0.0 && p.progress_sec >= p.duration_sec)
-        .count() as u32;
     let ready_blender = if is_blender_ready(state.blender_queue.as_ref()) {
         1
     } else {
@@ -1880,7 +1833,6 @@ pub fn get_tab_badge_counts(catalog: &GameCatalog, state: &GameSaveState) -> Tab
             + affordable_backpacks
             + affordable_sprinklers
             + affordable_gear
-            + ready_planters
             + ready_blender,
         inventory: full_with_converter,
         map: new_locations,
@@ -1901,7 +1853,7 @@ mod tests {
     use crate::systems::items::{create_initial_consumable_items, create_initial_inventory};
     use crate::types::{
         AmuletKind, BeeSpeciesId, EquipmentSetId, EquippedAmuletEntry, FieldId, GameStats,
-        NectarKind, OwnedBee, PartialAmuletBonuses, PollenByColor,
+        OwnedBee, PartialAmuletBonuses, PollenByColor,
     };
 
     fn make_test_state() -> GameSaveState {
@@ -1950,14 +1902,11 @@ mod tests {
             field_booster_mult: None,
             hotbar_slots: None,
             blender_queue: None,
-            planters: Some(Vec::new()),
-            nectars: Some(BTreeMap::new()),
             events: None,
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
             stickers: None,
-            wind_shrine: None,
             stats: GameStats {
                 pollen_by_color: PollenByColor::default(),
                 ..GameStats::default()
@@ -2213,8 +2162,8 @@ mod tests {
     }
 
     #[test]
-    fn phase_5_equipment_set_bonuses_and_nectar_economy_multipliers() {
-        // Из `src/game/logic.test.ts` L1891-1896 и L1293-1298
+    fn phase_5_equipment_set_bonuses_economy_multipliers() {
+        // Из `src/game/logic.test.ts` L1891-1896
         let cat = global_catalog().expect("catalog");
         let mut s = make_test_state();
         s.honey = 500_000_000.0;
@@ -2233,33 +2182,6 @@ mod tests {
         let def_hp = get_total_defense_and_hp_bonuses(cat, Some(&s));
         assert!(def_hp.defense_bonus > 0.0 && def_hp.defense_bonus <= 0.72);
         assert_eq!(def_hp.max_hp_bonus, js_round(def_hp.defense_bonus * 120.0));
-
-        let base = make_test_state();
-        let mut nectar_state = make_test_state();
-        let mut nectars = BTreeMap::new();
-        nectars.insert(NectarKind::Comforting, cat.planters.nectar_cap_sec);
-        nectars.insert(NectarKind::Refreshing, 1800.0);
-        nectars.insert(NectarKind::Satisfying, cat.planters.nectar_cap_sec);
-        nectars.insert(NectarKind::Motivating, cat.planters.nectar_cap_sec);
-        nectars.insert(NectarKind::Invigorating, cat.planters.nectar_cap_sec);
-        nectar_state.nectars = Some(nectars);
-
-        assert!(
-            get_color_pollen_buff_multiplier(cat, None, PollenColor::Red, 0.0, Some(&nectar_state), None, 0)
-                > get_color_pollen_buff_multiplier(cat, None, PollenColor::Red, 0.0, Some(&base), None, 0)
-        );
-        assert!(
-            get_color_pollen_buff_multiplier(cat, None, PollenColor::Blue, 0.0, Some(&nectar_state), None, 0)
-                > get_color_pollen_buff_multiplier(cat, None, PollenColor::Blue, 0.0, Some(&base), None, 0)
-        );
-        assert!(
-            get_color_pollen_buff_multiplier(cat, None, PollenColor::White, 0.0, Some(&nectar_state), None, 0)
-                > get_color_pollen_buff_multiplier(cat, None, PollenColor::White, 0.0, Some(&base), None, 0)
-        );
-        assert!(
-            get_swarm_attack_multiplier(cat, None, &nectar_state.bees, 0.0, Some(&nectar_state))
-                > get_swarm_attack_multiplier(cat, None, &base.bees, 0.0, Some(&base))
-        );
     }
 
     #[test]
@@ -2351,10 +2273,6 @@ mod tests {
         buffs = apply_buff_stack(cat, &buffs, BuffId::RedDriveBoost, 109.0, None);
 
         let mut maxed_state = boosted_state.clone();
-        let mut nectars = BTreeMap::new();
-        nectars.insert(NectarKind::Invigorating, cat.planters.nectar_cap_sec);
-        nectars.insert(NectarKind::Motivating, cat.planters.nectar_cap_sec);
-        maxed_state.nectars = Some(nectars);
         let mut amulets = BTreeMap::new();
         amulets.insert(
             AmuletKind::Ant,

@@ -210,24 +210,6 @@
       "bytes": 13551
     },
     {
-      "fileName": "windShrine.json",
-      "keys": [
-        "WIND_SHRINE_POS",
-        "WIND_SHRINE_REQUIRED_BEES",
-        "WIND_SHRINE_COOLDOWN_SEC",
-        "FIELD_WIND_DURATION_SEC",
-        "FIELD_WIND_MAX_STACKS",
-        "FIELD_WIND_POLLEN_PER_STACK",
-        "FIELD_WIND_INSTANT_PER_STACK",
-        "WINDY_TAMING_GUARANTEED_FAVOR",
-        "WINDY_TAMING_GUARANTEED_VIALS",
-        "SHRINE_OFFERINGS",
-        "WIND_SHRINE_FAVOR_TITLES",
-        "WIND_SHRINE_SPIRIT_QUOTES"
-      ],
-      "bytes": 11345
-    },
-    {
       "fileName": "meta.json",
       "keys": [
         "MASTERY_RANKS",
@@ -267,7 +249,6 @@
     "badges.json:BADGE_BY_ID",
     "robo.json:ROBO_UPGRADE_BY_ID",
     "stickers.json:STICKER_BY_ID",
-    "windShrine.json:SHRINE_OFFERING_BY_ID",
     "meta.json:META_MILESTONE_BY_ID"
   ],
   "omittedFunctionKeys": [

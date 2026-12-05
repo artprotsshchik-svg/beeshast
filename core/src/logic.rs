@@ -17,5 +17,4 @@ pub use crate::systems::realtime::*;
 pub use crate::systems::robo_challenge::*;
 pub use crate::systems::save::*;
 pub use crate::systems::stickers::*;
-pub use crate::systems::wind_shrine::*;
 pub use crate::systems::world::*;

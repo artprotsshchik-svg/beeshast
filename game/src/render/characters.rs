@@ -394,7 +394,7 @@ fn build_player_chassis_mesh(
     mb.build()
 }
 
-/// Строит 3D-меш тела пчелы (`drawBeeBodyStatic` L1020–1354) со всеми аксессуарами для 27 видов!
+/// Строит 3D-меш тела пчелы (`drawBeeBodyStatic` L1020–1354) со всеми аксессуарами для 25 видов!
 /// В локальной системе пчелы: `+X` — мордочка (вперёд), `-X` — жало, `+Y` — верх.
 pub fn build_bee_body_mesh(species: &BeeSpecies, gifted: bool) -> Mesh {
     let mut mb = ColorMeshBuilder::new();
@@ -406,11 +406,10 @@ pub fn build_bee_body_mesh(species: &BeeSpecies, gifted: bool) -> Mesh {
 
     // 1) Жало сзади (-X)
     let stinger_col = match species.id {
-        BeeSpeciesId::Vicious => Color::srgb_u8(0xF4, 0x3F, 0x5E),
         BeeSpeciesId::Spicy => Color::srgb_u8(0xF9, 0x73, 0x16),
         _ => Color::srgb_u8(0x1E, 0x29, 0x3B),
     };
-    let stinger_tip = if species.id == BeeSpeciesId::Vicious { -20.5 * s } else { -17.5 * s };
+    let stinger_tip = -17.5 * s;
     mb.push_box(Vec3::new((stinger_tip - 13.0 * s) * 0.5, 0.0, 0.0), Vec3::new((stinger_tip + 13.0 * s).abs(), 3.6 * s, 3.6 * s), stinger_col);
 
     // 2) Плащи у Crimson / Cobalt
@@ -491,8 +490,6 @@ pub fn build_bee_body_mesh(species: &BeeSpecies, gifted: bool) -> Mesh {
         _ => {
             let eye_col = if matches!(species.id, BeeSpeciesId::Spicy | BeeSpeciesId::Photon) {
                 THEME.characters.bee_spicy_eyes
-            } else if species.id == BeeSpeciesId::Vicious {
-                Color::srgb_u8(0x38, 0xBD, 0xF8)
             } else {
                 INK_DARK
             };
@@ -557,15 +554,6 @@ pub fn build_bee_body_mesh(species: &BeeSpecies, gifted: bool) -> Mesh {
         BeeSpeciesId::Gummy => {
             mb.push_oriented_ellipsoid(Vec3::new(6.5 * s, 11.2 * s, -4.5 * s), Vec3::splat(3.4 * s), 0.0, 0.0, 0.0, 2, 6, Color::srgb_u8(0xF4, 0x72, 0xB6));
             mb.push_oriented_ellipsoid(Vec3::new(6.5 * s, 11.2 * s, 4.5 * s), Vec3::splat(3.4 * s), 0.0, 0.0, 0.0, 2, 6, Color::srgb_u8(0x2D, 0xD4, 0xBF));
-        }
-        BeeSpeciesId::Vicious => {
-            for ox in [3.5 * s, 9.5 * s] {
-                mb.push_tapered_cylinder(Vec2::new(ox, 0.0), 9.5 * s, 17.5 * s, 3.0 * s, 0.4 * s, 5, THEME.characters.vicious_spike, true);
-            }
-        }
-        BeeSpeciesId::Windy => {
-            mb.push_oriented_ellipsoid(Vec3::new(3.0 * s, 11.2 * s, 0.0), Vec3::splat(3.8 * s), 0.0, 0.0, 0.0, 2, 8, Color::WHITE);
-            mb.push_oriented_ellipsoid(Vec3::new(8.0 * s, 11.6 * s, 0.0), Vec3::splat(3.4 * s), 0.0, 0.0, 0.0, 2, 8, Color::srgb_u8(0xE0, 0xF2, 0xFE));
         }
         BeeSpeciesId::Festive => {
             mb.push_tapered_cylinder(Vec2::new(6.5 * s, 0.0), 9.5 * s, 19.5 * s, 6.2 * s, 0.6 * s, 8, Color::srgb_u8(0xDC, 0x26, 0x26), true);
@@ -762,7 +750,7 @@ pub fn build_mob_mesh(kind: MobKind, fill_body: Color) -> Mesh {
     mb.build()
 }
 
-/// Строит 3D-меш босса (все 7 `BossKind` + Phase 2 цветовые акценты + hit_flash).
+/// Строит 3D-меш босса (все 5 `BossKind` + Phase 2 цветовые акценты + hit_flash).
 pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_flash: bool) -> Mesh {
     let mut mb = ColorMeshBuilder::new();
     let s = SIM_TO_WORLD * 1.16;
@@ -802,18 +790,13 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
                 mb.push_oriented_ellipsoid(Vec3::new(sx, 50.0 * s, 10.0 * s), Vec3::splat(3.8 * s), 0.0, 0.0, 0.0, 2, 6, Color::WHITE);
             }
         }
-        BossKind::CommandoChick | BossKind::MondoChick => {
-            let sz = if kind == BossKind::MondoChick { 1.24 } else { 0.98 };
-            let c = s * sz;
+        BossKind::MondoChick => {
+            let c = s * 1.24;
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 24.0 * c, 0.0), Vec3::new(30.0 * c, 27.0 * c, 26.0 * c), 0.0, 0.0, 0.0, 4, 14, body_fill);
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 51.0 * c, 0.0), Vec3::splat(22.5 * c), 0.0, 0.0, 0.0, 4, 14, body_fill);
             mb.push_oriented_ellipsoid(Vec3::new(-29.0 * c, 24.0 * c, 0.0), Vec3::new(9.5 * c, 15.0 * c, 10.0 * c), 0.0, 0.0, 0.35, 3, 10, accent);
             mb.push_oriented_ellipsoid(Vec3::new(29.0 * c, 24.0 * c, 0.0), Vec3::new(9.5 * c, 15.0 * c, 10.0 * c), 0.0, 0.0, -0.35, 3, 10, accent);
-            if kind == BossKind::CommandoChick {
-                mb.push_oriented_ellipsoid(Vec3::new(0.0, 62.0 * c, 0.0), Vec3::new(23.5 * c, 14.0 * c, 23.5 * c), 0.0, 0.0, 0.0, 3, 12, THEME.characters.chick_helmet);
-            } else {
-                mb.push_tapered_cylinder(Vec2::ZERO, 68.0 * c, 82.0 * c, 15.0 * c, 17.0 * c, 6, THEME.characters.mondo_crown, true);
-            }
+            mb.push_tapered_cylinder(Vec2::ZERO, 68.0 * c, 82.0 * c, 15.0 * c, 17.0 * c, 6, THEME.characters.mondo_crown, true);
             mb.push_tapered_cylinder(Vec2::new(0.0, 23.0 * c), 44.0 * c, 51.0 * c, 7.0 * c, 1.0 * s, 4, THEME.characters.chick_beak, true);
             mb.push_oriented_ellipsoid(Vec3::new(-8.8 * c, 54.0 * c, 20.0 * c), Vec3::splat(3.4 * c), 0.0, 0.0, 0.0, 2, 6, INK_DARK);
             mb.push_oriented_ellipsoid(Vec3::new(8.8 * c, 54.0 * c, 20.0 * c), Vec3::splat(3.4 * c), 0.0, 0.0, 0.0, 2, 6, INK_DARK);
@@ -830,16 +813,6 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 18.0 * s, 18.0 * s), Vec3::new(24.0 * s, 14.0 * s, 14.0 * s), 0.0, 0.0, 0.0, 3, 10, THEME.characters.coconut_meat);
             mb.push_oriented_ellipsoid(Vec3::new(-10.5 * s, 28.0 * s, 30.0 * s), Vec3::splat(4.0 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.mob_eye_dark);
             mb.push_oriented_ellipsoid(Vec3::new(10.5 * s, 28.0 * s, 30.0 * s), Vec3::splat(4.0 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.mob_eye_dark);
-        }
-        BossKind::ViciousBee => {
-            mb.push_oriented_ellipsoid(Vec3::new(-14.0 * s, 40.0 * s, -16.0 * s), Vec3::new(21.0 * s, 2.5 * s, 12.0 * s), 0.0, -0.35, 0.25, 2, 10, Color::srgba(244.0 / 255.0, 63.0 / 255.0, 94.0 / 255.0, 0.65));
-            mb.push_oriented_ellipsoid(Vec3::new(-14.0 * s, 40.0 * s, 16.0 * s), Vec3::new(21.0 * s, 2.5 * s, 12.0 * s), 0.0, 0.35, 0.25, 2, 10, Color::srgba(244.0 / 255.0, 63.0 / 255.0, 94.0 / 255.0, 0.65));
-            mb.push_box(Vec3::new(0.0, 24.0 * s, 0.0), Vec3::new(62.0 * s, 38.0 * s, 38.0 * s), body_fill);
-            mb.push_box(Vec3::new(-14.0 * s, 24.0 * s, 0.0), Vec3::new(9.0 * s, 38.5 * s, 38.5 * s), accent);
-            mb.push_box(Vec3::new(4.0 * s, 24.0 * s, 0.0), Vec3::new(9.0 * s, 38.5 * s, 38.5 * s), accent);
-            mb.push_tapered_cylinder(Vec2::new(-39.0 * s, 0.0), 20.0 * s, 28.0 * s, 6.0 * s, 0.5 * s, 5, THEME.characters.vicious_spike, true);
-            mb.push_oriented_ellipsoid(Vec3::new(31.5 * s, 28.0 * s, -8.0 * s), Vec3::splat(4.0 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.mob_eye_dark);
-            mb.push_oriented_ellipsoid(Vec3::new(31.5 * s, 28.0 * s, 8.0 * s), Vec3::splat(4.0 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.mob_eye_dark);
         }
         BossKind::TunnelGolem => {
             // Каменная арка туннеля сзади

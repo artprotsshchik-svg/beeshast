@@ -16,11 +16,11 @@ pub use ctx::{
 };
 pub use entities::{
     AbilityTokenEntity, ActiveSproutEntity, AntChallengeMobEntity, BeeActor, BeeConvertPhase,
-    BeeState, BossEntity, CombatAiState, FieldStingerEntity, FloatGroupKey, FlowerEntity,
+    BeeState, BossEntity, CombatAiState, FloatGroupKey, FlowerEntity,
     GumdropDropEntity, HoneyDropEntity, MeteorDropEntity, MobEntity, MobPatternKind,
     RoboMobEntity, StickBugEntity, StickTotemEntity, TelegraphShape, TelegraphStrike,
 };
-pub use mobs::{MobBossController, RogueHintSnapshot};
+pub use mobs::MobBossController;
 pub use simulation::{
     get_responsive_camera_zoom, SimWorldState, SwarmSimulationEngine, WorldChunk, WorldChunkMeta,
     CAMERA_ZOOM, CHUNK_SIZE, FLOWERS_GRID, HIVE_ZONE_RADIUS, MOBILE_CAMERA_ZOOM,

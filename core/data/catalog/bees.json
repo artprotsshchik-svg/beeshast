@@ -84,13 +84,6 @@
       "maxStacks": 1,
       "durationSec": 0
     },
-    "impale": {
-      "label": "Пронзание",
-      "shortDesc": "Шипы наносят мощный урон боссам и мобам вокруг",
-      "color": "#F43F5E",
-      "maxStacks": 1,
-      "durationSec": 0
-    },
     "gumdrop_barrage": {
       "label": "Жвачный залп",
       "shortDesc": "Покрывает цветы жвачкой и приносит бонусный мёд",
@@ -109,13 +102,6 @@
       "label": "Синий импульс",
       "shortDesc": "Волна по синим цветам + Синий буст",
       "color": "#3B82F6",
-      "maxStacks": 1,
-      "durationSec": 0
-    },
-    "tornado": {
-      "label": "Торнадо",
-      "shortDesc": "Вихрь собирает цветы и притягивает жетоны на поле",
-      "color": "#E0F2FE",
       "maxStacks": 1,
       "durationSec": 0
     },
@@ -706,30 +692,6 @@
       "accentColor": "#FDE047"
     },
     {
-      "id": "vicious",
-      "rarity": "event",
-      "rarityLabel": "Ивентовая",
-      "color": "blue",
-      "colorLabel": "Синяя",
-      "name": "Порочная пчела",
-      "description": "Грозный боец пасеки: вызывает шипы Пронзания, сокрушающие мобов, боссов и Жука-палочника.",
-      "flightStyleLabel": "Боевой шип",
-      "tokenPool": [
-        "impale",
-        "blue_boost"
-      ],
-      "abilityName": "Пронзание (Impale)",
-      "abilityDesc": "Призывает шипы: наносит сокрушительный урон врагам рядом и срывает пыльцу с цветов.",
-      "giftedBonusDesc": "-15% возрождения врагов и +15% урона роя",
-      "gatherAmount": 26,
-      "gatherSpeed": 1.42,
-      "abilityCooldown": 7.6,
-      "bodyColor": "#1E293B",
-      "stripeColor": "#38BDF8",
-      "wingTint": "#FECDD3",
-      "accentColor": "#F43F5E"
-    },
-    {
       "id": "gummy",
       "rarity": "event",
       "rarityLabel": "Ивентовая",
@@ -800,30 +762,6 @@
       "stripeColor": "#E0F2FE",
       "wingTint": "#DBEAFE",
       "accentColor": "#38BDF8"
-    },
-    {
-      "id": "windy",
-      "rarity": "event",
-      "rarityLabel": "Ивентовая",
-      "color": "white",
-      "colorLabel": "Белая",
-      "name": "Ветреная пчела",
-      "description": "Дух высокогорных бурь: призывает Торнадо, которое само собирает все жетоны на поле!",
-      "flightStyleLabel": "Небесный поток",
-      "tokenPool": [
-        "tornado",
-        "white_boost"
-      ],
-      "abilityName": "Торнадо",
-      "abilityDesc": "Поднимает вихрь: собирает до 16 цветов вокруг и притягивает все жетоны в большом радиусе.",
-      "giftedBonusDesc": "+15% белой пыльцы и +10% мгн. конвертации белой",
-      "gatherAmount": 34,
-      "gatherSpeed": 1.48,
-      "abilityCooldown": 7.6,
-      "bodyColor": "#F1F5F9",
-      "stripeColor": "#38BDF8",
-      "wingTint": "#FFFFFF",
-      "accentColor": "#7DD3FC"
     },
     {
       "id": "festive",
@@ -906,20 +844,6 @@
       "speciesId": "gummy",
       "ticketCost": 55,
       "recommendedFieldHint": "Жвачный залп + бонусный мёд с цветов"
-    },
-    {
-      "speciesId": "vicious",
-      "ticketCost": 60,
-      "altItemCost": {
-        "itemId": "stinger",
-        "count": 12
-      },
-      "recommendedFieldHint": "Пронзание наносит огромный урон боссам (или за 12 жал)"
-    },
-    {
-      "speciesId": "windy",
-      "ticketCost": 75,
-      "recommendedFieldHint": "Торнадо собирает цветы и все жетоны на поле"
     }
   ],
   "BUFF_META": {

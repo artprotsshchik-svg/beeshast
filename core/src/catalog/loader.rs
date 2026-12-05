@@ -11,14 +11,14 @@ use crate::types::{
     BootsDef, BootsId, BossDef, BossKind, EggDef, EggId, EquipmentSetDef, EquipmentSetId,
     EventBeeOfferDef, FieldDef, FieldId, GuardDef, GuardId, ItemId, MaskDef, MaskId,
     MemoryMatchTierDef, MemoryMatchTierId, MetaMilestoneDef, MetaMilestoneId, RarityTier,
-    RoboUpgradeDef, RoboUpgradeId, ShrineOfferingDef, SpecialShopItemDef, SprinklerDef,
+    RoboUpgradeDef, RoboUpgradeId, SpecialShopItemDef, SprinklerDef,
     SprinklerId, SproutTierDef, SproutTierId, StickerDef, StickerId, ToolDef, ToolId,
 };
 
 use super::models::{
     AmuletsCatalog, BadgesCatalog, BeesCatalog, ConstantsCatalog, CraftingCatalog, EntitiesCatalog,
     EquipmentCatalog, EventsCatalog, MetaCatalog, RoadSegment, RoadSegmentsCatalog, RoboCatalog,
-    StickersCatalog, WindShrineCatalog, WorldCatalog,
+    StickersCatalog, WorldCatalog,
 };
 
 const CONSTANTS_JSON: &str = include_str!("../../data/catalog/constants.json");
@@ -32,7 +32,6 @@ const BADGES_JSON: &str = include_str!("../../data/catalog/badges.json");
 const AMULETS_JSON: &str = include_str!("../../data/catalog/amulets.json");
 const ROBO_JSON: &str = include_str!("../../data/catalog/robo.json");
 const STICKERS_JSON: &str = include_str!("../../data/catalog/stickers.json");
-const WIND_SHRINE_JSON: &str = include_str!("../../data/catalog/windShrine.json");
 const ROAD_SEGMENTS_JSON: &str = include_str!("../../data/catalog/road_segments.json");
 const META_JSON: &str = include_str!("../../data/catalog/meta.json");
 
@@ -56,7 +55,6 @@ pub struct GameCatalog {
     pub amulets: AmuletsCatalog,
     pub robo: RoboCatalog,
     pub stickers: StickersCatalog,
-    pub wind_shrine: WindShrineCatalog,
     pub road_segments: Vec<RoadSegment>,
     pub meta: MetaCatalog,
 
@@ -89,7 +87,6 @@ pub struct GameCatalog {
     pub badge_by_id: BTreeMap<BadgeId, BadgeDef>,
     pub robo_upgrade_by_id: BTreeMap<RoboUpgradeId, RoboUpgradeDef>,
     pub sticker_by_id: BTreeMap<StickerId, StickerDef>,
-    pub shrine_offering_by_id: BTreeMap<ItemId, ShrineOfferingDef>,
     pub meta_milestone_by_id: BTreeMap<MetaMilestoneId, MetaMilestoneDef>,
 }
 
@@ -106,7 +103,6 @@ impl GameCatalog {
         let amulets: AmuletsCatalog = parse_json("amulets.json", AMULETS_JSON)?;
         let robo: RoboCatalog = parse_json("robo.json", ROBO_JSON)?;
         let stickers: StickersCatalog = parse_json("stickers.json", STICKERS_JSON)?;
-        let wind_shrine: WindShrineCatalog = parse_json("windShrine.json", WIND_SHRINE_JSON)?;
         let road_file: RoadSegmentsCatalog =
             parse_json("road_segments.json", ROAD_SEGMENTS_JSON)?;
         let meta: MetaCatalog = parse_json("meta.json", META_JSON)?;
@@ -254,12 +250,6 @@ impl GameCatalog {
             .cloned()
             .map(|s| (s.id, s))
             .collect();
-        let shrine_offering_by_id = wind_shrine
-            .shrine_offerings
-            .iter()
-            .cloned()
-            .map(|o| (o.item_id, o))
-            .collect();
         let meta_milestone_by_id = meta
             .meta_milestones
             .iter()
@@ -279,7 +269,6 @@ impl GameCatalog {
             amulets,
             robo,
             stickers,
-            wind_shrine,
             road_segments: road_file.road_segments,
             meta,
             bee_species,
@@ -305,7 +294,6 @@ impl GameCatalog {
             badge_by_id,
             robo_upgrade_by_id,
             sticker_by_id,
-            shrine_offering_by_id,
             meta_milestone_by_id,
         })
     }

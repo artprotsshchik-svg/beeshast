@@ -5,7 +5,7 @@ use std::f64::consts::PI;
 use crate::logic::{
     add_colored_pollen_batch, add_direct_honey, add_inventory_item, add_tabby_love_stack,
     get_color_pollen_buff_multiplier, get_digital_drive_bonuses, get_field_at,
-    get_field_wind_bonus, get_gather_coefficient, get_gifted_bonuses, get_nearest_field,
+    get_gather_coefficient, get_gifted_bonuses, get_nearest_field,
     get_swarm_attack_multiplier, is_backpack_full,
 };
 use crate::math::js_round;
@@ -38,11 +38,9 @@ fn ability_kind_to_buff_id(kind: AbilityKind) -> Option<BuffId> {
         AbilityKind::Bomb
         | AbilityKind::TabbyLove
         | AbilityKind::Beamstorm
-        | AbilityKind::Impale
         | AbilityKind::GumdropBarrage
         | AbilityKind::RedPulse
         | AbilityKind::BluePulse
-        | AbilityKind::Tornado
         | AbilityKind::FestiveGift
         | AbilityKind::MindHack => None,
     }
@@ -219,10 +217,7 @@ impl TokenController {
                 base_power * field_pollen_mult * color_buff * mult,
                 2,
             );
-            let wind_instant =
-                get_field_wind_bonus(ctx.catalog(), Some(&save), Some(f.field_id), now_ms)
-                    .instant_convert_bonus;
-            let ic_ratio = (options.instant_convert_ratio + wind_instant).clamp(0.0, 0.95);
+            let ic_ratio = options.instant_convert_ratio.clamp(0.0, 0.95);
             let instant_honey = raw_take * ic_ratio;
             let backpack_pollen = raw_take - instant_honey;
             match f.pollen_color {
@@ -375,7 +370,7 @@ impl TokenController {
             for mob_id in mob_ids {
                 ctx.damage_mob_by_id(&mob_id, burst_amount * 1.3 * attack_mult);
             }
-            // TS-QUIRK: Bomb проверяет `boss.hp > 0` без `boss.active`, в отличие от Impale.
+            // TS-QUIRK: Bomb проверяет `boss.hp > 0` без `boss.active`.
             let boss_kinds: Vec<BossKind> = ctx
                 .get_bosses()
                 .iter()
@@ -513,110 +508,6 @@ impl TokenController {
             return;
         }
 
-        if token.kind == AbilityKind::Impale {
-            ctx.play_sound(SimSound::Ability(SimAbilitySound::Bomb));
-            ctx.add_trauma(0.32);
-            ctx.spawn_shockwave(token.x, token.y, 290.0, "#F43F5E");
-            ctx.spawn_particles(token.x, token.y, "#F43F5E", 14, 210.0);
-            let spike_dmg = 45.0_f64.max((48.0 + (save.bees.len() as f64) * 16.0) * attack_mult);
-            let mut hits = 0usize;
-
-            let mob_targets: Vec<(String, f64, f64)> = ctx
-                .get_mobs()
-                .iter()
-                .filter(|m| m.hp > 0.0 && (m.x - token.x).hypot(m.y - token.y) <= 430.0)
-                .map(|m| (m.id.clone(), m.x, m.y))
-                .collect();
-            for (mob_id, mx, my) in mob_targets {
-                ctx.damage_mob_by_id(&mob_id, spike_dmg);
-                ctx.spawn_lightning(
-                    vec![
-                        WorldPoint { x: mx, y: my + 18.0 },
-                        WorldPoint { x: mx, y: my - 42.0 },
-                    ],
-                    "#38BDF8",
-                );
-                hits += 1;
-            }
-
-            let boss_targets: Vec<(BossKind, f64, f64)> = ctx
-                .get_bosses()
-                .iter()
-                .filter(|b| b.active && b.hp > 0.0 && (b.x - token.x).hypot(b.y - token.y) <= 450.0)
-                .map(|b| (b.kind, b.x, b.y))
-                .collect();
-            for (boss_kind, bx, by) in boss_targets {
-                ctx.damage_boss_by_kind(boss_kind, spike_dmg * 1.35);
-                ctx.spawn_lightning(
-                    vec![
-                        WorldPoint { x: bx, y: by + 24.0 },
-                        WorldPoint { x: bx, y: by - 54.0 },
-                    ],
-                    "#F43F5E",
-                );
-                hits += 1;
-            }
-
-            let robo_targets: Vec<(u64, f64, f64)> = ctx
-                .get_robo_mobs()
-                .iter()
-                .filter(|rm| rm.hp > 0.0 && (rm.x - token.x).hypot(rm.y - token.y) <= 440.0)
-                .map(|rm| (rm.id, rm.x, rm.y))
-                .collect();
-            for (rm_id, rx, ry) in robo_targets {
-                ctx.damage_robo_mob_by_id(rm_id, spike_dmg * 1.25);
-                ctx.spawn_lightning(
-                    vec![
-                        WorldPoint { x: rx, y: ry + 18.0 },
-                        WorldPoint { x: rx, y: ry - 42.0 },
-                    ],
-                    "#22D3EE",
-                );
-                hits += 1;
-            }
-
-            if ctx.try_attack_world_event_target(token.x, token.y, token.x, token.y, spike_dmg * 1.2)
-            {
-                hits += 1;
-            }
-
-            let mut flowers = Vec::new();
-            {
-                let ro_ctx: &dyn EngineRuntimeContext = ctx;
-                ro_ctx.for_each_flower_in_box(
-                    token.x - 205.0,
-                    token.x + 205.0,
-                    token.y - 205.0,
-                    token.y + 205.0,
-                    &mut |f| {
-                        if f.pollen > 0.5 && ro_ctx.is_flower_accessible(f, &save) {
-                            flowers.push(f.clone());
-                        }
-                        true
-                    },
-                );
-            }
-            flowers.truncate(8);
-            self.collect_flowers_list(
-                &flowers,
-                22.0 * coeff,
-                field.pollen_mult,
-                ctx,
-                &CollectFlowersOptions {
-                    fx_color: Some("#38BDF8"),
-                    ..CollectFlowersOptions::default()
-                },
-            );
-            let banner_text = if hits > 0 {
-                format!("ПРОНЗАНИЕ! ({hits})")
-            } else {
-                "ПРОНЗАНИЕ!".to_string()
-            };
-            ctx.spawn_crit_text(token.x, token.y - 34.0, &banner_text, "#F43F5E");
-            ctx.emit_hud_snapshot();
-            return;
-        }
-
         if token.kind == AbilityKind::GumdropBarrage {
             ctx.play_sound(SimSound::Ability(SimAbilitySound::Bolt));
             ctx.apply_buff(BuffId::GumdropsBoost);
@@ -709,57 +600,6 @@ impl TokenController {
                 },
                 fx_color,
             );
-            ctx.emit_hud_snapshot();
-            return;
-        }
-
-        if token.kind == AbilityKind::Tornado {
-            ctx.play_sound(SimSound::Ability(SimAbilitySound::Bolt));
-            let mut candidates = Vec::new();
-            {
-                let ro_ctx: &dyn EngineRuntimeContext = ctx;
-                ro_ctx.for_each_flower_in_box(
-                    token.x - 330.0,
-                    token.x + 330.0,
-                    token.y - 330.0,
-                    token.y + 330.0,
-                    &mut |f| {
-                        if f.pollen > 0.5 && ro_ctx.is_flower_accessible(f, &save) {
-                            candidates.push(f.clone());
-                        }
-                        true
-                    },
-                );
-            }
-            candidates.truncate(16);
-            self.collect_flowers_list(
-                &candidates,
-                24.0 * coeff,
-                field.pollen_mult,
-                ctx,
-                &CollectFlowersOptions {
-                    fx_color: Some("#E0F2FE"),
-                    ..CollectFlowersOptions::default()
-                },
-            );
-            ctx.spawn_shockwave(token.x, token.y, 305.0, "#E0F2FE");
-            ctx.spawn_particles(token.x, token.y, "#7DD3FC", 14, 210.0);
-            ctx.spawn_crit_text(token.x, token.y - 32.0, "ТОРНАДО!", "#7DD3FC");
-
-            let mut i = self.tokens.len();
-            while i > 0 {
-                i -= 1;
-                let should_pull = {
-                    let other = &self.tokens[i];
-                    other.kind != AbilityKind::Tornado
-                        && (other.x - token.x).hypot(other.y - token.y) <= 560.0
-                };
-                if should_pull {
-                    let other = self.tokens.remove(i);
-                    self.activate_token(&other, ctx);
-                    i = i.min(self.tokens.len());
-                }
-            }
             ctx.emit_hud_snapshot();
             return;
         }
@@ -1113,9 +953,6 @@ mod tests {
             _cell_pos: WorldPoint,
         ) {
         }
-        fn try_awaken_stinger_near(&mut self, _x: f64, _y: f64, _range: f64) -> bool {
-            false
-        }
         fn on_field_pollen_gathered(&mut self, _field_id: FieldId, _amount: f64) {}
         fn get_world_combat_targets(&self) -> Vec<WorldCombatTarget> {
             Vec::new()
@@ -1169,7 +1006,7 @@ mod tests {
     }
 
     #[test]
-    fn token_spawns_caps_at_10_and_tornado_pulls_non_tornado_tokens() {
+    fn token_spawns_caps_at_10_and_collects_haste_and_bomb() {
         let cat = global_catalog().expect("catalog");
         let mut ctx = TestTokenCtx::new(cat);
         let mut ctrl = TokenController::new();
@@ -1238,7 +1075,7 @@ mod tests {
             id: 101,
             kind: AbilityKind::Haste,
             species_id: BeeSpeciesId::Hasty,
-            x: px + 200.0,
+            x: px + 10.0,
             y: py,
             label: "Ускорение".to_string(),
             color: "#FACC15".to_string(),
@@ -1249,30 +1086,18 @@ mod tests {
             id: 102,
             kind: AbilityKind::Bomb,
             species_id: BeeSpeciesId::Bomber,
-            x: px + 100.0,
+            x: px + 12.0,
             y: py,
             label: "Бомба".to_string(),
             color: "#FB923C".to_string(),
             life: 10.0,
             pulse: 0.0,
         });
-        ctrl.tokens.push(AbilityTokenEntity {
-            id: 103,
-            kind: AbilityKind::Tornado,
-            species_id: BeeSpeciesId::Windy,
-            x: px + 10.0,
-            y: py,
-            label: "Торнадо".to_string(),
-            color: "#E0F2FE".to_string(),
-            life: 10.0,
-            pulse: 0.0,
-        });
 
-        // Stepping dt pulls/collects tornado within 52px, which pulls Haste & Bomb within 560px!
         ctrl.update(0.1, &mut ctx);
         assert!(ctrl.tokens.is_empty());
         assert_eq!(get_active_buff_stacks(Some(&ctx.buffs), BuffId::Haste, ctx.elapsed_sec), 1);
-        assert_eq!(ctx.save.stats.abilities_triggered, 3);
+        assert_eq!(ctx.save.stats.abilities_triggered, 2);
         assert!(ctx.save.pollen > 0.0);
         assert_eq!(ctx.damaged_mobs.len(), 1);
     }

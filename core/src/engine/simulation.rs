@@ -11,26 +11,25 @@ use crate::catalog::{global_catalog, GameCatalog};
 use crate::error::CoreResult;
 use crate::logic::{
     add_colored_pollen_batch, add_direct_honey, add_sticker, advance_blender_queue,
-    advance_planters, apply_buff_stack, boost_planters_on_field, can_teleport_to_field,
+    apply_buff_stack, can_teleport_to_field,
     compute_tool_swing_power, consume_hotbar_item, convert_pollen_amount,
-    create_initial_active_buffs, decay_nectars, discover_field, feed_bee_treats,
-    get_active_buff_stacks, get_active_field_winds_list, get_backpack, get_backpack_capacity,
+    create_initial_active_buffs, discover_field, feed_bee_treats,
+    get_active_buff_stacks, get_backpack, get_backpack_capacity,
     get_blender_speed_multiplier, get_buff_hud_entries, get_color_pollen_buff_multiplier,
     get_conversion_multiplier, get_convert_rate_per_sec, get_crit_stats, get_current_field,
     get_current_sprinkler, get_current_tool, get_field_at, get_gather_coefficient,
     get_gumdrop_rain_cooldown_remaining_sec, get_hive_slot_map,
     get_honeystorm_cooldown_remaining_sec, get_hotbar_slots, get_instant_conversion_ratio,
-    get_item_count, get_meteor_shower_cooldown_remaining_sec, get_nectar_hud_entries,
+    get_item_count, get_meteor_shower_cooldown_remaining_sec,
     get_player_stat_summary, get_pollen_multiplier_breakdown, get_scheduled_events_status,
     get_stick_bug_cooldown_remaining_sec, get_sticker_stack_bonuses,
-    get_total_defense_and_hp_bonuses, get_total_speed_bonus, get_wind_shrine_cooldown_remaining_sec,
-    harvest_planter, hotbar_assignable_to_item_id, is_backpack_full, is_blender_ready,
-    is_field_gate_open, is_planter_ready, is_point_in_tool_zone, is_wind_shrine_unlocked,
-    item_id_as_str, parse_planter_id, pick_flower_pollen_color, plant_planter,
-    reclaim_planter, roll_sticker_drop, sample_flower_special_type,
+    get_total_defense_and_hp_bonuses, get_total_speed_bonus,
+    hotbar_assignable_to_item_id, is_backpack_full, is_blender_ready,
+    is_field_gate_open, is_point_in_tool_zone,
+    item_id_as_str, pick_flower_pollen_color,
+    roll_sticker_drop, sample_flower_special_type,
     use_boost_item, ActiveWorldEventFlags, BoostUseResult, ConsumeHotbarResult,
-    HarvestPlanterResult, PlantPlanterResult, ReclaimPlanterResult, StickerDropSource,
-    UseBoostOptions,
+    StickerDropSource, UseBoostOptions,
 };
 use crate::math::js_round;
 use crate::random::hash2d;
@@ -38,8 +37,8 @@ use crate::types::{
     ActiveBuffs, BannerMessage, BeeSpeciesId, BlenderRecipeId, BossAmuletDropOffer, BossKind,
     BossSpawnMode, BuffId, ConsumableItemId, FieldDef, FieldId, FlowerSpecialType, FlowerStyle,
     GamePhase, GameSaveState, HotbarAssignableId, HudActiveSprout, HudAntChallenge, HudBossBar,
-    HudCurrentFieldWind, HudDebugStats, HudNearReadyPlanter, HudNearWindShrine,
-    HudRoboChallenge, HudSnapshot, HudStickBugChallenge, ItemId, PlanterId, PollenByColor,
+    HudDebugStats,
+    HudRoboChallenge, HudSnapshot, HudStickBugChallenge, ItemId, PollenByColor,
     PollenColor, RoboRunPhase, RoboUpgradeId, SproutTierId, ToolDef, ToolId, ToolZoneShape,
     WorldPoint,
 };
@@ -148,7 +147,6 @@ pub struct SimWorldState {
     pub last_chunk_range_key: String,
     pub prune_cooldown_accum: f64,
 
-    pub near_wind_shrine: bool,
     pub near_blender: bool,
     pub player_altitude: f64,
 
@@ -161,8 +159,7 @@ pub struct SimWorldState {
     pub field_check_accum: f64,
 
     pub hud_sync_accum: f64,
-    pub planter_tick_accum: f64,
-    pub pending_planter_bonus_by_field: BTreeMap<FieldId, f64>,
+    pub blender_tick_accum: f64,
     pub last_hud_key: String,
     pub latest_hud_snapshot: Option<HudSnapshot>,
     pub is_debug_mode: bool,
@@ -244,7 +241,6 @@ impl SimWorldState {
             harvested_cooldowns: BTreeMap::new(),
             last_chunk_range_key: String::new(),
             prune_cooldown_accum: 0.0,
-            near_wind_shrine: false,
             near_blender: false,
             player_altitude: 0.0,
             buffs,
@@ -254,8 +250,7 @@ impl SimWorldState {
             last_announced_field_id,
             field_check_accum: 0.0,
             hud_sync_accum: 0.0,
-            planter_tick_accum: 0.0,
-            pending_planter_bonus_by_field: BTreeMap::new(),
+            blender_tick_accum: 0.0,
             last_hud_key: String::new(),
             latest_hud_snapshot: None,
             is_debug_mode: false,
@@ -1224,24 +1219,6 @@ impl<'a> EngineRuntimeContext for EngineCtxSlice<'a> {
             .handle_bee_converted_at_hive(self.catalog, bee, pollen_amount, cell_pos);
     }
 
-    fn try_awaken_stinger_near(&mut self, x: f64, y: f64, range: f64) -> bool {
-        if let Some(mob_boss) = self.mob_boss.as_deref_mut() {
-            let save_snap = self.world.save.clone();
-            let mut sub = EngineCtxSlice {
-                catalog: self.catalog,
-                world: self.world,
-                swarm: self.swarm.as_deref_mut(),
-                mob_boss: None,
-                token: self.token.as_deref_mut(),
-                sprinkler: self.sprinkler.as_deref_mut(),
-                world_event: self.world_event.as_deref_mut(),
-            };
-            mob_boss.check_stinger_interact(x, y, range, &save_snap, &mut sub)
-        } else {
-            false
-        }
-    }
-
     fn on_field_pollen_gathered(&mut self, field_id: FieldId, amount: f64) {
         if let Some(world_event) = self.world_event.as_deref_mut() {
             let mut sub = EngineCtxSlice {
@@ -1254,22 +1231,6 @@ impl<'a> EngineRuntimeContext for EngineCtxSlice<'a> {
                 world_event: None,
             };
             world_event.on_field_pollen_gathered(field_id, amount, &mut sub);
-        }
-        let has_growing_planter = self
-            .world
-            .save
-            .planters
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .any(|p| p.field_id == field_id && !is_planter_ready(p));
-        if has_growing_planter {
-            let bonus = (amount * 0.002).clamp(0.15, 0.45);
-            *self
-                .world
-                .pending_planter_bonus_by_field
-                .entry(field_id)
-                .or_insert(0.0) += bonus;
         }
     }
 
@@ -1328,20 +1289,6 @@ impl<'a> EngineRuntimeContext for EngineCtxSlice<'a> {
                     });
                 }
             }
-        }
-        if let Some(mob_boss) = self.mob_boss.as_deref() {
-            for st in &mob_boss.stingers {
-                list.push(WorldCombatTarget {
-                    key: format!("stinger:{}", st.id),
-                    kind: WorldCombatTargetKind::FieldStinger(st.id),
-                    x: st.x,
-                    y: st.y,
-                    speed: 0.0,
-                    hit_radius: 34.0,
-                    is_boss: false,
-                });
-            }
-        }
         list
     }
 
@@ -1387,29 +1334,6 @@ impl<'a> EngineRuntimeContext for EngineCtxSlice<'a> {
                         world_event: None,
                     };
                     world_event.damage_stick_bug(dmg, &mut sub);
-                }
-            }
-            WorldCombatTargetKind::FieldStinger(stinger_id) => {
-                if let Some(mob_boss) = self.mob_boss.as_deref_mut() {
-                    if let Some((sx, sy)) = mob_boss
-                        .stingers
-                        .iter()
-                        .find(|s| s.id == stinger_id)
-                        .map(|s| (s.x, s.y))
-                    {
-                        let save_snap = self.world.save.clone();
-                        let mut sub = EngineCtxSlice {
-                            catalog: self.catalog,
-                            world: self.world,
-                            swarm: self.swarm.as_deref_mut(),
-                            mob_boss: None,
-                            token: self.token.as_deref_mut(),
-                            sprinkler: self.sprinkler.as_deref_mut(),
-                            world_event: self.world_event.as_deref_mut(),
-                        };
-                        mob_boss.check_stinger_interact(sx, sy, 44.0, &save_snap, &mut sub);
-                    }
-                }
             }
         }
     }
@@ -1704,16 +1628,6 @@ impl SwarmSimulationEngine {
             }
         }
 
-        let ws = self.catalog.wind_shrine.wind_shrine_pos;
-        if (world_x - ws.x).hypot(world_y - ws.y) <= 78.0
-            && (self.world.player_x - ws.x).hypot(self.world.player_y - ws.y)
-                <= ws.interact_radius + 40.0
-        {
-            self.world.pointer_target_active = false;
-            self.world.events.push(SimEvent::OpenWindShrine);
-            return;
-        }
-
         let bs = self.catalog.constants.blender_station_pos;
         if (world_x - bs.x).hypot(world_y - bs.y) <= 64.0
             && (self.world.player_x - bs.x).hypot(self.world.player_y - bs.y)
@@ -1722,23 +1636,6 @@ impl SwarmSimulationEngine {
             self.world.pointer_target_active = false;
             self.world.events.push(SimEvent::OpenBlender);
             return;
-        }
-
-        let planters = save_now.planters.unwrap_or_default();
-        for p in planters {
-            let Some(f) = self.catalog.field_by_id.get(&p.field_id) else {
-                continue;
-            };
-            let px = p.x.unwrap_or(f.cx);
-            let py = p.y.unwrap_or(f.cy);
-            if (world_x - px).hypot(world_y - py) <= 36.0
-                && (self.world.player_x - px).hypot(self.world.player_y - py) <= 140.0
-                && is_planter_ready(&p)
-            {
-                self.world.pointer_target_active = false;
-                self.harvest_planter_at_slot(p.slot);
-                return;
-            }
         }
 
         if save_now.click_to_move.unwrap_or(false) {
@@ -2227,9 +2124,6 @@ impl SwarmSimulationEngine {
             }
             self.flush_pending();
 
-            let ws = self.catalog.wind_shrine.wind_shrine_pos;
-            self.world.near_wind_shrine =
-                (self.world.player_x - ws.x).hypot(self.world.player_y - ws.y) <= ws.interact_radius;
             let bs = self.catalog.constants.blender_station_pos;
             self.world.near_blender =
                 (self.world.player_x - bs.x).hypot(self.world.player_y - bs.y) <= bs.interact_radius;
@@ -2291,58 +2185,17 @@ impl SwarmSimulationEngine {
             }
             self.flush_pending();
 
-            self.world.planter_tick_accum += dt;
-            if self.world.planter_tick_accum >= 1.0 {
-                let tick_sec = self.world.planter_tick_accum;
-                self.world.planter_tick_accum = 0.0;
-                let has_planters = !self
-                    .world
-                    .save
-                    .planters
-                    .as_deref()
-                    .unwrap_or(&[])
-                    .is_empty();
-                let has_nectars = !self
-                    .world
-                    .save
-                    .nectars
-                    .as_ref()
-                    .is_none_or(|n| n.is_empty());
+            self.world.blender_tick_accum += dt;
+            if self.world.blender_tick_accum >= 1.0 {
+                let tick_sec = self.world.blender_tick_accum;
+                self.world.blender_tick_accum = 0.0;
                 let has_active_blender = self.world.save.blender_queue.is_some()
                     && !is_blender_ready(self.world.save.blender_queue.as_ref());
 
-                if has_planters || has_nectars || has_active_blender {
-                    let bonus_snapshot = std::mem::take(&mut self.world.pending_planter_bonus_by_field);
-                    let prev_ready_slots: HashSet<u32> = self
-                        .world
-                        .save
-                        .planters
-                        .as_deref()
-                        .unwrap_or(&[])
-                        .iter()
-                        .filter(|p| is_planter_ready(p))
-                        .map(|p| p.slot)
-                        .collect();
+                if has_active_blender {
                     let was_blender_ready =
                         is_blender_ready(self.world.save.blender_queue.as_ref());
-
-                    let mut next = advance_planters(&self.catalog, &self.world.save, tick_sec);
-                    for (fld_id, bonus) in bonus_snapshot {
-                        next = boost_planters_on_field(&next, fld_id, bonus);
-                    }
-                    next = decay_nectars(&self.catalog, &next, tick_sec);
-                    next = advance_blender_queue(&next, tick_sec);
-
-                    let mut newly_ready_name: Option<String> = None;
-                    for p in next.planters.as_deref().unwrap_or(&[]) {
-                        if !prev_ready_slots.contains(&p.slot) && is_planter_ready(p) {
-                            let name = parse_planter_id(&p.planter_id)
-                                .and_then(|pid| self.catalog.planter_by_id.get(&pid))
-                                .map_or("Плантатор", |d| d.name.as_str());
-                            newly_ready_name = Some(name.to_string());
-                            break;
-                        }
-                    }
+                    let next = advance_blender_queue(&self.world.save, tick_sec);
 
                     let mut newly_finished_blender_name: Option<String> = None;
                     if !was_blender_ready && is_blender_ready(next.blender_queue.as_ref()) {
@@ -2364,15 +2217,7 @@ impl SwarmSimulationEngine {
 
                     self.world.save = next;
 
-                    if let Some(name) = newly_ready_name {
-                        self.world.events.push(SimEvent::Sound(SimSound::Success));
-                        self.world.show_banner(
-                            &format!("{name} созрел!"),
-                            Some("Соберите урожай на поле или в Магазине"),
-                            "#4ADE80",
-                            2.6,
-                        );
-                    } else if let Some(name) = newly_finished_blender_name {
+                    if let Some(name) = newly_finished_blender_name {
                         self.world.events.push(SimEvent::Sound(SimSound::Success));
                         self.world.show_banner(
                             &format!("Блендер готов: {name}!"),
@@ -2381,8 +2226,6 @@ impl SwarmSimulationEngine {
                             2.6,
                         );
                     }
-                } else {
-                    self.world.pending_planter_bonus_by_field.clear();
                 }
             }
         }
@@ -2887,19 +2730,6 @@ impl SwarmSimulationEngine {
                             &mut ctx,
                         );
                     }
-                    if state
-                        .planters
-                        .as_deref()
-                        .unwrap_or(&[])
-                        .iter()
-                        .any(|p| p.field_id == active_field.id && !is_planter_ready(p))
-                    {
-                        *self
-                            .world
-                            .pending_planter_bonus_by_field
-                            .entry(active_field.id)
-                            .or_insert(0.0) += 0.8;
-                    }
                     let pitch = if did_crit { 1.18 } else { 1.04 };
                     self.world
                         .events
@@ -3046,25 +2876,6 @@ impl SwarmSimulationEngine {
         if self.world.phase != GamePhase::Playing {
             return;
         }
-        if self.world.near_wind_shrine {
-            self.world.events.push(SimEvent::OpenWindShrine);
-            return;
-        }
-        let planters = self.world.save.planters.clone().unwrap_or_default();
-        for p in planters {
-            let Some(f) = self.catalog.field_by_id.get(&p.field_id) else {
-                continue;
-            };
-            if !is_planter_ready(&p) {
-                continue;
-            }
-            let px = p.x.unwrap_or(f.cx);
-            let py = p.y.unwrap_or(f.cy);
-            if (self.world.player_x - px).hypot(self.world.player_y - py) <= 115.0 {
-                self.harvest_planter_at_slot(p.slot);
-                return;
-            }
-        }
         if self.world.near_blender {
             self.world.events.push(SimEvent::OpenBlender);
             return;
@@ -3072,184 +2883,6 @@ impl SwarmSimulationEngine {
         if self.is_in_hive_zone() {
             self.start_conversion();
         }
-    }
-
-    pub fn plant_planter_on_current_field(
-        &mut self,
-        planter_id: PlanterId,
-        target_field_id: Option<FieldId>,
-    ) -> bool {
-        let field = match target_field_id {
-            Some(fid) => self.catalog.field_by_id.get(&fid).cloned(),
-            None => get_field_at(&self.catalog, self.world.player_x, self.world.player_y).cloned(),
-        };
-        let Some(field) = field else {
-            self.world.show_banner(
-                "Встаньте на поле!",
-                Some("Плантатор сажается на открытом цветочном поле"),
-                "#FBBF24",
-                2.2,
-            );
-            return false;
-        };
-        let plant_x = if target_field_id.is_some() {
-            field.cx
-        } else {
-            self.world.player_x
-        };
-        let plant_y = if target_field_id.is_some() {
-            field.cy
-        } else {
-            self.world.player_y
-        };
-
-        let res: PlantPlanterResult = plant_planter(
-            &self.catalog,
-            &self.world.save,
-            planter_id,
-            field.id,
-            self.world.now_ms,
-            Some(plant_x),
-            Some(plant_y),
-        );
-        self.world.save = res.state;
-        if !res.ok {
-            self.world.show_banner(
-                "Нельзя посадить плантатор",
-                Some(&res.message),
-                "#FBBF24",
-                2.0,
-            );
-            self.flush_pending();
-            return false;
-        }
-        let accent = self
-            .catalog
-            .planter_by_id
-            .get(&planter_id)
-            .map_or("#4ADE80", |d| d.accent_color.as_str())
-            .to_string();
-        self.world
-            .events
-            .push(SimEvent::Sound(SimSound::SprinklerPlace));
-        let px = res.entry.as_ref().and_then(|e| e.x).unwrap_or(plant_x);
-        let py = res.entry.as_ref().and_then(|e| e.y).unwrap_or(plant_y);
-        self.world.spawn_particles(px, py, &accent, 10, 130.0);
-        self.world.show_banner(
-            &res.message,
-            Some("Растёт в реальном времени и от сбора"),
-            &accent,
-            2.2,
-        );
-        self.emit_hud_snapshot();
-        true
-    }
-
-    pub fn reclaim_planter_at_slot(&mut self, slot: u32) -> bool {
-        let res: ReclaimPlanterResult = reclaim_planter(&self.catalog, &self.world.save, slot);
-        self.world.save = res.state;
-        if !res.ok {
-            self.world
-                .show_banner("Ошибка", Some(&res.message), "#FBBF24", 1.8);
-            self.flush_pending();
-            return false;
-        }
-        self.world
-            .events
-            .push(SimEvent::Sound(SimSound::SprinklerPlace));
-        self.world.show_banner(
-            &res.message,
-            Some("Слот плантатора освобождён"),
-            "#FBBF24",
-            2.0,
-        );
-        self.emit_hud_snapshot();
-        true
-    }
-
-    pub fn harvest_planter_at_slot(&mut self, slot: u32) -> bool {
-        let mut planter_pos = WorldPoint {
-            x: self.world.player_x,
-            y: self.world.player_y,
-        };
-        if let Some(entry) = self
-            .world
-            .save
-            .planters
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .find(|p| p.slot == slot)
-        {
-            let f = self.catalog.field_by_id.get(&entry.field_id);
-            planter_pos = WorldPoint {
-                x: entry
-                    .x
-                    .or_else(|| f.map(|fld| fld.cx))
-                    .unwrap_or(self.world.player_x),
-                y: entry
-                    .y
-                    .or_else(|| f.map(|fld| fld.cy))
-                    .unwrap_or(self.world.player_y),
-            };
-        }
-        let rng_val = self.world.rng.random::<f64>();
-        let res: HarvestPlanterResult =
-            harvest_planter(&self.catalog, &self.world.save, slot, rng_val);
-        self.world.save = res.state;
-        if !res.ok {
-            self.world
-                .show_banner("Ещё рано!", Some(&res.message), "#FBBF24", 1.8);
-            self.flush_pending();
-            return false;
-        }
-        let nectar_color = res
-            .nectar_kind
-            .and_then(|nk| self.catalog.nectar_by_id.get(&nk))
-            .map_or("#4ADE80", |d| d.color.as_str())
-            .to_string();
-        self.world
-            .events
-            .push(SimEvent::Sound(SimSound::QuestComplete));
-        self.world
-            .spawn_shockwave(planter_pos.x, planter_pos.y, 120.0, &nectar_color);
-        self.world
-            .spawn_particles(planter_pos.x, planter_pos.y, &nectar_color, 14, 150.0);
-        if res.honey_gained > 0.0 {
-            self.world
-                .spawn_honey_orb_to_counter(planter_pos.x, planter_pos.y);
-        }
-        let drop_summary = res
-            .items_gained
-            .iter()
-            .take(3)
-            .map(|(item_id, cnt)| {
-                let name = self
-                    .catalog
-                    .equipment
-                    .unified_item_defs
-                    .get(item_id)
-                    .map_or_else(|| item_id_as_str(*item_id), |d| d.short_name.as_str());
-                format!("{name} ×{cnt}")
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        let drop_suffix = if drop_summary.is_empty() {
-            String::new()
-        } else {
-            format!(" · {drop_summary}")
-        };
-        self.world.show_banner(
-            &res.message,
-            Some(&format!(
-                "+{} мёда · +{} угощ.{drop_suffix}",
-                res.honey_gained, res.treats_gained
-            )),
-            &nectar_color,
-            2.8,
-        );
-        self.emit_hud_snapshot();
-        true
     }
 
     pub fn plant_magic_bean_on_current_field(&mut self) -> bool {
@@ -3786,22 +3419,6 @@ impl SwarmSimulationEngine {
                     b.phase
                 )
             },
-        );
-        let rogue_hint = self.mob_boss_ctrl.get_rogue_hint(&self.catalog);
-        let rogue_key = rogue_hint.as_ref().map_or_else(
-            || "none".to_string(),
-            |r| {
-                format!(
-                    "{}:{}",
-                    match r.kind {
-                        crate::types::HudRogueKind::Stinger => "stinger",
-                        crate::types::HudRogueKind::ViciousBee => "vicious_bee",
-                    },
-                    field_id_as_str(r.field_id)
-                )
-            },
-        );
-
         let location_name = if let Some(f) = cur_field {
             f.name.clone()
         } else if in_hive_zone {
@@ -3838,53 +3455,6 @@ impl SwarmSimulationEngine {
             };
             hotbar_counts.insert(hid, count);
         }
-
-        let nectars = get_nectar_hud_entries(&self.catalog, save);
-        let active_planters = save.planters.as_deref().unwrap_or(&[]);
-        let active_planters_count = active_planters.len() as u32;
-        let ready_planters_count = active_planters
-            .iter()
-            .filter(|p| is_planter_ready(p))
-            .count() as u32;
-        let mut near_ready_planter_snap: Option<HudNearReadyPlanter> = None;
-        for p in active_planters {
-            let Some(f) = self.catalog.field_by_id.get(&p.field_id) else {
-                continue;
-            };
-            if !is_planter_ready(p) {
-                continue;
-            }
-            let px = p.x.unwrap_or(f.cx);
-            let py = p.y.unwrap_or(f.cy);
-            if (self.world.player_x - px).hypot(self.world.player_y - py) <= 115.0 {
-                let p_def = parse_planter_id(&p.planter_id)
-                    .and_then(|pid| self.catalog.planter_by_id.get(&pid));
-                let n_def = self
-                    .catalog
-                    .planters
-                    .field_nectar_map
-                    .get(&p.field_id)
-                    .and_then(|nk| self.catalog.nectar_by_id.get(nk));
-                near_ready_planter_snap = Some(HudNearReadyPlanter {
-                    slot: p.slot,
-                    name: p_def.map_or_else(|| p.planter_id.clone(), |d| d.name.clone()),
-                    nectar_name: n_def.map_or_else(|| "Нектар".to_string(), |d| d.short_name.clone()),
-                    color: p_def.map_or_else(|| "#4ADE80".to_string(), |d| d.accent_color.clone()),
-                });
-                break;
-            }
-        }
-        let nectar_key = nectars
-            .iter()
-            .map(|n| format!("{}:{}", nectar_kind_as_str(n.id), (n.seconds / 10.0).floor() as i64))
-            .collect::<Vec<_>>()
-            .join(",");
-        let planters_key = format!(
-            "{active_planters_count}:{ready_planters_count}:{}",
-            near_ready_planter_snap
-                .as_ref()
-                .map_or_else(|| "no".to_string(), |n| format!("{}", n.slot))
-        );
 
         let now_ms = self.world.now_ms;
         let active_sprout_snap = self.world_event_ctrl.active_sprout.as_ref().map(|sp| {
@@ -4008,48 +3578,6 @@ impl SwarmSimulationEngine {
             },
         );
 
-        let wind_rem_sec = get_wind_shrine_cooldown_remaining_sec(&self.catalog, save, now_ms);
-        let near_wind_shrine_snap = if self.world.near_wind_shrine {
-            Some(HudNearWindShrine {
-                ready: wind_rem_sec <= 0.0,
-                remaining_sec: wind_rem_sec,
-                unlocked: is_wind_shrine_unlocked(&self.catalog, save),
-            })
-        } else {
-            None
-        };
-        let active_field_winds = get_active_field_winds_list(&self.catalog, Some(save), now_ms);
-        let current_field_wind = cur_field.and_then(|cf| {
-            active_field_winds
-                .iter()
-                .find(|w| w.field_id == cf.id)
-                .map(|w| HudCurrentFieldWind {
-                    field_id: w.field_id,
-                    stacks: w.stacks,
-                    pollen_bonus_pct: w.pollen_bonus_pct,
-                    instant_convert_pct: w.instant_convert_pct,
-                    remaining_sec: w.remaining_sec,
-                })
-        });
-        let wind_key = format!(
-            "{}|w:{}",
-            if self.world.near_wind_shrine {
-                format!("nw:{wind_rem_sec}")
-            } else {
-                "no".to_string()
-            },
-            active_field_winds
-                .iter()
-                .map(|w| format!(
-                    "{}:{}:{}",
-                    field_id_as_str(w.field_id),
-                    w.stacks,
-                    (w.remaining_sec / 10.0).floor() as i64
-                ))
-                .collect::<Vec<_>>()
-                .join(",")
-        );
-
         let meteor_shower_remaining_sec =
             self.world_event_ctrl.meteor_shower_remaining_sec.ceil();
         let meteor_shower_cooldown_sec =
@@ -4129,7 +3657,7 @@ impl SwarmSimulationEngine {
             |s| format!("{}:{}:{}:{}", s.hp, s.total_damage, s.remaining_sec, s.totems_alive),
         );
         let events_key = format!(
-            "{sprout_key}|hs:{honeystorm_remaining_sec}/{honeystorm_cooldown_sec}|sb:{stick_key}|mb:{magic_bean_count}|bl:{blender_key}:nb:{}|rc:{robo_key}|cg:{cogs}|rp:{robo_pass_count}|st:{}/{}|{wind_key}|{phase7_events_key}",
+            "{sprout_key}|hs:{honeystorm_remaining_sec}/{honeystorm_cooldown_sec}|sb:{stick_key}|mb:{magic_bean_count}|bl:{blender_key}:nb:{}|rc:{robo_key}|cg:{cogs}|rp:{robo_pass_count}|st:{}/{}|{phase7_events_key}",
             if self.world.near_blender { 1 } else { 0 },
             sticker_bonuses.stacked_count,
             sticker_bonuses.total_owned_count
@@ -4228,7 +3756,7 @@ impl SwarmSimulationEngine {
             .join(",");
 
         let key = format!(
-            "{}|{}/{}|{}|{}|{}|{}|{}:{}|{}|{}|{}|{}/{}|{}|{},{px_y}|{}|z:{:.2}|sb:{}|{buff_key}|{banner_key}|{boss_key}|{rogue_key}|{hotbar_key}|{nectar_key}|{planters_key}|{events_key}|{stats_key}|{}:{}:{}{debug_key}",
+            "{}|{}/{}|{}|{}|{}|{}|{}:{}|{}|{}|{}|{}/{}|{}|{},{px_y}|{}|z:{:.2}|sb:{}|{buff_key}|{banner_key}|{boss_key}|{hotbar_key}|{events_key}|{stats_key}|{}:{}:{}{debug_key}",
             js_round(save.honey) as i64,
             js_round(save.pollen) as i64,
             capacity,
@@ -4319,10 +3847,6 @@ impl SwarmSimulationEngine {
             zoom_scale: self.world.user_zoom_scale,
             selected_bee_uid: self.world.selected_bee_uid.clone(),
             boss_bar,
-            rogue_hint,
-            nectars: Some(nectars),
-            active_planters_count: Some(active_planters_count),
-            ready_planters_count: Some(ready_planters_count),
             active_sprout: active_sprout_snap,
             honeystorm_remaining_sec: Some(honeystorm_remaining_sec),
             honeystorm_cooldown_sec: Some(honeystorm_cooldown_sec),
@@ -4334,11 +3858,7 @@ impl SwarmSimulationEngine {
             stacked_stickers_count: Some(sticker_bonuses.stacked_count as u32),
             total_owned_stickers_count: Some(sticker_bonuses.total_owned_count),
             robo_challenge: robo_snap,
-            near_wind_shrine: near_wind_shrine_snap,
-            near_ready_planter: near_ready_planter_snap,
             near_blender: Some(self.world.near_blender),
-            active_field_winds: Some(active_field_winds),
-            current_field_wind,
             meteor_shower_remaining_sec: Some(meteor_shower_remaining_sec),
             meteor_shower_cooldown_sec: Some(meteor_shower_cooldown_sec),
             gumdrop_rain_remaining_sec: Some(gumdrop_rain_remaining_sec),
@@ -4400,10 +3920,8 @@ fn boss_kind_as_str(kind: BossKind) -> &'static str {
         BossKind::KingBeetle => "king_beetle",
         BossKind::TunnelGolem => "tunnel_golem",
         BossKind::StumpSnail => "stump_snail",
-        BossKind::CommandoChick => "commando_chick",
         BossKind::CoconutCrab => "coconut_crab",
         BossKind::MondoChick => "mondo_chick",
-        BossKind::ViciousBee => "vicious_bee",
     }
 }
 
@@ -4438,16 +3956,6 @@ fn buff_id_as_str(id: BuffId) -> &'static str {
         BuffId::WhiteDriveBoost => "white_drive_boost",
         BuffId::GlitchedDriveBoost => "glitched_drive_boost",
         BuffId::FestiveBlessing => "festive_blessing",
-    }
-}
-
-fn nectar_kind_as_str(kind: crate::types::NectarKind) -> &'static str {
-    match kind {
-        crate::types::NectarKind::Comforting => "comforting",
-        crate::types::NectarKind::Refreshing => "refreshing",
-        crate::types::NectarKind::Satisfying => "satisfying",
-        crate::types::NectarKind::Motivating => "motivating",
-        crate::types::NectarKind::Invigorating => "invigorating",
     }
 }
 

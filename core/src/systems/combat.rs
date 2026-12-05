@@ -3,13 +3,11 @@
 use std::collections::BTreeMap;
 
 use crate::catalog::GameCatalog;
-use crate::error::{CoreError, CoreResult};
 use crate::math::js_round;
 use crate::systems::economy::add_direct_honey;
 use crate::systems::items::add_inventory_item;
-use crate::systems::world::get_unlocked_fields;
 use crate::types::{
-    BossDef, BossKind, FieldDef, FieldId, GameSaveState, ItemId, MobDef, WorldPoint,
+    BossDef, BossKind, FieldId, GameSaveState, ItemId, MobDef, WorldPoint,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -200,43 +198,13 @@ pub fn compute_boss_rewards(def: &BossDef, level: u32) -> ComputedBossRewards {
     }
 }
 
-/// Выбирает поле для бродячего босса среди открытых полей (1:1 `pickRogueField`).
-pub fn pick_rogue_field<'a>(
-    catalog: &'a GameCatalog,
-    state: &GameSaveState,
-    preferred_ids: &[FieldId],
-    rng: f64,
-) -> CoreResult<&'a FieldDef> {
-    let unlocked = get_unlocked_fields(catalog, state);
-    let pool: Vec<&'a FieldDef> = unlocked
-        .iter()
-        .copied()
-        .filter(|f| preferred_ids.contains(&f.id))
-        .collect();
-    let fallback_first = catalog
-        .world
-        .fields
-        .first()
-        .ok_or_else(|| CoreError::InvalidState("catalog.world.fields is empty".into()))?;
-    let candidates: Vec<&'a FieldDef> = if !pool.is_empty() {
-        pool
-    } else if !unlocked.is_empty() {
-        unlocked
-    } else {
-        vec![fallback_first]
-    };
-    let clamped = if rng.is_finite() { rng } else { 0.0 }.clamp(0.0, 0.999999);
-    let idx = (clamped * (candidates.len() as f64)).floor() as usize;
-    Ok(candidates.get(idx).copied().unwrap_or(fallback_first))
-}
-
-/// Начисляет награды, статистику и таймстамп за победу над боссом (1:1 `applyBossDefeatRewards`).
+/// Начисляет награды и статистику за победу над боссом (1:1 `applyBossDefeatRewards`).
 pub fn apply_boss_defeat_rewards(
     catalog: &GameCatalog,
     state: &GameSaveState,
     def: &BossDef,
     level: u32,
-    now_ms: Option<u64>,
+    _now_ms: Option<u64>,
 ) -> ApplyBossDefeatResult {
     let rewards = compute_boss_rewards(def, level);
     let mut next = add_direct_honey(state, rewards.honey);
@@ -247,19 +215,11 @@ pub fn apply_boss_defeat_rewards(
         }
     }
 
-    let mut next_events = next.events.clone().unwrap_or_default();
-    if let Some(ms) = now_ms {
-        if def.kind == BossKind::ViciousBee {
-            next_events.last_vicious_at_ms = Some(ms);
-        }
-    }
-
     let mut next_bosses_by_kind = next.stats.bosses_by_kind.clone().unwrap_or_else(BTreeMap::new);
     let prev_kind_kills = next_bosses_by_kind.get(&def.kind).copied().unwrap_or(0);
     next_bosses_by_kind.insert(def.kind, prev_kind_kills + 1);
 
     next.tickets = next.tickets + rewards.tickets;
-    next.events = Some(next_events);
     next.stats.bear_boss_defeats = next.stats.bear_boss_defeats + 1;
     next.stats.bosses_defeated = Some(next.stats.bosses_defeated.unwrap_or(0) + 1);
     next.stats.bosses_by_kind = Some(next_bosses_by_kind);
@@ -278,7 +238,6 @@ mod tests {
     use crate::systems::items::{
         create_initial_consumable_items, create_initial_inventory, get_item_count,
     };
-    use crate::systems::world::is_field_gate_open;
     use crate::types::{
         BackpackId, BeeSpeciesId, BeltId, BootsId, GameStats, MaskId, MobKind, OwnedBee,
         PollenByColor, ToolId,
@@ -330,14 +289,11 @@ mod tests {
             field_booster_mult: None,
             hotbar_slots: None,
             blender_queue: None,
-            planters: Some(Vec::new()),
-            nectars: Some(BTreeMap::new()),
             events: None,
             achievements: None,
             cogs: Some(0),
             robo_challenge: None,
             stickers: None,
-            wind_shrine: None,
             stats: GameStats {
                 pollen_by_color: PollenByColor::default(),
                 ..GameStats::default()
@@ -349,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn phase_1_combat_helpers_scale_hp_phase_2_strikes_rogue_field_selection_and_drops() {
+    fn phase_1_combat_helpers_scale_hp_phase_2_strikes_and_drops() {
         // Из `src/game/logic.test.ts` L1114-1143
         let cat = global_catalog().expect("catalog");
         assert_eq!(get_scaled_boss_max_hp(1000.0, 1), 1000.0);
@@ -369,44 +325,19 @@ mod tests {
         assert!(lvl2_rewards.item_count >= 2);
 
         let starter = make_test_state();
-        for r in [0.0, 0.25, 0.5, 0.99] {
-            let picked = pick_rogue_field(
-                cat,
-                &starter,
-                &[
-                    FieldId::Coconut,
-                    FieldId::Pepper,
-                    FieldId::Clover,
-                    FieldId::Dandelion,
-                ],
-                r,
-            )
-            .expect("field");
-            assert!(is_field_gate_open(&starter, picked.required_bees));
-        }
-
-        let vicious = &cat.boss_by_id[&BossKind::ViciousBee];
-        let vicious_kill =
-            apply_boss_defeat_rewards(cat, &starter, vicious, 1, Some(1_700_000_555_000));
-        assert!(vicious_kill.state.honey > starter.honey);
-        assert!(get_item_count(cat, &vicious_kill.state, ItemId::Stinger) >= 3);
+        let crab_kill =
+            apply_boss_defeat_rewards(cat, &starter, crab, 1, Some(1_700_000_555_000));
+        assert!(crab_kill.state.honey > starter.honey);
+        assert!(get_item_count(cat, &crab_kill.state, ItemId::TropicalDrink) >= 1);
         assert_eq!(
-            vicious_kill
+            crab_kill
                 .state
                 .stats
                 .bosses_by_kind
                 .as_ref()
-                .and_then(|m| m.get(&BossKind::ViciousBee))
+                .and_then(|m| m.get(&BossKind::CoconutCrab))
                 .copied(),
             Some(1)
-        );
-        assert_eq!(
-            vicious_kill
-                .state
-                .events
-                .as_ref()
-                .and_then(|e| e.last_vicious_at_ms),
-            Some(1_700_000_555_000)
         );
     }
 
